@@ -1,0 +1,44 @@
+    // ADDED Dec 2 (editable locations list + admin page; LOCATIONS_ADMIN_DESIGN_DEC2.md).
+    // The owner's account edits the shared list of cities / ball parks / field numbers
+    // from staging/admin.html. Everyone signed in can read it (config/{doc} above).
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == "greenwolverine@hotmail.ca";
+    }
+    function onlyHomeFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(["homeCity", "homeBallpark", "homeFields"]);
+    }
+    match /config/locations {
+      allow write: if isAdmin();
+    }
+    // One doc per user holding the parks they typed in ("not listed — add it").
+    // The user writes their own doc; only the owner can list them all and resolve them.
+    match /locationRequests/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if request.auth != null && (
+        isAdmin() ||
+        (
+          request.auth.uid == uid &&
+          request.resource.data.uid == uid &&
+          request.resource.data.items is list &&
+          request.resource.data.items.size() <= 50
+        )
+      );
+      allow delete: if isAdmin();
+    }
+    // When the owner approves a typed-in park under a corrected name, the admin page
+    // fixes the home location on the league / team / tournament that typed it.
+    // These add to the rules above (any matching allow wins); only these 3 fields.
+    match /teams/{teamId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /leagues/{leagueId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /tournaments/{tournamentId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /leagueDirectory/{leagueId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+

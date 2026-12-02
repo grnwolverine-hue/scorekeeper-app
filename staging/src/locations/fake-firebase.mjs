@@ -1,0 +1,13 @@
+export const store = globalThis.__fakeStore = globalThis.__fakeStore || new Map();
+let cb; export const authState = globalThis.__fakeAuth = globalThis.__fakeAuth || { user: null };
+export const initializeApp = () => ({});
+export const getAuth = () => ({});
+export const onAuthStateChanged = (a, f) => { cb = f; globalThis.__fakeAuthCb = f; setTimeout(() => f(authState.user), 0); };
+export const signInWithEmailAndPassword = async (a, email) => { authState.user = { email, uid: "admin" }; cb(authState.user); };
+export const signOut = async () => { authState.user = null; cb(null); };
+export const getFirestore = () => ({});
+export const doc = (db, ...p) => ({ path: p.join("/") });
+export const collection = (db, ...p) => ({ path: p.join("/") });
+export const getDoc = async (r) => { const v = store.get(r.path); return { exists: () => v !== undefined, data: () => structuredClone(v) }; };
+export const setDoc = async (r, v, o) => { if (globalThis.__denyWrites) { const e = new Error("denied"); e.code = "permission-denied"; throw e; } store.set(r.path, o && o.merge ? { ...(store.get(r.path) || {}), ...structuredClone(v) } : structuredClone(v)); };
+export const getDocs = async (c) => ({ docs: [...store.entries()].filter(([k]) => k.startsWith(c.path + "/") && k.split("/").length === 2).map(([k, v]) => ({ id: k.split("/")[1], data: () => structuredClone(v) })) });

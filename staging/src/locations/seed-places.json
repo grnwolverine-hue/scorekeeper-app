@@ -1,0 +1,864 @@
+{
+ "Abbotsford": {
+  "Clearbrook Park": [
+   "1",
+   "2"
+  ],
+  "Ellwood Park": [
+   "1",
+   "2"
+  ],
+  "Exhibition Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Grant Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Mill Lake Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Airdrie": {
+  "Chinook Winds Regional Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8"
+  ],
+  "Fletcher Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Burnaby": {
+  "Beecher Park": [
+   "1"
+  ],
+  "Bell Park": [
+   "1"
+  ],
+  "Bonsor Park": [
+   "1"
+  ],
+  "Cariboo Park": [
+   "1"
+  ],
+  "Charles Rummel Park": [
+   "1",
+   "2"
+  ],
+  "Confederation Park": [
+   "1"
+  ]
+ },
+ "Calgary": {
+  "Arbour Lake North Baseball Diamond": [
+   "1"
+  ],
+  "Bonavista Downs Field": [
+   "1"
+  ],
+  "Bow Bottom Baseball Fields": [
+   "1",
+   "2"
+  ],
+  "Brenner Park": [
+   "1"
+  ],
+  "Citadel Way Park": [
+   "1",
+   "2"
+  ],
+  "Crossroads Park": [
+   "1",
+   "2"
+  ],
+  "Crowfoot Park": [
+   "1",
+   "2"
+  ],
+  "Deerfoot Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Edgebrook Park": [
+   "1",
+   "2"
+  ],
+  "Glenmore Athletic Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Tom Brook Athletic Park": [
+   "1"
+  ]
+ },
+ "Campbell River": {
+  "Nunns Creek Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Willow Point Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ]
+ },
+ "Camrose": {
+  "Duggan Park": [
+   "1",
+   "2"
+  ],
+  "Kin Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Chilliwack": {
+  "Fairfield Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Meadowbrook Park": [
+   "1",
+   "2"
+  ],
+  "Sardis Sports Field": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Townsend Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ]
+ },
+ "Comox": {
+  "Aspen Park": [
+   "1",
+   "2"
+  ],
+  "Highland Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Coquitlam": {
+  "Mundy Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ]
+ },
+ "Courtenay": {
+  "Lewis Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Valley View Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Cranbrook": {
+  "Confederation Ball Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Kinsmen Quad Ball": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Moir Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "Dawson Creek": {
+  "Harry Morrow Ball Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Kin Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Edmonton": {
+  "Abbottsfield Park": [
+   "1",
+   "2"
+  ],
+  "Airway Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Allendale Park": [
+   "1"
+  ],
+  "Allin Park": [
+   "1",
+   "2"
+  ],
+  "Argyll Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ],
+  "Bannerman Park": [
+   "1"
+  ],
+  "Borden Park": [
+   "1",
+   "2"
+  ],
+  "Callingwood Park": [
+   "4",
+   "5",
+   "6",
+   "7"
+  ],
+  "Confederation Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "John Fry Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ]
+ },
+ "Fort McMurray": {
+  "Syncrude Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ],
+  "Thickwood Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Fort St. John": {
+  "Kin Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  "Surerus Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8"
+  ]
+ },
+ "Grande Prairie": {
+  "Dave Barr Community Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Fossil Energy Ball Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10"
+  ],
+  "Parkside Community Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Kamloops": {
+  "Albert McGowan Park": [
+   "1",
+   "2"
+  ],
+  "Bert Edwards Science & Tech School": [
+   "1"
+  ],
+  "Charles Anderson Stadium": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Dallas Elementary": [
+   "1"
+  ],
+  "McArthur Island Park": [
+   "1"
+  ],
+  "Pacific Way Elementary": [
+   "1",
+   "2"
+  ],
+  "Rae-Mor Park (Rayleigh)": [
+   "1",
+   "2"
+  ],
+  "Tournament Capital Ranch (HQ)": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10"
+  ],
+  "Twin River Educational Centre": [
+   "1"
+  ],
+  "Tyee Ball Park": [
+   "1"
+  ],
+  "Westsyde Centennial Park": [
+   "1"
+  ]
+ },
+ "Kelowna": {
+  "Belgo Park": [
+   "1"
+  ],
+  "Boucherie Ball Field (West Kelowna)": [
+   "1",
+   "2"
+  ],
+  "Cameron Park": [
+   "1",
+   "2"
+  ],
+  "Darroch Field (West Kelowna)": [
+   "1",
+   "2"
+  ],
+  "East Kelowna Park": [
+   "1",
+   "2"
+  ],
+  "Edith Gay Park": [
+   "1",
+   "2"
+  ],
+  "Elk Stadium": [
+   "1"
+  ],
+  "High Noon Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ],
+  "Jack Robertson Memorial Park": [
+   "1"
+  ],
+  "Mission Fields": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8"
+  ]
+ },
+ "Langley": {
+  "Douglas Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Langley City Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "McLeod Athletic Park": [
+   "1"
+  ]
+ },
+ "Leduc": {
+  "Aileen Faller Park": [
+   "1",
+   "2"
+  ],
+  "Elks Park": [
+   "1",
+   "2"
+  ],
+  "Fred Johns Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "William F. Lede Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ]
+ },
+ "Lethbridge": {
+  "Atso Towaawa Park": [
+   "1",
+   "2"
+  ],
+  "Dave Elton Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ],
+  "Lakeview Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Peenaquim Park (Softball Valley)": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11"
+  ],
+  "The Crossings Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Maple Ridge": {
+  "Albion Sports Complex": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Cliff Park": [
+   "1",
+   "2"
+  ],
+  "Telosky Stadium": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "Medicine Hat": {
+  "Big Marble Go Centre": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Kin Coulee Park": [
+   "1",
+   "2"
+  ],
+  "Moose Community Ball Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "Nanaimo": {
+  "Beban Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Bowen Park West Field": [
+   "1"
+  ],
+  "Harry Wipper Park": [
+   "1"
+  ],
+  "May Richards Bennett Pioneer Park": [
+   "1",
+   "2"
+  ],
+  "McGirr Athletic Fields": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Robins Park": [
+   "1"
+  ],
+  "Serauxmen Sports Fields": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Serauxmen Stadium": [
+   "1"
+  ],
+  "Sid Clark Gyro Park": [
+   "1"
+  ]
+ },
+ "Okotoks": {
+  "Okotoks on Deck": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ]
+ },
+ "Penticton": {
+  "Lions Community Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Port Coquitlam": {
+  "Gates Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "McLean Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Thompson Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Prince George": {
+  "College Heights": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "North Nechako": [
+   "1",
+   "2"
+  ],
+  "Pineview": [
+   "A",
+   "B"
+  ],
+  "Pumphouse": [
+   "1",
+   "2"
+  ]
+ },
+ "Quesnel": {
+  "Ranger Park": [
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "Red Deer": {
+  "Bower-Kin Community Centre": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Collicutt Centre": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Edgar Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6"
+  ],
+  "Great Chief Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "West Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "Richmond": {
+  "McNeely Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Minoru Park (Latrace Field)": [
+   "1"
+  ],
+  "Palmer Baseball Complex": [
+   "1",
+   "2",
+   "3"
+  ],
+  "South Arm Community Park": [
+   "1"
+  ]
+ },
+ "Sherwood Park": {
+  "Ardrossan Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Centennial Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "6",
+   "8"
+  ],
+  "Strathcona Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "Spruce Grove": {
+  "Henry Singer Ball Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "St. Albert": {
+  "Fountain Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Grosvenor Park": [
+   "1",
+   "2"
+  ],
+  "Langley Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Larose Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Surrey": {
+  "A.H.P. Matthew Park": [
+   "1"
+  ],
+  "Bakerview Park": [
+   "1",
+   "2"
+  ],
+  "Bolivar Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Bridgeview Park": [
+   "1",
+   "2"
+  ],
+  "Brookside Park": [
+   "1"
+  ],
+  "Chimney Heights Park": [
+   "1"
+  ],
+  "Clayton Park": [
+   "1"
+  ],
+  "Cloverdale Athletic Park": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5"
+  ],
+  "Crescent Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Vancouver": {
+  "Andy Livingstone Park": [
+   "1"
+  ],
+  "Balaclava Park": [
+   "1",
+   "2"
+  ],
+  "Beaconsfield Park": [
+   "1",
+   "2"
+  ],
+  "Bobolink Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "Braemar Park": [
+   "1"
+  ],
+  "Carnarvon Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Chaldecott Park": [
+   "1",
+   "2"
+  ],
+  "Champlain Heights Park": [
+   "1",
+   "2"
+  ],
+  "China Creek North Park": [
+   "1",
+   "2"
+  ]
+ },
+ "Vernon": {
+  "DND Grounds": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  "Grahame Park": [
+   "1",
+   "2",
+   "3"
+  ],
+  "Lakeview Park": [
+   "1",
+   "2"
+  ],
+  "Marshall Fields": [
+   "1",
+   "2"
+  ]
+ },
+ "Williams Lake": {
+  "Esler Park": [
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ }
+}
