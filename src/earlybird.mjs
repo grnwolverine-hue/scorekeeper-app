@@ -1,0 +1,38 @@
+// Early bird pricing — single source of truth for the client UI.
+// The SERVER (functions/index.js, EARLY_BIRD) is the authority that actually
+// applies the discount at checkout; keep the numbers and date in sync there.
+// Terms: percent off the FIRST payment only, through the end of EARLY_BIRD_ENDS
+// (Pacific time). After that, standard prices apply automatically.
+export const EARLY_BIRD_ENDS = "2027-03-15"; // last day, inclusive (America/Vancouver)
+export const EARLY_BIRD_PERCENT = {
+  player_core_annual: 50,
+  coach_tourny_pass: 30,
+  coach_monthly: 30,
+  coach_yearly: 30,
+};
+export const LIST_PRICE = {
+  player_core_annual: 20,
+  coach_tourny_pass: 20,
+  coach_monthly: 30,
+  coach_yearly: 150,
+};
+
+function pacificToday(now) {
+  // en-CA gives YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+export function earlyBirdOn(now = new Date()) {
+  return pacificToday(now) <= EARLY_BIRD_ENDS;
+}
+// → { pct, list, sale } when this plan has an active early bird price, else null.
+export function earlyBird(key, now = new Date()) {
+  const pct = EARLY_BIRD_PERCENT[key];
+  if (!pct || !earlyBirdOn(now)) return null;
+  const list = LIST_PRICE[key];
+  const sale = Math.round(list * (100 - pct)) / 100;
+  return { pct, list, sale };
+}
+export function earlyBirdEndsLabel() {
+  return "Mar 15";
+}
+export const fmtPrice = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
