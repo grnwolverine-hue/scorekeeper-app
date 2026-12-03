@@ -25,6 +25,9 @@ import { ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimma
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
+import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
+import * as BPX from "./lib/basepath-extras.mjs";
+import { SprayDemo } from "./lib/spray-demo.jsx";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
@@ -3063,96 +3066,29 @@ const SPRAY_STYLE = {
 
 // Every ball in play this player has had located by their coach, drawn as a line from
 // home plate to where the ball went. Tap the header to open; tap a dot for the details.
-function SprayChartCard({ points }) {
-  const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState(null); // null = pick a sensible default once data is in
-  const [cats, setCats] = useState({ hit: true, hr: true, out: true, error: true });
-  const [picked, setPicked] = useState(null);
-  const hasSeason = points.some((p) => p.current);
-  const activeScope = scope || (hasSeason ? "season" : "career");
-  const counts = countByCategory(points, activeScope);
-  const shown = filterSpray(points, activeScope, cats);
-  const total = points.length;
-  const pickedPt = picked != null ? shown[picked] : null;
-
-  return (
-    <Card>
-      <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between">
-        <Eyebrow>Spray chart</Eyebrow>
-        <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="flex items-center gap-1 text-xs">
-          {total} {total === 1 ? "location" : "locations"}
-          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </span>
-      </button>
-      {open && (
-        total === 0 ? (
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
-            No hit locations yet. They show up for games your coach scores in Scorekeeper with the ball location tapped
-            — games scored before this feature won't have any.
-          </div>
-        ) : (
-          <div className="mt-2">
-            <div className="flex gap-2 mb-2">
-              {[["season", "This season"], ["career", "Career"]].map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => { setScope(key); setPicked(null); }}
-                  style={{
-                    background: activeScope === key ? C.gold : "transparent",
-                    color: activeScope === key ? INK_ON_GOLD : C.chalkDim,
-                    border: `1px solid ${activeScope === key ? C.gold : C.line}`,
-                    fontFamily: "Inter",
-                  }}
-                  className="rounded-full px-3 py-1 text-xs font-semibold"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="w-full flex justify-center">
-              <svg viewBox={`${BOARD_VB.minX} ${BOARD_VB.minY} ${BOARD_VB.w} ${BOARD_VB.h}`} className="w-full" style={{ maxHeight: "52vh" }}>
-                <FieldBackground />
-                {shown.map((p, i) => {
-                  const q = clampToFrame(p, BOARD_VB);
-                  const col = SPRAY_STYLE[p.c].color;
-                  const on = picked === i;
-                  return (
-                    <g key={i}>
-                      <line x1={HOME_PLATE.x} y1={HOME_PLATE.y} x2={q.x} y2={q.y} stroke={col} strokeWidth={on ? 4 : 2.75} strokeOpacity={on || picked == null ? 0.9 : 0.35} strokeLinecap="round" />
-                      <circle cx={q.x} cy={q.y} r={on ? 8 : 6} fill={col} stroke={C.chalk} strokeWidth="1.5" />
-                      <circle cx={q.x} cy={q.y} r="15" fill="transparent" style={{ cursor: "pointer" }} onClick={() => setPicked(on ? null : i)} />
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-            <div style={{ color: C.chalk, fontFamily: "Inter", minHeight: 18 }} className="text-xs text-center mt-1">
-              {pickedPt
-                ? `${(OUTCOME_MAP[pickedPt.o] || {}).label || SPRAY_STYLE[pickedPt.c].label}${pickedPt.date ? " · " + pickedPt.date : ""}${pickedPt.opp ? " vs " + pickedPt.opp : ""}`
-                : shown.length === 0
-                ? "Nothing to show — turn a result type back on."
-                : "Tap a dot for the game and result."}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-              {Object.keys(SPRAY_STYLE).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => { setCats((c) => ({ ...c, [k]: !c[k] })); setPicked(null); }}
-                  style={{ border: `1px solid ${cats[k] ? SPRAY_STYLE[k].color : C.line}`, opacity: cats[k] ? 1 : 0.4, fontFamily: "Inter", color: C.chalk }}
-                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs"
-                >
-                  <span style={{ background: SPRAY_STYLE[k].color }} className="w-2.5 h-2.5 rounded-full inline-block" />
-                  {SPRAY_STYLE[k].label}
-                  <span style={{ fontFamily: "IBM Plex Mono", color: C.chalkDim }}>{counts[k]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )
-      )}
-    </Card>
-  );
+const __J = (t, pr, ...c) => {
+  const { key: k, ...r } = pr || {};
+  return (c.length > 1 ? __jsxs : __jsx)(t, c.length ? { ...r, children: c.length < 2 ? c[0] : c } : r, k);
+};
+// Animated spray chart with time windows (lib/spray-playback.mjs, lib/spray-window.mjs).
+const SprayChartCard = BPX.makeSprayChartCard(() => ({
+  Card, Eyebrow, C, INK_ON_GOLD, RESULT_META: SPRAY_STYLE, OUTCOME_LABELS: OUTCOME_MAP,
+  FieldBackground, HOME_PLATE, FRAME: BOARD_VB, clampToFrame, ChevronUp, ChevronDown,
+  useState, useEffect, useRef: React.useRef, useMemo, J: __J, Fragment: __Fragment, spw: BPX.spw,
+}));
+// Own hits and stat line from team game records, and coach-sent team invites (lib/player-hits.mjs).
+const MyTeamHits = BPX.makeMyTeamHits(() => ({
+  useState, useEffect, Card, Eyebrow, C, SprayCard: SprayChartCard, J: __J,
+  fb: { db, doc, getDoc, collection, getDocs },
+}));
+const MyInvites = BPX.makeMyInvites(() => ({
+  useState, useEffect, Card, Eyebrow, C, INK: INK_ON_GOLD, J: __J,
+  fb: { db, doc, getDoc, getDocs, collection, setDoc, arrayUnion, serverTimestamp },
+}));
+export function SprayDemoPage() {
+  return <SprayDemo C={C} SprayChartCard={SprayChartCard} />;
 }
+const DA_PasswordInput = BPX.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 
 function MyLeagueStats({ authUser }) {
   const [loading, setLoading] = useState(true);
@@ -3759,8 +3695,7 @@ function AuthScreen({ onSuccess, onBack, backLabel = "Back", showPlayerCoreOffer
           </label>
           <label className="flex flex-col">
             <span style={authFieldLabel}>Password</span>
-            <input
-              type="password"
+            <DA_PasswordInput
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -3772,8 +3707,7 @@ function AuthScreen({ onSuccess, onBack, backLabel = "Back", showPlayerCoreOffer
           {mode === "signup" && (
             <label className="flex flex-col">
               <span style={authFieldLabel}>Confirm password</span>
-              <input
-                type="password"
+              <DA_PasswordInput
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -5873,8 +5807,10 @@ export default function App() {
               )}
               {tab === "team" && (
                 <>
+                  <MyInvites authUser={authUser} />
                   <TeamCheckIn authUser={authUser} />
                   <MyLeagueStats authUser={authUser} />
+                  <MyTeamHits authUser={authUser} />
                 </>
               )}
               {tab === "schedule" && (

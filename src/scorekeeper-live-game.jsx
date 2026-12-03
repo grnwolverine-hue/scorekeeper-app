@@ -33,6 +33,8 @@ import { C, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, O
 import { packSpray } from "./spray-logic.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
+import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
+import * as DAG from "./lib/game.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -84,6 +86,21 @@ const DIAMOND_ATHLETICS_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAf
 const MAX_LINEUP = 12;
 const MAX_SPARES = 6;
 const MAX_ROSTER = 25;
+
+// Factory-built components from lib/ (deps are read lazily at first render).
+const __J = (t, pr, ...c) => {
+  const { key: k, ...r } = pr || {};
+  return (c.length > 1 ? __jsxs : __jsx)(t, c.length ? { ...r, children: c.length < 2 ? c[0] : c } : r, k);
+};
+const DA_UI = DAG.makeGameViews(() => ({ Card, Eyebrow, C, TitleBar: ScreenHeader, SprayChart, J: __J }));
+const DA_InvitePanel = DAG.makeInvitePanel(() => ({
+  useState, useEffect, C: { ...C, ink: INK_ON_GOLD }, J: __J,
+  fb: { db, doc, getDoc, setDoc, deleteDoc, serverTimestamp },
+  basepathUrl: () => new URL("basepath.html", location.href).href,
+}));
+const DA_SubButton = DAG.makeSubPanel(() => ({ useState, C: { ...C, ink: INK_ON_GOLD }, J: __J }));
+const DA_PasswordInput = DAG.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
+const DA_CityProvinceSelect = DAG.makeCityProvinceSelect(() => ({ useState, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment }));
 
 const LOCATIONS = {
   "Abbotsford": {
@@ -2803,6 +2820,7 @@ function LineupManager({
                           </button>
                         </div>
                       </div>
+                      {!p.linkedUid && <DA_InvitePanel teamId={teamId} teamName={ourTeamName} player={p} />}
                       {invitingIdx === i && generatedInviteCode && (
                         <div className="mt-2">
                           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-1">
@@ -3277,8 +3295,7 @@ function AuthScreen({
           </label>
           <label className="flex flex-col">
             <span style={authFieldLabel}>Password</span>
-            <input
-              type="password"
+            <DA_PasswordInput
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -3290,8 +3307,7 @@ function AuthScreen({
           {mode === "signup" && (
             <label className="flex flex-col">
               <span style={authFieldLabel}>Confirm password</span>
-              <input
-                type="password"
+              <DA_PasswordInput
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -3719,6 +3735,16 @@ function MyCalendarScreen({
   const [selectedDate, setSelectedDate] = useState(null);
   const isCoach = myTeamRole === "coach";
   const today = new Date().toISOString().slice(0, 10);
+  const [teamGameRecords, setTeamGameRecords] = useState([]);
+  const [viewingRecord, setViewingRecord] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!teamId) { setTeamGameRecords([]); return; }
+    getDocs(collection(db, "teams", teamId, "games"))
+      .then((snap) => { if (!cancelled) setTeamGameRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); })
+      .catch((e) => console.error("Team games load failed:", e));
+    return () => { cancelled = true; };
+  }, [teamId]);
 
   function ymd(year, monthIndex, day) {
     return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -4020,19 +4046,8 @@ function MyCalendarScreen({
         )}
 
 
-        {past.length > 0 && (
-          <Card>
-            <Eyebrow>Past</Eyebrow>
-            <div className="flex flex-col gap-1.5 mt-2">
-              {past.map((g) => (
-                <div key={`${g.source}-${g.id}`} style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-                  {g.source === "league" ? (g.isHome ? "vs" : "@") : "vs"} {g.opp || "TBD"} — {g.date}
-                  {g.source === "league" && <span style={{ color: C.gold }}> · league</span>}
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
+        <DA_UI.PastCard past={past} entries={[...mineNormalized, ...leagueNormalized]} records={teamGameRecords} today={today} onOpen={setViewingRecord} />
+        {viewingRecord && <DA_UI.Viewer game={viewingRecord} onClose={() => setViewingRecord(null)} />}
 
         <Card>
           <Eyebrow>Subscribe on your phone</Eyebrow>
@@ -4918,7 +4933,7 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs -mb-1">
             Home city &amp; ball park — set once here, so scheduling a game later only needs a field number.
           </div>
-          <select
+          <DA_CityProvinceSelect
             value={homeCity}
             onChange={(e) => {
               setHomeCity(e.target.value);
@@ -4926,14 +4941,9 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
             }}
             style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
             className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
-          >
-            <option value="">City</option>
-            {Object.keys(LOCATIONS).map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-          </select>
+            cities={Object.keys(LOCATIONS)}
+            dimColor={C.chalkDim}
+          />
           <select
             value={homeBallpark}
             onChange={(e) => setHomeBallpark(e.target.value)}
@@ -6903,19 +6913,14 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             Set once here — scheduling a game only asks for a field number after this is set.
           </div>
           <div className="flex flex-col gap-2">
-            <select
+            <DA_CityProvinceSelect
               value={league?.homeCity || ""}
               onChange={(e) => updateHomeField(e.target.value, "")}
               style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
               className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
-            >
-              <option value="">City</option>
-              {Object.keys(LOCATIONS).map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </select>
+              cities={Object.keys(LOCATIONS)}
+              dimColor={C.chalkDim}
+            />
             <select
               value={league?.homeBallpark || ""}
               onChange={(e) => updateHomeField(league?.homeCity || "", e.target.value)}
@@ -7566,8 +7571,7 @@ function LeagueRequestScreen({ authUser, onExit }) {
                     style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
                     className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50 mb-2"
                   />
-                  <input
-                    type="password"
+                  <DA_PasswordInput
                     autoComplete={authMode === "signup" ? "new-password" : "current-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -7576,8 +7580,7 @@ function LeagueRequestScreen({ authUser, onExit }) {
                     className={`w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50 ${authMode === "signup" ? "mb-2" : ""}`}
                   />
                   {authMode === "signup" && (
-                    <input
-                      type="password"
+                    <DA_PasswordInput
                       autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -8922,6 +8925,7 @@ export default function App() {
   const [outs, setOuts] = useState(0);
   const [bases, setBases] = useState({ first: null, second: null, third: null });
   const [batterIdx, setBatterIdx] = useState(0);
+  const [courtesy, setCourtesy] = useState({}); // { [runnerOnBaseId]: courtesyRunnerId }
   const [lineup, setLineup] = useState(initialLineup);
   const [roster, setRoster] = useState(initialRoster);
   const [savedRosterSnapshot, setSavedRosterSnapshot] = useState(() => JSON.stringify(initialRoster));
@@ -9020,6 +9024,7 @@ export default function App() {
   const [oppLineupPullStatus, setOppLineupPullStatus] = useState("idle"); // idle | checking | found | not_found | error
   const [manualGameEntry, setManualGameEntry] = useState(false);
   const [appliedScheduledGame, setAppliedScheduledGame] = useState(null); // { opp, isHome, date, time, location }
+  const [myScheduleLinkId, setMyScheduleLinkId] = useState(null); // My Calendar entry this game was started from
   const [teamDivisionId, setTeamDivisionId] = useState(null);
   const [teamLeagueName, setTeamLeagueName] = useState("");
   const [teamPendingLeagueId, setTeamPendingLeagueId] = useState(null);
@@ -9791,7 +9796,7 @@ export default function App() {
 
   function snapshot() {
     return {
-      inning, half, outs, bases, batterIdx,
+      inning, half, outs, bases, courtesy, batterIdx,
       lineup: [...lineup], spares: [...spares],
       theirOuts, theirBases, theirCurrentBatter, oppBatterIdx,
       usRuns: [...usRuns], themRuns: [...themRuns],
@@ -9816,6 +9821,7 @@ export default function App() {
       setHalf(prev.half);
       setOuts(prev.outs);
       setBases(prev.bases);
+      setCourtesy(prev.courtesy || {});
       setBatterIdx(prev.batterIdx);
       setLineup(prev.lineup);
       setSpares(prev.spares);
@@ -9914,6 +9920,29 @@ export default function App() {
     ]);
   }
 
+  // In-game substitution (our team), including a runner already on base (lib/substitutions.mjs).
+  function substituteIn(outId, inId) {
+    const r = DAG.substitutePlayer({ lineup, spares, bases, outId, inId });
+    if (!r) return;
+    pushHistory();
+    setLineup(r.lineup);
+    setSpares(r.spares);
+    setBases(r.bases);
+    setPlayLog((l) => [{ inning, half, team: "us", batter: r.text, outcome: "SUB", runs: 0 }, ...l]);
+  }
+  // Courtesy runner: the original keeps the base (and the run); only the name on the base changes.
+  function courtesyIn(runnerId, crId) {
+    const r = DAG.courtesyRunner({ lineup, spares, bases, courtesy, runnerId, crId });
+    if (!r) return;
+    pushHistory();
+    setCourtesy(r.courtesy);
+    setPlayLog((l) => [{ inning, half, team: "us", batter: r.text, outcome: "SUB", runs: 0 }, ...l]);
+  }
+  useEffect(() => {
+    const pruned = DAG.pruneCourtesy(courtesy, bases);
+    if (pruned !== courtesy) setCourtesy(pruned);
+  }, [bases, courtesy]);
+
   function addOppPlayer(target, player) {
     if (target === "lineup" && oppLineup.length < MAX_LINEUP) setOppLineup((l) => [...l, player]);
     if (target === "spares" && oppSpares.length < MAX_SPARES) setOppSpares((s) => [...s, player]);
@@ -10006,7 +10035,8 @@ export default function App() {
       const next = { ...prev };
       next[batter.id] = applyToStatLine(next[batter.id], outcome, scorers.length);
       scorers.forEach((id) => {
-        next[id] = bumpRun(next[id]);
+        const credited = DAG.xbsCredit(id, courtesy);
+        next[credited] = bumpRun(next[credited]);
       });
       return next;
     });
@@ -10151,7 +10181,7 @@ export default function App() {
     pushHistory();
     // Extra base taken by hand: the runner earns XBS and the batter on the
     // last play earns ADR (see rating-engine.mjs).
-    setPaLedger((led) => (led.length === 0 ? led : [...led.slice(0, -1), addExtraBase(led[led.length - 1], runnerId)]));
+    setPaLedger((led) => (led.length === 0 ? led : [...led.slice(0, -1), addExtraBase(led[led.length - 1], DAG.xbsCredit(runnerId, courtesy))]));
 
     if (dest === "home") {
       setBases((b) => ({ ...b, [base]: null }));
@@ -10160,7 +10190,7 @@ export default function App() {
         copy[inning - 1] = (copy[inning - 1] || 0) + 1;
         return copy;
       });
-      setOurStats((prev) => ({ ...prev, [runnerId]: bumpRun(prev[runnerId]) }));
+      setOurStats((prev) => { const credited = DAG.xbsCredit(runnerId, courtesy); return { ...prev, [credited]: bumpRun(prev[credited]) }; });
       setOurInningTrack((prev) => {
         const inningMap = { ...(prev[inning] || {}) };
         if (inningMap[runnerId] && inningMap[runnerId].length > 0) {
@@ -10292,6 +10322,31 @@ export default function App() {
   // inning (both halves).
   const canSetOpenInning = half === "top" && !gameEnded && !playLog.some((p) => p.inning === inning);
 
+  // Save one full record per finished game to teams/{teamId}/games (lib/game-record.mjs).
+  const gameRecordRef = React.useRef({ id: null, done: false, busy: false });
+  useEffect(() => {
+    DAG.maybeSaveGameRecord({
+      ended: gameEnded,
+      teamId,
+      ref: gameRecordRef.current,
+      makeId: () => crypto.randomUUID().replace(/-/g, ""),
+      onError: (e) => console.error("Game record save failed:", e),
+      getState: () => ({
+        teamId, teamName: ourTeamName, gameDate, gameTime, opponentName, isHome: weAreHome,
+        location: { city: locCity, ballpark: locBallpark, field: locField },
+        usRuns, themRuns, lineup, spares, ourStats, paLedger, spray: packSpray(sprayData),
+        leagueId: teamLeagueId, divisionId: teamDivisionId,
+        scheduleGameId: appliedScheduledGame && appliedScheduledGame.gameId,
+        myScheduleId: (() => {
+          const e = mySchedule.find((x) => x.id === myScheduleLinkId);
+          return e && e.date === gameDate && (e.opponentName || "").trim().toLowerCase() === (opponentName || "").trim().toLowerCase() ? e.id : null;
+        })(),
+        tournamentId: ratingTournament && ratingTournament.id,
+      }),
+      write: (id, rec) => setDoc(doc(db, "teams", teamId, "games", id), { ...rec, submittedAt: serverTimestamp() }),
+    });
+  }, [gameEnded, teamId, usRuns, themRuns, lineup, spares, ourStats, paLedger, sprayData, ourTeamName, opponentName, gameDate, gameTime, locCity, locBallpark, locField, weAreHome, teamLeagueId, teamDivisionId, appliedScheduledGame, ratingTournament]);
+
   // Auto-sync this game's final result to the league's standings, if this
   // team is linked to one — a coach never has to manually submit anything.
   useEffect(() => {
@@ -10341,7 +10396,7 @@ export default function App() {
             const s = ourStats[p.id] || EMPTY_STAT;
             return { id: p.id, name: p.name, number: p.number, AB: s.AB, H: s.H, BUNT: s.BUNT, R: s.R, RBI: s.RBI, BB: s.BB, K: s.K };
           })
-          .filter((p) => p.AB > 0 || p.BB > 0);
+          .filter((p) => p.AB > 0 || p.BB > 0 || p.R > 0);
         const leagueSnap = await getDoc(doc(db, "leagues", teamLeagueId));
         const seasonId = (leagueSnap.exists() && leagueSnap.data().activeSeasonId) || "season_legacy";
         // Level (E–A) the organizer set on this team's division, for player ratings.
@@ -11187,6 +11242,53 @@ export default function App() {
           ) : showTeamHub ? (
           <>
             <ScreenHeader title="Team & messages" onBack={() => { setShowTeamHub(false); setShowSettings(true); }} backLabel="Back" />
+            {authUser && teamId && myTeamRole === "coach" && !appliedScheduledGame && (() => {
+              const todayIso = new Date().toISOString().slice(0, 10);
+              const upcomingMine = mySchedule.filter((x) => x.date >= todayIso);
+              const current = mySchedule.find((x) => x.id === myScheduleLinkId);
+              if (!upcomingMine.length && !current) return null;
+              return (
+                <Card>
+                  <Eyebrow>My calendar games</Eyebrow>
+                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-0.5 mb-2">
+                    Tap a game from My Calendar to fill in opponent, date and time, and link the finished game to that calendar entry.
+                  </div>
+                  {current ? (
+                    <div style={{ background: C.surfaceAlt }} className="rounded-xl px-4 py-3 mb-2 flex items-center justify-between gap-2">
+                      <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+                        {"\u2713 vs "}{current.opponentName || "TBD"}{" \u00b7 "}{current.date}{current.time ? " \u00b7 " + current.time : ""}
+                      </div>
+                      <button onClick={() => setMyScheduleLinkId(null)} style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm underline shrink-0">Unlink</button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1.5 mb-2">
+                      {upcomingMine.map((x) => (
+                        <button
+                          key={x.id}
+                          onClick={() => {
+                            setOpponentName(x.opponentName || "");
+                            setGameDate(x.date);
+                            setGameTime(x.time || "");
+                            if (x.location) setLocBallpark(x.location);
+                            setMyScheduleLinkId(x.id);
+                            setShowTeamHub(false);
+                            setShowSettings(true);
+                          }}
+                          style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
+                          className="w-full rounded-xl px-4 py-3.5 text-left"
+                          data-testid="my-cal-game"
+                        >
+                          <div className="text-base font-medium">vs {x.opponentName || "TBD"}</div>
+                          <div style={{ color: C.chalkDim }} className="text-xs mt-0.5">
+                            {x.date}{x.time ? " \u00b7 " + x.time : ""}{x.location ? " \u00b7 " + x.location : ""}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              );
+            })()}
             {authUser && teamId && myTeamRole === "coach" && teamLeagueId && (
               
                 <Card>
@@ -11506,15 +11608,14 @@ export default function App() {
                   <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base">Field / location</div>
                   <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Included on the PDF export.</div>
                   <div className="flex flex-col gap-2">
-                    <select
+                    <DA_CityProvinceSelect
                       value={locCity}
                       onChange={(e) => { setLocCity(e.target.value); setLocBallpark(""); setLocField(""); }}
                       style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
                       className="w-full rounded-xl px-4 text-base outline-none"
-                    >
-                      <option value="">City</option>
-                      {Object.keys(LOCATIONS).map((city) => (<option key={city} value={city}>{city}</option>))}
-                    </select>
+                      cities={Object.keys(LOCATIONS)}
+                      dimColor="#8A909C"
+                    />
                     <select
                       value={locBallpark}
                       onChange={(e) => { setLocBallpark(e.target.value); setLocField(""); }}
@@ -11732,10 +11833,7 @@ export default function App() {
                   bases={bases}
                   batterLabel={`${batter.name} #${batter.number} · ${batter.pos}`}
                   onDeckLabel={onDeckOur ? `${onDeckOur.name} #${onDeckOur.number}` : null}
-                  getName={(id) => {
-                    const p = allOurPlayersEver.find((p) => p.id === id);
-                    return p ? `${p.name} #${p.number}` : "?";
-                  }}
+                  getName={(id) => DAG.runnerLabel(id, courtesy, (x) => allOurPlayersEver.find((p) => p.id === x))}
                   onAdvance={gameEnded ? null : advanceRunnerManually}
                   onOutRunner={gameEnded ? null : outRunnerManually}
                   placing={pendingOutcome}
@@ -11811,6 +11909,7 @@ export default function App() {
               ) : (
                 <OutcomeButtons onRecord={handleOurOutcomeTap} disabled={gameEnded} anyOnBase={!!(bases.first || bases.second || bases.third)} />
               )}
+              <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={true} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}
@@ -11920,6 +12019,7 @@ export default function App() {
               ) : (
                 <OutcomeButtons onRecord={handleTheirOutcomeTap} disabled={!theirCurrentBatter || gameEnded} anyOnBase={!!(theirBases.first || theirBases.second || theirBases.third)} />
               )}
+              <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={false} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}

@@ -1,3 +1,4 @@
+import { ratingGameSet } from "./lib/rating-xbs.mjs";
 /* Slowpitch Player Rating and Roster System — pure engine (no React, no Firestore).
    Numbers come from the "Slowpitch Player Rating and Roster System v2" doc, rev 41.
    Every value marked PROVISIONAL in that doc lives in the constants below so a
@@ -106,7 +107,8 @@ export function ratingFor(entries, playerId, level, opts = {}) {
   const start = opts.start != null ? opts.start : newPlayerValue(level);
   const mine = entries.filter((e) => e.id === playerId && e.outcome !== "ADV");
   const counted = mine.slice(-WINDOW_PA);
-  const gameSet = new Set(counted.map((e) => e.gameId));
+  // A courtesy runner who never batted still gets his extra-base credit (lib/rating-xbs.mjs).
+  const gameSet = ratingGameSet(entries, playerId, counted);
   let points = 0;
   counted.forEach((e) => {
     points += paPoints(e);
