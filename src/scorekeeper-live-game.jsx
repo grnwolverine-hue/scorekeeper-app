@@ -183,6 +183,12 @@ function OrganizerTournamentPicker({ onCheckout, busy, error }) {
   );
 }
 
+// Sign-out buttons: sign out, then reload so nothing from the old account (team, roster,
+// league screens) stays on screen. An unfinished game stays saved on this phone for that team.
+function signOutAndReset() {
+  signOut(auth).catch((e) => console.error("Sign out failed:", e)).finally(() => location.reload());
+}
+
 const LOCATIONS = {
   "Abbotsford": {
     "Clearbrook Park": [
@@ -4997,7 +5003,7 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
             </>
           )}
           <button
-            onClick={() => signOut(auth)}
+            onClick={signOutAndReset}
             style={{ color: C.chalkDim, fontFamily: "Inter" }}
             className="text-base underline py-3 px-3"
           >
@@ -6215,7 +6221,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
         <div className="flex gap-2">
           {[
             { l: "Pulse", f: () => setShowPulseScreen(true), gold: true },
-            { l: "Sign out", f: () => signOut(auth) },
+            { l: "Sign out", f: signOutAndReset },
             { l: "Exit", f: onExit },
           ].map((x) => (
             <button
@@ -11091,7 +11097,7 @@ export default function App() {
                 Return to menu
               </button>
               <button
-                onClick={() => signOut(auth)}
+                onClick={signOutAndReset}
                 style={{ color: C.chalkDim, fontFamily: "Inter" }}
                 className="text-xs underline"
               >
@@ -11599,7 +11605,7 @@ export default function App() {
                   {authUser.email}
                 </div>
                 <button
-                  onClick={() => signOut(auth)}
+                  onClick={signOutAndReset}
                   style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56, fontWeight: 600 }}
                   className="w-full rounded-2xl text-base"
                 >
