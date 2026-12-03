@@ -68,14 +68,23 @@ const actions = {
     await saveList(() => ({ places: SEED_PLACES, provinces: SEED_PROVINCES }), "Starting list loaded");
   },
   tab(name) { st.tab = name; render(); },
-  toggle(city) { st.open.has(city) ? st.open.delete(city) : st.open.add(city); render(); },
+  toggle(city) {
+    const wasOpen = st.open.has(city);
+    st.open.clear();
+    if (!wasOpen) st.open.add(city);
+    render();
+    if (!wasOpen) {
+      const el = [...document.querySelectorAll('[data-act="toggle"]')].find((b) => b.dataset.city === city);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  },
   async addCity(form) {
     const f = Object.fromEntries(new FormData(form));
     if (!f.province) return flash("Pick the province.", true);
     await saveList(({ places, provinces }) => {
       const r = L.addPlace(places, { city: f.city, ballpark: f.park, fields: f.fields });
       if (!provinces[r.city]) provinces = { ...provinces, [r.city]: f.province };
-      st.open.add(r.city);
+      st.open.clear(); st.open.add(r.city);
       return { places: r.places, provinces };
     }, "Added");
   },
@@ -102,7 +111,7 @@ const actions = {
       if (L.normName(f.newName) && L.normName(f.newName) !== f.city) r = L.renameCity(places, provinces, f.city, f.newName);
       const prov = { ...r.provinces };
       if (f.province) prov[r.city] = f.province; else delete prov[r.city];
-      st.open.delete(f.city); st.open.add(r.city);
+      st.open.clear(); st.open.add(r.city);
       return { places: r.places, provinces: prov };
     }, "City saved");
   },

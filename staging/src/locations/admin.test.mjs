@@ -90,6 +90,19 @@ assert.ok(store.get("config/locations").places.Terrace, "first tap only arms");
 await click($('[data-act="delCity"][data-city="Terrace"]'));
 assert.equal(store.get("config/locations").places.Terrace, undefined);
 
+
+// only one city open at a time
+{
+  const tog = (c) => $$('[data-act="toggle"]').find((b) => b.dataset.city === c);
+  await click(tog("Quesnel"));
+  assert.ok($('form[data-form="saveCity"] input[name="city"][value="Quesnel"]'), "Quesnel open");
+  await click(tog("Prince George"));
+  const openCities = $$('form[data-form="saveCity"] input[name="city"]').map((i) => i.value);
+  assert.deepEqual(openCities, ["Prince George"], "previous city closed");
+  await click(tog("Prince George"));
+  assert.equal($$('form[data-form="saveCity"]').length, 0, "tapping the open city closes it");
+}
+
 // a failed write shows an error, does not lose the list
 globalThis.__denyWrites = true;
 const ap = $$('form[data-form="addPark"]')[0];
