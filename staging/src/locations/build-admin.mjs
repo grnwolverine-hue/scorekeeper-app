@@ -10,7 +10,9 @@ if (test) { fs.writeFileSync("admin.test-bundle.mjs", js); process.exit(0); }
 if (js.includes("</script")) throw new Error("script tag inside bundle");
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow"><title>DiamondHQ Admin · Locations</title>
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A0A0A">
+<link rel="manifest" href="manifest-admin.webmanifest"><link rel="apple-touch-icon" href="icons/admin-apple.png"><link rel="icon" type="image/png" href="icons/admin-fav.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DHQ Admin"><title>DiamondHQ Admin · Locations</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>body{background:#0A0A0A;color:#F2F3F5;font-family:Inter,system-ui,sans-serif}h1{font-family:"Barlow Condensed",sans-serif;letter-spacing:.04em}summary::-webkit-details-marker{display:none}</style>
