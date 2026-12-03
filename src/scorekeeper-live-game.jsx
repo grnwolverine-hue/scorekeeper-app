@@ -10678,8 +10678,8 @@ export default function App() {
           // Signs out of the anonymous session entirely — otherwise someone
           // who abandoned checkout (or is lingering from an old test
           // session) would be stuck on this screen forever with no way out.
-          signOut(auth);
-          setShowSplash(true);
+          // Reloads to the start screen so the abandoned session's team doesn't linger.
+          signOutAndReset();
         }}
       />
     );
