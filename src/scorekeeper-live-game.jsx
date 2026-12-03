@@ -2862,6 +2862,9 @@ function LineupManager({
                                   setGeneratedInviteCode(null);
                                 } else {
                                   const payload = { teamId, forUid: p.linkedUid, rosterPlayerId: p.id };
+                                  // Join grant: the tightened members rule only lets this player join with a grant from the coach.
+                                  setDoc(doc(db, "teams", teamId, "joinGrants", p.linkedUid), { rosterPlayerId: p.id, createdAt: serverTimestamp() })
+                                    .catch((e) => console.error("Join grant failed:", e));
                                   setGeneratedInviteCode("TEAM::" + btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
                                   setInvitingIdx(i);
                                 }
@@ -7851,26 +7854,16 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
     setBusy(true);
     setError(null);
     try {
-      const ref = await addDoc(collection(db, "tournaments"), {
-        name: name.trim(),
-        ownerUid: authUser.uid,
-        teamsPurchased: allowedTeamCount,
-        // Reaching this screen at all already required passing the
-        // tournamentAllowlist payment gate, so this is genuinely paid —
-        // no more Phase A "mark as paid by hand" for the Self-Serve path.
-        paid: true,
-        bracketType: null,
-        bracketData: null,
-        createdAt: serverTimestamp(),
-      });
-      await setDoc(doc(db, "users", authUser.uid), { ownedTournamentIds: arrayUnion(ref.id) }, { merge: true });
+      // Created server-side: the rules no longer let the client write paid:true. The function checks the
+      // tournamentAllowlist purchase, writes the tournament and adds it to users/{uid}.ownedTournamentIds.
+      const { data: created } = await httpsCallable(functions, "createTournament")({ name: name.trim() });
       setName("");
       setShowCreate(false);
       await loadTournaments();
-      onSelectTournament(ref.id);
+      onSelectTournament(created.id);
     } catch (err) {
       console.error("Creating tournament failed:", err);
-      setError("Something went wrong creating the tournament.");
+      setError(err && err.code && err.message ? err.message : "Something went wrong creating the tournament.");
     } finally {
       setBusy(false);
     }
@@ -8017,13 +8010,6 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
     : [];
   const allSlotNames = activeSlotIndices.map((i, pos) => (redeemedByIndex[i] ? redeemedByIndex[i].teamName : `Team ${pos + 1}`));
 
-  async function markPaid() {
-    setBusy(true);
-    await setDoc(doc(db, "tournaments", tournamentId), { paid: true }, { merge: true });
-    await load();
-    setBusy(false);
-  }
-
   async function removeTeam(index) {
     setBusy(true);
     try {
@@ -8138,18 +8124,9 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
 
         {!tournament.paid && (
           <Card>
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-2">
-              This tournament isn't marked as paid yet — codes can't be redeemed until it is. (Stand-in for real
-              checkout, which comes later.)
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
+              This tournament isn't activated yet — codes can't be redeemed until it is. Contact support and we'll activate it.
             </div>
-            <button
-              onClick={markPaid}
-              disabled={busy}
-              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
-              className="w-full rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50"
-            >
-              Mark as paid
-            </button>
           </Card>
         )}
 
