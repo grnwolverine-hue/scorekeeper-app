@@ -28,6 +28,7 @@ import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCEN
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
 import * as BPX from "./lib/basepath-extras.mjs";
 import { SprayDemo } from "./lib/spray-demo.jsx";
+import { countableGames, scheduleDocs } from "./lib/league-results.mjs";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
@@ -3027,9 +3028,11 @@ async function loadCardRating(authUser) {
     if (!ls.exists() || ls.data().licensed !== true) continue;
     const divisions = ls.data().divisions || [];
     const gs = await getDocs(collection(db, "leagues", leagueId, "teamGames"));
+    const sched = await getDocs(collection(db, "leagues", leagueId, "schedule")).catch(() => null);
     const levelOf = (g) => g.ratingLevel || (divisions.find((d) => d.id === g.divisionId) || {}).level || null;
     const byLevel = ledgerEntriesByLevel(
-      gs.docs.map((d) => ({ id: d.id, ...d.data() })),
+      // Only verified or settled schedule results count (lib/league-results.mjs).
+      countableGames(gs.docs.map((d) => ({ id: d.id, ...d.data() })), scheduleDocs(sched)),
       levelOf,
       (t, sl) => (slots[`${t}::${sl}`] ? me : `${t}::${sl}`)
     );
@@ -3150,9 +3153,10 @@ function MyLeagueStats({ authUser }) {
           setLoading(false);
           return;
         }
-        const [gamesSnap, teamsSnap] = await Promise.all([
+        const [gamesSnap, teamsSnap, scheduleSnap] = await Promise.all([
           getDocs(collection(db, "leagues", leagueId, "teamGames")),
           getDocs(collection(db, "leagues", leagueId, "teams")),
+          getDocs(collection(db, "leagues", leagueId, "schedule")).catch(() => null),
         ]);
         if (cancelled) return;
         const leagueData = leagueSnapEarly.exists() ? leagueSnapEarly.data() : {};
@@ -3160,7 +3164,7 @@ function MyLeagueStats({ authUser }) {
         const seasons = leagueData.seasons || [];
         const activeSeasonId = leagueData.activeSeasonId || "season_legacy";
         setSeasonNameStr(seasons.find((s) => s.id === activeSeasonId)?.name || "this season");
-        const allGames = gamesSnap.docs.map((d) => d.data());
+        const allGames = countableGames(gamesSnap.docs.map((d) => d.data()), scheduleDocs(scheduleSnap));
         const myTeamGames = allGames.filter((g) => g.teamId === teamId);
         const myTeamReg = teamsSnap.docs.find((d) => d.id === teamId);
         const divisionId = myTeamReg ? myTeamReg.data().divisionId : myTeamGames[0]?.divisionId;

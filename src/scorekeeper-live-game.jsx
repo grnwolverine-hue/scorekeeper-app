@@ -35,6 +35,7 @@ import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor,
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
 import * as DAG from "./lib/game.mjs";
+import { countableGames } from "./lib/league-results.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -5260,6 +5261,114 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
   );
 }
 
+// League manager "Games to settle": pick one coach's reported score or enter the final score.
+// Writes leagues/{id}/schedule/{game}.result with status "settled".
+function GamesToSettleCard({ games, leagueId, uid }) {
+  const [settledNow, setSettledNow] = useState({});
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const [manual, setManual] = useState({});
+  const today = new Date().toISOString().slice(0, 10);
+  const flagged = games.filter(
+    (x) => x.result && !settledNow[x.id] &&
+      (x.result.status === "flagged" || (x.result.status === "pending" && (x.homeSubmission || x.awaySubmission) && x.date && x.date < today)),
+  );
+  const doneIds = Object.keys(settledNow);
+  async function settle(game, method) {
+    setBusy(game.id);
+    setErr(null);
+    try {
+      const ref = doc(db, "leagues", leagueId, "schedule", game.id);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) { setErr("That game no longer exists."); return; }
+      const d = snap.data();
+      if (d.result && d.result.status === "settled") { setSettledNow((o) => ({ ...o, [game.id]: d.result.score || {} })); return; }
+      let sc;
+      if (method === "home") sc = d.homeSubmission && d.homeSubmission.score;
+      else if (method === "away") sc = d.awaySubmission && d.awaySubmission.score;
+      else {
+        const m = manual[game.id] || {};
+        sc = { home: m.home === "" || m.home == null ? NaN : Number(m.home), away: m.away === "" || m.away == null ? NaN : Number(m.away) };
+      }
+      if (!sc || !Number.isInteger(Number(sc.home)) || !Number.isInteger(Number(sc.away)) || Number(sc.home) < 0 || Number(sc.away) < 0) {
+        setErr("Enter whole-number scores for both teams.");
+        return;
+      }
+      const score = { home: Number(sc.home), away: Number(sc.away) };
+      await setDoc(ref, {
+        result: {
+          status: "settled", score, method, mismatches: [], reason: "settled by league manager",
+          wasFlaggedFor: (d.result && d.result.mismatches) || [], settledBy: uid, settledAt: serverTimestamp(),
+        },
+      }, { merge: true });
+      setSettledNow((o) => ({ ...o, [game.id]: score }));
+    } catch (e) {
+      console.error("Settle failed:", e);
+      setErr("Couldn't settle that game — try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  if (flagged.length === 0 && doneIds.length === 0) return null;
+  const reported = (s, label) => (s && s.score ? `${label} reported ${s.score.home}–${s.score.away}` : `${label} has not reported`);
+  return (
+    <Card>
+      <Eyebrow>Games to settle</Eyebrow>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
+        These games are not counted in standings yet: the two coaches' scores differ, or only one coach reported. Pick a reported score, or enter the final score yourself. Scores are shown as home–away.
+      </div>
+      <div className="flex flex-col gap-2 mt-2">
+        {flagged.map((x) => {
+          const m = manual[x.id] || {};
+          const input = (k) => (
+            <input
+              type="number" min="0" inputMode="numeric" value={m[k] ?? ""}
+              onChange={(ev) => setManual((o) => ({ ...o, [x.id]: { ...(o[x.id] || {}), [k]: ev.target.value } }))}
+              placeholder={k === "home" ? "Home" : "Away"}
+              style={{ background: C.bg, color: C.chalk, fontFamily: "Inter", width: "5rem" }}
+              className="rounded-xl px-3 py-2 text-base outline-none"
+            />
+          );
+          const btn = (label, method) => (
+            <button disabled={busy === x.id} onClick={() => settle(x, method)} style={{ background: C.gold, color: C.bg, fontFamily: "Inter", opacity: busy === x.id ? 0.5 : 1 }} className="rounded-xl px-3 py-2.5 text-sm font-semibold">
+              {label}
+            </button>
+          );
+          return (
+            <div key={x.id} style={{ border: `1px solid ${C.foul}`, borderRadius: 10 }} className="p-2.5">
+              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mb-1">{x.awayTeamName} @ {x.homeTeamName} · {x.date}</div>
+              <div style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs">{reported(x.homeSubmission, x.homeTeamName)} · {reported(x.awaySubmission, x.awayTeamName)}</div>
+              {x.result.status === "pending" && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mt-1">Only one team has reported.</div>}
+              {x.result.mismatches && x.result.mismatches.length > 0 && (
+                <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mt-1">Differs on: {x.result.mismatches.join(", ")}</div>
+              )}
+              <div className="flex flex-wrap gap-2 mt-2">
+                {x.homeSubmission && x.homeSubmission.score && btn(`Use ${x.homeTeamName}'s score`, "home")}
+                {x.awaySubmission && x.awaySubmission.score && btn(`Use ${x.awayTeamName}'s score`, "away")}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                {input("home")}
+                {input("away")}
+                {btn("Set final score", "manual")}
+              </div>
+            </div>
+          );
+        })}
+        {doneIds.map((id) => {
+          const x = games.find((y) => y.id === id);
+          const s = settledNow[id] || {};
+          return (
+            <div key={id} style={{ color: C.advance || C.gold, fontFamily: "Inter" }} className="text-xs">
+              Settled: {x ? `${x.awayTeamName} @ ${x.homeTeamName}` : "game"} {s.home != null ? `${s.home}–${s.away}` : ""}
+            </div>
+          );
+        })}
+      </div>
+      {err && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mt-2">{err}</div>}
+    </Card>
+  );
+}
+
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
   const [managers, setManagers] = useState([]);
@@ -5480,8 +5589,11 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
       console.error("Syncing manager count failed:", err)
     );
   }, [loaded, leagueId, managers.length]);
-  const gamesInSelectedSeason =
-    selectedSeasonId === "__all__" ? games : games.filter((g) => effectiveSeasonId(g) === (selectedSeasonId || activeSeasonId));
+  // Only verified or settled schedule results count (lib/league-results.mjs).
+  const gamesInSelectedSeason = countableGames(
+    selectedSeasonId === "__all__" ? games : games.filter((g) => effectiveSeasonId(g) === (selectedSeasonId || activeSeasonId)),
+    schedule,
+  );
   const reconciled = reconcileTeamGames(gamesInSelectedSeason);
   // A finished (non-active) season lists only the teams that actually played in it; the active season (and "All seasons")
   // still seeds every registered team at 0-0 so a fresh season shows who has signed up.
@@ -6264,6 +6376,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           </div>
         </Card>
 
+        <GamesToSettleCard games={schedule} leagueId={leagueId} uid={myUid} />
         {disputedGames.length > 0 && (
           <Card>
             <Eyebrow>Score discrepancies</Eyebrow>
@@ -10427,6 +10540,7 @@ export default function App() {
           teamId,
           teamName: ourTeamName,
           divisionId: teamDivisionId,
+          scheduleGameId: (appliedScheduledGame && appliedScheduledGame.gameId) || null,
           seasonId,
           opponentName: opponentName || "Opponent",
           isHome: weAreHome,
@@ -10442,6 +10556,32 @@ export default function App() {
           submittedAt: serverTimestamp(),
           source: "scorekeeper-auto-sync",
         });
+        // Our side of the result on the Org's schedule entry (homeSubmission / awaySubmission).
+        // The scheduleResult function compares both sides and sets result.status.
+        try {
+          if (appliedScheduledGame && appliedScheduledGame.gameId && auth.currentUser) {
+            const home = !!weAreHome;
+            const submission = {
+              teamId,
+              submittedBy: auth.currentUser.uid,
+              submittedAt: serverTimestamp(),
+              score: { home: home ? totalUs : totalThem, away: home ? totalThem : totalUs },
+              lineScore: { home: (home ? usRuns : themRuns).map((n) => Number(n) || 0), away: (home ? themRuns : usRuns).map((n) => Number(n) || 0) },
+              lineup: lineup.map((p) => ({ name: p.name, number: p.number, pos: p.pos })),
+              playerStats: [...lineup, ...spares]
+                .map((p) => {
+                  const st = ourStats[p.id] || EMPTY_STAT;
+                  const o = { id: p.id, name: p.name, number: p.number };
+                  for (const k of ["AB", "H", "2B", "3B", "HR", "BUNT", "BB", "K", "R", "RBI"]) o[k] = Number(st[k]) || 0;
+                  return o;
+                })
+                .filter((p) => p.AB > 0 || p.BB > 0 || p.R > 0),
+            };
+            await setDoc(doc(db, "leagues", teamLeagueId, "schedule", appliedScheduledGame.gameId), { [home ? "homeSubmission" : "awaySubmission"]: submission }, { merge: true });
+          }
+        } catch (e) {
+          console.error("Schedule result submit failed:", e);
+        }
         if (!cancelled) setLeagueSyncStatus("synced");
       } catch (err) {
         console.error("League sync failed:", err);
