@@ -127,3 +127,20 @@ assert.deepEqual(LOC.takeCreateFields(), ["3"]);
 
 await act(async () => root.unmount());
 console.log("app module tests passed");
+
+// Dec 2 bug: listener never fired but Firebase has a signed-in user → adding a park still works.
+{
+  const L2 = await import("./loc-app.mjs?nolistener=" + Date.now());
+  const store = {};
+  const fb = {
+    db: {}, doc: (db, ...p) => p.join("/"),
+    getDoc: async (k) => ({ exists: () => k in store, data: () => store[k] }),
+    setDoc: async (k, v) => { store[k] = { ...(store[k] || {}), ...v }; },
+  };
+  const auth2 = { onAuthStateChanged() {}, currentUser: { uid: "u9", email: "c@x.ca" } };
+  const target = { "Prince George": { "Nechako Park": ["1"] } };
+  L2.init({ ...fb, auth: auth2, target, provinceOf: { "Prince George": "BC" } });
+  const it = await L2.requestPlace({ city: "PG Test", province: "BC", ballpark: "Dream field", fields: "1,2", source: "game" });
+  if (it.ballpark !== "Dream field" || !store["locationRequests/u9"]) throw new Error("currentUser fallback failed");
+  console.log("currentUser fallback: ok");
+}

@@ -42,7 +42,7 @@ async function readDoc(...path) {
 }
 
 export async function refresh() {
-  const u = S.user;
+  const u = me();
   if (!S.fb || !u) return;
   try {
     const cfg = await readDoc("config", "locations");
@@ -67,7 +67,7 @@ export async function refresh() {
 }
 
 async function activeTeamId() {
-  const u = S.user;
+  const u = me();
   if (!u) return null;
   const ud = await readDoc("users", u.uid);
   return (ud && (ud.activeTeamId || (ud.teamIds && ud.teamIds[0]) || ud.teamId)) || null;
@@ -100,9 +100,22 @@ export function init({ db, auth, doc, getDoc, setDoc, target, provinceOf }) {
       S.user = user || null;
       if (user) refresh();
     });
+    // Belt and braces (Dec 2 staging bug: "Sign in first." while signed in): also pick up the
+    // signed-in user once Firebase has restored it, in case the listener above never fires.
+    if (typeof auth.authStateReady === "function") {
+      auth.authStateReady().then(() => {
+        if (auth.currentUser && !S.user) { S.user = auth.currentUser; refresh(); }
+      }).catch(() => {});
+    }
   } catch (e) {
     console.error("Locations init failed:", e);
   }
+}
+
+// The signed-in user: from the listener, or straight from Firebase Auth.
+function me() {
+  if (!S.user && S.fb && S.fb.auth && S.fb.auth.currentUser) S.user = S.fb.auth.currentUser;
+  return S.user || null;
 }
 
 export function addLocal(city, ballpark, fields, province) {
@@ -131,7 +144,7 @@ export function parks(city) {
 
 // Files a new city/park/field for the owner to approve, and makes it usable right away.
 export async function requestPlace({ city, province, ballpark, fields, source, refPath }) {
-  const u = S.user;
+  const u = me();
   if (!u) throw new Error("Sign in first.");
   const item = L.newItem({ city, province, ballpark, fields, source, refPath });
   if (!item.city || !item.ballpark) throw new Error("Enter the city and the ball park.");
@@ -151,7 +164,7 @@ export async function requestPlace({ city, province, ballpark, fields, source, r
 
 // After a league is created, attach its path to requests made on the create screen.
 export async function linkRef(refPath) {
-  const u = S.user;
+  const u = me();
   if (!u || !S.unlinked.length) return;
   const ids = new Set(S.unlinked);
   S.unlinked = [];
