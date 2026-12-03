@@ -75,7 +75,7 @@ function ManagePlanLink({ label = "Manage or cancel plan" }) {
   );
 }
 const RENEWAL_NOTE_BASE =
-  "Monthly renews every month at $30 and Annual renews every year at $150, until you cancel. Cancel any time before your renewal date to avoid the next charge, and keep access until the end of the period you paid for. The 1 Week Pass is one-time and doesn't renew. We may delete your data 90 days after your service ends.";
+  "Monthly renews every month at $30 and Annual renews every year at $100, until you cancel. Cancel any time before your renewal date to avoid the next charge, and keep access until the end of the period you paid for. The 1 Week Pass is one-time and doesn't renew. We may delete your data 90 days after your service ends.";
 // Early bird applies to the first payment only; renewals are at the standard price.
 const renewalNote = () =>
   earlyBirdOn()
@@ -3177,7 +3177,7 @@ function AuthScreen({
   const coachPlans = [
     { key: "coach_tourny_pass", name: "1 Week Pass", sub: "One-time", price: "$20", unit: "" },
     { key: "coach_monthly", name: "Monthly", sub: "Renews monthly", price: "$30", unit: "/mo" },
-    { key: "coach_yearly", name: "Annual", sub: "Renews yearly", price: "$150", unit: "/yr", featured: true },
+    { key: "coach_yearly", name: "Annual", sub: "Renews yearly", price: "$100", unit: "/yr", featured: true },
   ];
   return (
     <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
@@ -10953,7 +10953,7 @@ export default function App() {
                 style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}`, opacity: fallPassBusy ? 0.6 : 1 }}
                 className="w-full rounded-xl py-3 text-sm font-bold uppercase tracking-wide"
               >
-                {fallPassBusy === "coach_yearly" ? "Starting checkout…" : earlyBird("coach_yearly") ? `Annual — ${fmtPrice(earlyBird("coach_yearly").sale)}/yr (was $150) · early bird` : "Annual — $150/yr"}
+                {fallPassBusy === "coach_yearly" ? "Starting checkout…" : earlyBird("coach_yearly") ? `Annual — ${fmtPrice(earlyBird("coach_yearly").sale)}/yr (was $100) · early bird` : "Annual — $100/yr"}
               </button>
               <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] text-center mt-2 leading-snug">
                 {renewalNote()}

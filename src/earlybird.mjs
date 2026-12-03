@@ -14,7 +14,7 @@ export const LIST_PRICE = {
   player_core_annual: 20,
   coach_tourny_pass: 20,
   coach_monthly: 30,
-  coach_yearly: 150,
+  coach_yearly: 100,
 };
 
 function pacificToday(now) {
