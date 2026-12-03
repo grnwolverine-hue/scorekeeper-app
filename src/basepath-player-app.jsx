@@ -93,7 +93,7 @@ const C = {
 };
 const MANAGE_PLAN_URL = "https://billing.stripe.com/p/login/4gM14m1T12hI3Ca5E483C00";
 const PLAYER_RENEWAL_NOTE_BASE =
-  "Player Core Annual renews every year at $20 until you cancel. We email you before each renewal. Cancel any time and keep access until the end of the period you paid for. Your data is deleted 90 days after your service ends.";
+  "Player Core Annual renews every year at $20 until you cancel. Cancel any time before your renewal date to avoid the next charge, and keep access until the end of the period you paid for. We may delete your data 90 days after your service ends.";
 // Early bird applies to the first payment only; renewals are at the standard price.
 const playerRenewalNote = () =>
   earlyBirdOn()

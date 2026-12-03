@@ -73,7 +73,7 @@ function ManagePlanLink({ label = "Manage or cancel plan" }) {
   );
 }
 const RENEWAL_NOTE_BASE =
-  "Monthly renews every month at $30 and Annual renews every year at $150, until you cancel. We email you before each renewal. Cancel any time and keep access until the end of the period you paid for. The 1 Week Pass is one-time and doesn't renew. Your data is deleted 90 days after your service ends.";
+  "Monthly renews every month at $30 and Annual renews every year at $150, until you cancel. Cancel any time before your renewal date to avoid the next charge, and keep access until the end of the period you paid for. The 1 Week Pass is one-time and doesn't renew. We may delete your data 90 days after your service ends.";
 // Early bird applies to the first payment only; renewals are at the standard price.
 const renewalNote = () =>
   earlyBirdOn()
