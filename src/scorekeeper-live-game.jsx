@@ -102,6 +102,79 @@ const DA_SubButton = DAG.makeSubPanel(() => ({ useState, C: { ...C, ink: INK_ON_
 const DA_PasswordInput = DAG.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 const DA_CityProvinceSelect = DAG.makeCityProvinceSelect(() => ({ useState, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment }));
 
+// Organizer tournament picker: tier switch, teams with and without a coach pass, running total,
+// one checkout for both (createCheckoutSession items[]). Prices are per team, CAD before GST.
+function OrganizerTournamentPicker({ onCheckout, busy, error }) {
+  const [tier, setTier] = useState(null);
+  const [plainCount, setPlainCount] = useState(1);
+  const [coachCount, setCoachCount] = useState(0);
+  const early = earlyBirdOn();
+  const TIERS = {
+    core: { name: "Self-serve", key: "tournament_team", plain: early ? 30 : 45, coach: early ? 40 : 60, reg: [45, 60] },
+    pro: { name: "Managed", key: "tournament_pro_team", plain: early ? 40 : 60, coach: early ? 50 : 75, reg: [60, 75] },
+  };
+  const t = tier ? TIERS[tier] : null;
+  const money = (n) => `$${n}`;
+  const total = t ? plainCount * t.plain + coachCount * t.coach : 0;
+  const teams = plainCount + coachCount;
+  const stepBtn = { background: "#1A1C21", color: "#F2F3F5", border: "1px solid #2A2D34", width: 44, height: 44, fontSize: 22 };
+  const row = (label, sub, val, set, min) => (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col">
+        <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontSize: 15, fontWeight: 600 }}>{label}</div>
+        <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 13 }}>{sub}</div>
+      </div>
+      <div className="flex items-center gap-2">
+        <button type="button" aria-label={"Fewer: " + label} onClick={(e) => { e.isTrusted && set((x) => Math.max(min, x - 1)); }} style={stepBtn} className="rounded-xl font-bold">−</button>
+        <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 28, fontWeight: 700 }} className="w-10 text-center">{val}</div>
+        <button type="button" aria-label={"More: " + label} onClick={(e) => { e.isTrusted && set((x) => Math.min(200, x + 1)); }} style={stepBtn} className="rounded-xl font-bold">+</button>
+      </div>
+    </div>
+  );
+  if (!t) {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        {["core", "pro"].map((k) => {
+          const o = TIERS[k];
+          return (
+            <button key={k} type="button" onClick={(e) => { e.isTrusted && (setTier(k), setPlainCount(1), setCoachCount(0)); }} style={{ ...SCREEN_CARD, minHeight: 84, borderRadius: 14 }} className="px-4 py-3 flex flex-col items-start justify-center text-left">
+              <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: "#F2F3F5" }}>{o.name}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{early ? money(o.plain) + " per team early bird" : money(o.plain) + " per team"}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 12, color: "#9AA0AB" }}>{early ? "Regular " + money(o.reg[0]) + " per team" : "+" + money(o.coach - o.plain) + " with coach pass"}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
+        {["core", "pro"].map((k) => (
+          <button key={k} type="button" aria-pressed={tier === k} onClick={(e) => { e.isTrusted && setTier(k); }} style={{ background: tier === k ? BOARD_ACCENT : "#1A1C21", color: tier === k ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (tier === k ? BOARD_ACCENT : "#2A2D34"), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
+            {TIERS[k].name}
+          </button>
+        ))}
+      </div>
+      <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">How many teams?</div>
+      {row("Without coach pass", early ? money(t.plain) + " each (was " + money(t.reg[0]) + ")" : money(t.plain) + " each", plainCount, setPlainCount, 0)}
+      {row("With 1 coach pass", early ? money(t.coach) + " each (was " + money(t.reg[1]) + ")" : money(t.coach) + " each", coachCount, setCoachCount, 0)}
+      <div style={{ borderTop: "1px solid #2A2D34" }} className="pt-3 flex items-baseline justify-between">
+        <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 14 }}>{teams + (teams === 1 ? " team" : " teams")}</div>
+        <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }} aria-live="polite">{money(total)}</div>
+      </div>
+      <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 12 }} className="text-center">
+        {"CAD, before GST. Each team includes 15 player passes." + (early ? " Early-bird price is for your first event, if you pay on or before " + earlyBirdEndsLabel() + "." : "") + (tier === "pro" ? " Managed is subject to availability." : "")}
+      </div>
+      <button type="button" disabled={!!busy || teams < 1} onClick={(e) => { e.isTrusted && teams >= 1 && onCheckout(t.key, [{ lookupKey: t.key, quantity: plainCount }, { lookupKey: t.key + "_coach", quantity: coachCount }]); }} style={{ background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em", height: 54, borderRadius: 14, opacity: busy || teams < 1 ? 0.6 : 1 }} className="w-full uppercase">
+        {busy ? "Starting checkout…" : "Continue to checkout"}
+      </button>
+      <button type="button" onClick={(e) => { e.isTrusted && (setTier(null), setPlainCount(1), setCoachCount(0)); }} style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }} className="underline">Back</button>
+      {error && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs text-center">{error}</div>}
+    </div>
+  );
+}
+
 const LOCATIONS = {
   "Abbotsford": {
     "Clearbrook Park": [
@@ -8597,36 +8670,8 @@ function TournamentModeRoot({
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm text-center mb-6 max-w-md">
           Self-Serve gives you the tools to run it yourself. Managed means our team sets it up for you.
         </div>
-        <div className="w-full max-w-md flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={!!tournamentCheckoutBusy}
-            onClick={(e) => {
-              if (!e.isTrusted) return;
-              onStartTournamentCheckout("tournament_core", 1);
-            }}
-            style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", opacity: tournamentCheckoutBusy ? 0.6 : 1 }}
-            className="w-full rounded-2xl py-5 text-base font-bold uppercase tracking-wide"
-          >
-            {tournamentCheckoutBusy === "tournament_core" ? "Starting checkout…" : "Self-Serve — from $40/yr per team"}
-          </button>
-          <button
-            type="button"
-            disabled={!!tournamentCheckoutBusy}
-            onClick={(e) => {
-              if (!e.isTrusted) return;
-              onStartTournamentCheckout("tournament_pro", 1);
-            }}
-            style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}`, opacity: tournamentCheckoutBusy ? 0.6 : 1 }}
-            className="w-full rounded-2xl py-5 text-base font-bold uppercase tracking-wide"
-          >
-            {tournamentCheckoutBusy === "tournament_pro" ? "Starting checkout…" : "Managed — from $50/yr per team"}
-          </button>
-          {tournamentCheckoutError && (
-            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm text-center mt-1">
-              {tournamentCheckoutError}
-            </div>
-          )}
+        <div className="w-full max-w-md">
+          <OrganizerTournamentPicker onCheckout={onStartTournamentCheckout} busy={tournamentCheckoutBusy} error={tournamentCheckoutError} />
         </div>
         <button
           onClick={onExit}
@@ -9161,7 +9206,7 @@ export default function App() {
         user = cred.user;
       }
       const createCheckoutSession = httpsCallable(functions, "createCheckoutSession");
-      const { data } = await createCheckoutSession({ lookupKey, teamId: null, quantity, returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, "") });
+      const { data } = await createCheckoutSession({ lookupKey, ...(Array.isArray(quantity) ? { items: quantity } : { quantity }), teamId: null, returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, "") });
       window.location.href = data.url;
     } catch (err) {
       console.error("Tournament checkout failed:", err);
@@ -10623,8 +10668,8 @@ export default function App() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {[
-                        { key: "league_full_core", title: "Self-serve", price: "$100/yr per team" },
-                        { key: "league_full_pro", title: "Managed", price: "$150/yr per team" },
+                        { key: "league_full_core", title: "Self-serve", price: earlyBirdOn() ? "$60 first year, then $100/yr" : "$100/yr per team" },
+                        { key: "league_full_pro", title: "Managed", price: earlyBirdOn() ? "$90 first year, then $150/yr" : "$150/yr per team" },
                       ].map((opt) => (
                         <button
                           key={opt.key}
@@ -10645,6 +10690,13 @@ export default function App() {
                   </>
                 ) : (
                   <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
+                      {[["league_full_core", "Self-serve"], ["league_full_pro", "Managed"]].map(([k, n]) => (
+                        <button key={k} type="button" aria-pressed={leaguePendingLookupKey === k} onClick={(e) => { e.isTrusted && setLeaguePendingLookupKey(k); }} style={{ background: leaguePendingLookupKey === k ? BOARD_ACCENT : "#1A1C21", color: leaguePendingLookupKey === k ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (leaguePendingLookupKey === k ? BOARD_ACCENT : "#2A2D34"), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
+                          {n}
+                        </button>
+                      ))}
+                    </div>
                     <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">
                       How many teams?
                     </div>
@@ -10675,6 +10727,23 @@ export default function App() {
                         +
                       </button>
                     </div>
+                    {(() => {
+                      const pro = leaguePendingLookupKey.includes("pro");
+                      const early = earlyBirdOn();
+                      const first = pro ? 90 : 60;
+                      const regular = pro ? 150 : 100;
+                      return (
+                        <div style={{ borderTop: "1px solid #2A2D34", paddingTop: 10 }} className="flex flex-col gap-1">
+                          <div className="flex items-baseline justify-between">
+                            <span style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }}>{(pro ? "Managed" : "Self-serve") + " · " + leagueTeamCount + (leagueTeamCount === 1 ? " team" : " teams")}</span>
+                            <span style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }}>{fmtPrice(leagueTeamCount * (early ? first : regular))}</span>
+                          </div>
+                          <div style={{ color: "#9AA0AC", fontFamily: "Inter", fontSize: 12 }} className="text-center">
+                            {"CAD, before GST. " + (early ? "First season only: " + fmtPrice(first) + " per team if you pay by " + earlyBirdEndsLabel() + ", then " + fmtPrice(regular) + " per team each year. " : fmtPrice(regular) + " per team, per season. ") + "Up to 20 players per team; $10 per player over 20."}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <button
                       type="button"
                       disabled={!!leagueCheckoutBusy}
@@ -10757,100 +10826,12 @@ export default function App() {
                   <Chevron dir="right" />
                 </button>
 
-                {!tournamentPendingLookupKey ? (
-                  <>
-                    <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
-                      ORGANIZE A TOURNAMENT
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { key: "tournament_core", title: "Self-serve", price: "from $40/yr per team" },
-                        { key: "tournament_pro", title: "Managed", price: "from $50/yr per team" },
-                      ].map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={(e) => {
-                            if (!e.isTrusted) return;
-                            setTournamentPendingLookupKey(opt.key);
-                            setTournamentTeamCount(1);
-                          }}
-                          style={{ ...SCREEN_CARD, minHeight: 84, borderRadius: 14 }}
-                          className="px-4 py-3 flex flex-col items-start justify-center text-left"
-                        >
-                          <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: "#F2F3F5" }}>{opt.title}</span>
-                          <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{opt.price}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
-                    <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">
-                      How many teams?
-                    </div>
-                    <div className="flex items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          if (!e.isTrusted) return;
-                          setTournamentTeamCount((n) => Math.max(1, n - 1));
-                        }}
-                        style={{ background: "#1A1C21", color: "#F2F3F5", border: "1px solid #2A2D34", width: 52, height: 52, fontSize: 24 }}
-                        className="rounded-xl font-bold"
-                      >
-                        −
-                      </button>
-                      <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: 700 }} className="w-12 text-center">
-                        {tournamentTeamCount}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          if (!e.isTrusted) return;
-                          setTournamentTeamCount((n) => n + 1);
-                        }}
-                        style={{ background: "#1A1C21", color: "#F2F3F5", border: "1px solid #2A2D34", width: 52, height: 52, fontSize: 24 }}
-                        className="rounded-xl font-bold"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!!tournamentCheckoutBusy}
-                      onClick={(e) => {
-                        if (!e.isTrusted) return;
-                        startTournamentCheckout(tournamentPendingLookupKey, tournamentTeamCount);
-                      }}
-                      style={{
-                        background: BOARD_ACCENT,
-                        color: INK_ON_GOLD,
-                        fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em", height: 54, borderRadius: 14,
-                        opacity: tournamentCheckoutBusy ? 0.6 : 1,
-                      }}
-                      className="w-full uppercase"
-                    >
-                      {tournamentCheckoutBusy ? "Starting checkout…" : "Continue to checkout"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        if (!e.isTrusted) return;
-                        setTournamentPendingLookupKey(null);
-                      }}
-                      style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }}
-                      className="underline"
-                    >
-                      Back
-                    </button>
-                    {tournamentCheckoutError && (
-                      <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs text-center">
-                        {tournamentCheckoutError}
-                      </div>
-                    )}
+                <>
+                  <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
+                    ORGANIZE A TOURNAMENT
                   </div>
-                )}
+                  <OrganizerTournamentPicker onCheckout={startTournamentCheckout} busy={tournamentCheckoutBusy} error={tournamentCheckoutError} />
+                </>
               </div>
             )}
           </div>
