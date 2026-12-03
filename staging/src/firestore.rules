@@ -1,0 +1,633 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // CHANGED Nov 29: owners can no longer write their own Player Core
+    // subscription fields. Those are set only by the Stripe webhook (admin
+    // SDK, bypasses rules) or by hand in the Firebase Console.
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId &&
+        !request.resource.data.keys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt"]);
+      allow update: if request.auth != null && request.auth.uid == userId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt"]);
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // A single global settings doc, edited directly in Firebase Console —
+    // same pattern as allowlist. Currently just the subscription-enforcement
+    // kill switch: while it's off, every paid-tier check in the app passes
+    // regardless of a team's actual subscription status.
+    match /config/{doc} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // A shared, growing reference list of cities and leagues/tournaments —
+    // used to populate the location picker on My Schedule entries. Anyone
+    // signed in can add a new one (it's meant to grow organically as
+    // different coaches encounter different places); nobody can edit or
+    // delete an entry once added, keeping this simple and append-only.
+    match /locations/{locationId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update, delete: if false;
+    }
+
+    // ADDED Nov 29 (from FIRESTORE_PLAYER_INVITES_RULES_TO_PUBLISH.md):
+    // Coach-sent player invites, keyed by the player's email so the player can list
+    // their own invites right after signing up (no query needed). The coach writes it;
+    // the player may only mark it accepted, once, before it expires.
+    match /playerInvites/{email}/teams/{teamId} {
+      allow read: if request.auth != null && (
+        request.auth.token.email.lower() == email ||
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+      );
+      allow create: if request.auth != null &&
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+        request.resource.data.teamId == teamId &&
+        request.resource.data.email == email &&
+        request.resource.data.status == "pending";
+      allow update: if request.auth != null && (
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" ||
+        (
+          request.auth.token.email.lower() == email &&
+          resource.data.status == "pending" &&
+          request.time < resource.data.expiresAt &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "acceptedBy", "acceptedAt"]) &&
+          request.resource.data.status == "accepted" &&
+          request.resource.data.acceptedBy == request.auth.uid
+        )
+      );
+      allow delete: if request.auth != null &&
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+    }
+
+    match /teams/{teamId} {
+      // Any signed-in user can look up ONE specific team by ID — needed for
+      // the invite-code join flow, which reads the team before the joiner
+      // is a member yet. But nobody can run an open query across every
+      // team in the database (that was the previous "allow read" hole).
+      allow get: if request.auth != null;
+      allow list: if false;
+
+      // CHANGED Nov 29: createdBy must be the caller (the coach self-create
+      // rule on members depends on it), and a new team can't start with a
+      // paid subscription.
+      allow create: if request.auth != null &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.get("subscriptionStatus", "inactive") == "inactive" &&
+        request.resource.data.get("subscriptionTier", "basic") == "basic" &&
+        request.resource.data.get("promoExpiresAt", null) == null &&
+        !("subscriptionExpiresAt" in request.resource.data);
+
+      // CHANGED Nov 29: coaches can edit their team but not its subscription
+      // fields or createdBy. Those are set by the webhook or in the Console.
+      allow update: if request.auth != null &&
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy"]);
+      allow delete: if request.auth != null &&
+        get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+
+      match /members/{memberId} {
+        allow read: if request.auth != null;
+
+        // CHANGED Nov 29 (from FIRESTORE_CLOSE_MEMBER_JOIN_HOLE_RULES.md):
+        // a player can create their own member doc only with proof — a
+        // coach-written joinGrant for that roster spot, or a pending,
+        // unexpired Basepath invite for their signed-in email. Coach
+        // self-create (creator of the team) and coach-creates-member are
+        // unchanged.
+        allow create: if request.auth != null && (
+          (
+            request.auth.uid == memberId &&
+            request.resource.data.role == "player" &&
+            (
+              (
+                exists(/databases/$(database)/documents/teams/$(teamId)/joinGrants/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/teams/$(teamId)/joinGrants/$(request.auth.uid)).data.rosterPlayerId == request.resource.data.rosterPlayerId
+              ) ||
+              (
+                exists(/databases/$(database)/documents/playerInvites/$(request.auth.token.email.lower())/teams/$(teamId)) &&
+                get(/databases/$(database)/documents/playerInvites/$(request.auth.token.email.lower())/teams/$(teamId)).data.status == "pending" &&
+                request.time < get(/databases/$(database)/documents/playerInvites/$(request.auth.token.email.lower())/teams/$(teamId)).data.expiresAt &&
+                get(/databases/$(database)/documents/playerInvites/$(request.auth.token.email.lower())/teams/$(teamId)).data.rosterPlayerId == request.resource.data.rosterPlayerId
+              )
+            )
+          ) ||
+          (request.auth.uid == memberId && request.resource.data.role == "coach" &&
+            get(/databases/$(database)/documents/teams/$(teamId)).data.createdBy == request.auth.uid) ||
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+        );
+
+        // A coach can freely edit any member EXCEPT demoting/removing the
+        // team's last remaining coach — that would lock the team out
+        // entirely. coachCount is recomputed from the real member list every
+        // time a coach opens Team Access (self-healing, not incrementally
+        // tracked, so it can't drift out of sync). If it's missing entirely
+        // (an older team that hasn't been opened since this shipped), this
+        // fails open rather than blocking a legitimate action on a team that
+        // just hasn't been touched yet.
+        allow update: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          (
+            resource.data.role != "coach" ||
+            request.resource.data.role == "coach" ||
+            !("coachCount" in get(/databases/$(database)/documents/teams/$(teamId)).data) ||
+            get(/databases/$(database)/documents/teams/$(teamId)).data.coachCount > 1
+          );
+        allow delete: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          (
+            resource.data.role != "coach" ||
+            !("coachCount" in get(/databases/$(database)/documents/teams/$(teamId)).data) ||
+            get(/databases/$(database)/documents/teams/$(teamId)).data.coachCount > 1
+          );
+      }
+
+      // ADDED Nov 29: written by a coach when they show a linked player's
+      // TEAM:: code. The player can read their own grant; nobody else can
+      // write one.
+      match /joinGrants/{uid} {
+        allow read: if request.auth != null && (
+          request.auth.uid == uid ||
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+        );
+        allow create, update, delete: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+      }
+
+      match /mySchedule/{entryId} {
+        // A team's own informal calendar — scrimmages, tournament games,
+        // anything not tied to a league. Readable by anyone signed in (same
+        // openness as members/roster elsewhere in this app). Only this
+        // team's coach can create/remove entries or edit their real
+        // details; any member (player or coach) can update just the
+        // checkins field to mark themselves in or out.
+        allow read: if request.auth != null;
+        allow create, delete: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+        allow update: if request.auth != null && (
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["checkins"]) &&
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
+          )
+        );
+      }
+
+      // ADDED Nov 29 (from FIRESTORE_TEAM_GAMES_RULE_TO_PUBLISH.md): one saved
+      // record per finished game. Readable by members of THIS team only,
+      // written by the team's coach, never deleted.
+      match /games/{gameId} {
+        allow read: if request.auth != null &&
+          exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid));
+        allow create, update: if request.auth != null &&
+          exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+        allow delete: if false;
+      }
+
+      // ADDED Nov 29 (from FIRESTORE_PLAYER_INVITES_RULES_TO_PUBLISH.md): the
+      // coach's copy of each invite (keyed by roster player id) so the roster
+      // can show "invited / joined". The invited player can only mark it
+      // accepted.
+      match /invites/{rosterPlayerId} {
+        allow read: if request.auth != null && (
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" ||
+          resource.data.email == request.auth.token.email.lower()
+        );
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          request.resource.data.status == "pending";
+        allow update: if request.auth != null && (
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" ||
+          (
+            resource.data.email == request.auth.token.email.lower() &&
+            resource.data.status == "pending" &&
+            request.time < resource.data.expiresAt &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "acceptedBy", "acceptedAt"]) &&
+            request.resource.data.status == "accepted" &&
+            request.resource.data.acceptedBy == request.auth.uid
+          )
+        );
+        allow delete: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
+      }
+    }
+
+    // Only the app owner adds entries here, directly in the Firebase Console
+    // — no client write path exists for this collection at all. Someone can
+    // create a brand-new league only if their verified email has an entry.
+    match /allowlist/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow write: if false;
+    }
+
+    // A request to be allowlisted. Keyed by email, so at most one request
+    // ever exists per person. The owner reviews these directly in the
+    // Firebase Console and either adds the person to allowlist (approve) or
+    // sets this doc's status to "denied" (which is the only state that lets
+    // them submit again — a fresh create is blocked while a doc already
+    // exists, and update only works when status is exactly "denied").
+    match /leagueRequests/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow create: if request.auth != null && request.auth.token.email == email &&
+        request.resource.data.status == "pending";
+      allow update: if request.auth != null && request.auth.token.email == email &&
+        resource.data.status == "denied" && request.resource.data.status == "pending";
+      allow delete: if false;
+    }
+
+    // League management: standings are built from each coach's own team
+    // auto-submitting its game results (teamGames) — there's no cross-team
+    // reconciliation, matching how most rec leagues actually self-report.
+    match /leagues/{leagueId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      // CHANGED Nov 29: createdBy must be the caller (the first-manager rule
+      // depends on it) and a league can't be created already licensed.
+      allow create: if request.auth != null &&
+        exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email)) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.get("licensed", false) == false;
+      // Managers can update anything about their league EXCEPT "licensed" —
+      // that field controls whether real-game stat import into Basepath is
+      // unlocked for this league's players, which is a paid licensing deal
+      // the owner grants directly in the Firebase Console. A manager writing
+      // any other field is fine; a write that touches "licensed" is denied
+      // outright, so there's no client path to self-grant it.
+      allow update: if request.auth != null &&
+        exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["licensed"]);
+      allow delete: if request.auth != null &&
+        exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+
+      match /managers/{managerId} {
+        allow read: if request.auth != null;
+
+        // Self-creating your own manager doc only works if you're the
+        // league's creator (the first manager, checked against createdBy on
+        // the league doc) OR an existing manager invited your verified
+        // email address (invites/{email} below). The invite is keyed by
+        // your Firebase Auth email token, not anything in the join code, so
+        // the join code itself doesn't need to be kept secret.
+        allow create: if request.auth != null && request.auth.uid == managerId && (
+          (
+            exists(/databases/$(database)/documents/leagues/$(leagueId)) &&
+            get(/databases/$(database)/documents/leagues/$(leagueId)).data.createdBy == request.auth.uid
+          ) ||
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/invites/$(request.auth.token.email))
+        );
+        // update stays open to any manager (there's nothing to demote — the
+        // only "less privileged" state is not being a manager at all).
+        // delete gets the same last-admin guard as teams: managerCount is
+        // recomputed from the real manager list every time the Managers card
+        // loads (self-healing), and a missing field fails open rather than
+        // blocking a league that hasn't been opened since this shipped.
+        allow update: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+        allow delete: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) &&
+          (
+            !("managerCount" in get(/databases/$(database)/documents/leagues/$(leagueId)).data) ||
+            get(/databases/$(database)/documents/leagues/$(leagueId)).data.managerCount > 1
+          );
+      }
+
+      match /invites/{email} {
+        // Only existing managers can invite new ones. Read is restricted to
+        // managers too — an invite list is admin info, not public.
+        allow read: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+        allow create, delete: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+      }
+
+      match /teams/{teamId} {
+        // A team's own coach registers its league + division entry. A
+        // manager can also update it afterward — reassigning division or
+        // the calendar display number — without needing the coach to do it.
+        allow read: if request.auth != null;
+        // CHANGED Nov 29: registration now requires the league manager's
+        // approval (the team's request doc has status "approved"). Before,
+        // any coach could register their team in any league they knew the id
+        // of, so the app's approval step was client-side only.
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/teamRequests/$(teamId)) &&
+          get(/databases/$(database)/documents/leagues/$(leagueId)/teamRequests/$(teamId)).data.status == "approved";
+        allow update: if request.auth != null && (
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+          )
+        );
+        allow delete: if request.auth != null && (
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+          )
+        );
+      }
+
+      match /teamRequests/{teamId} {
+        // A team's coach requests to join the league; only that team's own
+        // coach or a league manager can see it. Split into get/list: a
+        // manager listing every pending request only ever depends on their
+        // own manager status (safe for an unfiltered collection query), but
+        // a coach checking their own single request can depend on which
+        // team it is (only allowed as a single-document get, never a list).
+        allow get: if request.auth != null && (
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+          )
+        );
+        allow list: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          request.resource.data.status == "pending";
+        allow update: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+        allow delete: if request.auth != null && (
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
+          (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+          )
+        );
+      }
+
+      match /teamGames/{gameId} {
+        // Append-only game log: any coach of the team named in the new doc
+        // can submit a result for that team. Nobody edits a past result
+        // except a league manager settling a dispute.
+        // CHANGED Nov 29: the team must be registered in THIS league.
+        allow read: if request.auth != null;
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/teams/$(request.resource.data.teamId));
+        allow update, delete: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+      }
+
+      match /schedule/{gameId} {
+        // The official calendar (date, teams, field) is managed by league
+        // managers only. The one exception: each team's own coach can submit
+        // their batting order ahead of the game — but ONLY the field for
+        // their own side (home or away), never the other team's, and never
+        // anything else on the game (date, field, opponent, etc).
+        allow read: if request.auth != null;
+        allow create, delete: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+        allow update: if request.auth != null && (
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["homeLineup"]) &&
+            exists(/databases/$(database)/documents/teams/$(resource.data.homeTeamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(resource.data.homeTeamId)/members/$(request.auth.uid)).data.role == "coach"
+          ) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["awayLineup"]) &&
+            exists(/databases/$(database)/documents/teams/$(resource.data.awayTeamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(resource.data.awayTeamId)/members/$(request.auth.uid)).data.role == "coach"
+          ) ||
+          (
+            // Check-in: any member (player or coach) of either team can
+            // update the checkins map — but nothing else on the game. This
+            // can't be restricted to "only your own entry within the map"
+            // at the rules level, so it's trusted client behavior, same as
+            // several other member-facing writes in this app.
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["checkins"]) &&
+            (
+              exists(/databases/$(database)/documents/teams/$(resource.data.homeTeamId)/members/$(request.auth.uid)) ||
+              exists(/databases/$(database)/documents/teams/$(resource.data.awayTeamId)/members/$(request.auth.uid))
+            )
+          ) ||
+          (
+            // A coach who just claimed a division slot can resolve their
+            // own side of an already-generated schedule game from its
+            // "Team N" placeholder to their real team — only the identity
+            // fields, only when what's being replaced is actually a
+            // placeholder (can't hijack a game that already has a real
+            // team on it), and only for the team they actually coach.
+            // CHANGED Nov 29: and only if that team is registered in THIS
+            // league.
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["homeTeamId", "homeTeamName"]) &&
+            resource.data.homeTeamId.matches("^placeholder_.*") &&
+            get(/databases/$(database)/documents/teams/$(request.resource.data.homeTeamId)/members/$(request.auth.uid)).data.role == "coach" &&
+            exists(/databases/$(database)/documents/leagues/$(leagueId)/teams/$(request.resource.data.homeTeamId))
+          ) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["awayTeamId", "awayTeamName"]) &&
+            resource.data.awayTeamId.matches("^placeholder_.*") &&
+            get(/databases/$(database)/documents/teams/$(request.resource.data.awayTeamId)/members/$(request.auth.uid)).data.role == "coach" &&
+            exists(/databases/$(database)/documents/leagues/$(leagueId)/teams/$(request.resource.data.awayTeamId))
+          )
+          ||
+          (
+            // ADDED Nov 29 (game result on the schedule entry): each team's coach
+            // writes ONLY their own side's submission - never the other side's, never
+            // `result` (only the verification function and managers write that), and
+            // never spray points (rule 8): the submission may hold only the keys below.
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["homeSubmission"]) &&
+            exists(/databases/$(database)/documents/teams/$(resource.data.homeTeamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(resource.data.homeTeamId)/members/$(request.auth.uid)).data.role == "coach" &&
+            request.resource.data.homeSubmission.teamId == resource.data.homeTeamId &&
+            request.resource.data.homeSubmission.submittedBy == request.auth.uid &&
+            request.resource.data.homeSubmission.keys().hasOnly(["teamId","submittedBy","submittedAt","score","lineScore","lineup","playerStats"])
+          ) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(["awaySubmission"]) &&
+            exists(/databases/$(database)/documents/teams/$(resource.data.awayTeamId)/members/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/teams/$(resource.data.awayTeamId)/members/$(request.auth.uid)).data.role == "coach" &&
+            request.resource.data.awaySubmission.teamId == resource.data.awayTeamId &&
+            request.resource.data.awaySubmission.submittedBy == request.auth.uid &&
+            request.resource.data.awaySubmission.keys().hasOnly(["teamId","submittedBy","submittedAt","score","lineScore","lineup","playerStats"])
+          )
+        );
+      }
+
+      match /announcements/{announcementId} {
+        // A manager broadcasts a message to everyone in the league (field
+        // closures, schedule notices, etc). Anyone signed in can read them —
+        // there's nothing sensitive in a league-wide notice — but only a
+        // manager can post, edit, or remove one.
+        allow read: if request.auth != null;
+        allow create, update, delete: if request.auth != null &&
+          exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+      }
+    }
+
+    // A deliberately thin, public index of leagues — just enough to browse
+    // "what leagues exist in my city" (name, city, ball park, division names)
+    // without exposing anything from the real league doc (managers, invites,
+    // game results, etc). Kept in sync by that league's own managers whenever
+    // the real doc's name/city/divisions change. Unlike the main "leagues"
+    // collection, this one is safe to fully list — there's nothing sensitive
+    // in it, and city-based browsing is the whole point of it existing.
+    match /leagueDirectory/{leagueId} {
+      allow get, list: if request.auth != null;
+      allow create, update: if request.auth != null &&
+        exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+      allow delete: if request.auth != null &&
+        exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
+    }
+
+    // Tournaments are a separate product from leagues — own top-level
+    // collection, not nested under /leagues. An organizer creates one,
+    // "purchases" a number of team slots, and invite codes get redeemed by
+    // coaches registering their existing team.
+    match /tournaments/{tournamentId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      // CHANGED Nov 29: a tournament can't be created already paid. "paid" is
+      // flipped by the app owner in the Firebase Console (until the Stripe
+      // webhook does it), and teamsPurchased / ownerUid are locked after
+      // creation so the organizer can't add slots to a tournament that was
+      // marked paid for fewer. The in-app "Mark as paid" button no longer
+      // works by design.
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.get("paid", false) == false;
+      allow update: if request.auth != null && resource.data.ownerUid == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid"]);
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      // Each code is keyed by its index (0..teamsPurchased-1). Redemption
+      // is a CREATE of a doc that doesn't exist yet — the security rule
+      // itself is what prevents the same code being redeemed twice (the
+      // doc already existing blocks a second create outright) and prevents
+      // redeeming beyond what was purchased (index must be < teamsPurchased).
+      // No custom server-side validation logic needed for either guarantee.
+      match /codes/{codeIndex} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null &&
+          int(codeIndex) < get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.teamsPurchased &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.paid == true &&
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/members/$(request.auth.uid)).data.role == "coach";
+        allow update: if false;
+        // Only the tournament owner can remove a redeemed slot — e.g. a
+        // team backing out last minute. Deleting the doc makes that slot
+        // "unused" again, so it either shows as a placeholder or can be
+        // redeemed fresh by a replacement team — no separate mechanism
+        // needed for either case.
+        allow delete: if request.auth != null &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerUid == request.auth.uid;
+      }
+
+      // Scored games tagged to a tournament feed that tournament's own rating
+      // pool. Any coach of the team named in the new doc can submit that team's
+      // game (same pattern as league teamGames); nobody edits a past result
+      // except the tournament owner, who can also remove one.
+      match /ratingGames/{gameId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null &&
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/members/$(request.auth.uid)).data.role == "coach";
+        allow update, delete: if request.auth != null &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerUid == request.auth.uid;
+      }
+
+      // Coaches report their own game's result automatically when it ends,
+      // mirroring how league teamGames works — but unlike that always-
+      // append log, this is a stable upsert keyed by the bracket/pool
+      // game's own id, so create and update share the same rule: whichever
+      // team's coach is reporting (named in reportedByTeamId) can write it,
+      // whether this is the first report or a re-sync of the same game on
+      // reload. The tournament owner can also correct or remove a result
+      // directly, for settling disputes the same way a league manager can.
+      match /gameResults/{gameId} {
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null && (
+          get(/databases/$(database)/documents/teams/$(request.resource.data.reportedByTeamId)/members/$(request.auth.uid)).data.role == "coach" ||
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerUid == request.auth.uid
+        );
+        allow delete: if request.auth != null &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerUid == request.auth.uid;
+      }
+
+      // Date/time/field assignments for bracket games — unlike results,
+      // only the tournament owner ever sets these (it's organizer
+      // scheduling, not something a coach self-reports), so this is
+      // simpler than gameResults: one condition covers every write.
+      // Readable by anyone signed in, since coaches need to see when and
+      // where their own game is.
+      match /schedule/{gameId} {
+        allow read: if request.auth != null;
+        allow create, update, delete: if request.auth != null &&
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerUid == request.auth.uid;
+      }
+    }
+
+    // ADDED Nov 29: tournament organizer purchases. Written only by the Stripe
+    // webhook (admin SDK). The organizer can read their own entry (keyed by
+    // their email) so the app can tell how many team slots they bought.
+    match /tournamentAllowlist/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow write: if false;
+    }
+
+    // ADDED Nov 29 (registry; rules 9-16 in GAME_RESULT_ON_SCHEDULE_DESIGN.md).
+    // The public directory (name, city, province, class, rank, provisional flag,
+    // rating once shown) is readable by ANYONE, signed in or not (rule 11). It holds
+    // only public fields. Nobody writes it from a client: only Cloud Functions (admin
+    // SDK) create and update it, so a player cannot set or hide their own class or
+    // rank (rule 10).
+    match /registryPlayers/{playerId} {
+      allow get, list: if true;
+      allow write: if false;
+
+      // Private side (birth date for the 18+ gate, consent record, linked account).
+      // Readable only by the linked player; written only by functions.
+      match /private/{doc} {
+        allow read: if request.auth != null &&
+          get(/databases/$(database)/documents/registryPlayers/$(playerId)).data.get("uid", "") == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
+    // ADDED Dec 2 (editable locations list + admin page; LOCATIONS_ADMIN_DESIGN_DEC2.md).
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == "greenwolverine@hotmail.ca";
+    }
+    function onlyHomeFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(["homeCity", "homeBallpark", "homeFields"]);
+    }
+    match /config/locations {
+      allow write: if isAdmin();
+    }
+    match /locationRequests/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if request.auth != null && (
+        isAdmin() ||
+        (
+          request.auth.uid == uid &&
+          request.resource.data.uid == uid &&
+          request.resource.data.items is list &&
+          request.resource.data.items.size() <= 50
+        )
+      );
+      allow delete: if isAdmin();
+    }
+    match /teams/{teamId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /leagues/{leagueId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /tournaments/{tournamentId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /leagueDirectory/{leagueId} {
+      allow update: if isAdmin() && onlyHomeFields();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
