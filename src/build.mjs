@@ -50,11 +50,42 @@ ${js}
   console.log(h.out, (html.length/1e6).toFixed(2)+"MB");
 }
 
+// Admin page (locations editor). Staging only for now; add "live" here when it's promoted.
+if (variant === "staging") {
+  const external = { name: "https-external", setup(b) { b.onResolve({ filter: /^https:\/\// }, (a) => ({ path: a.path, external: true })); } };
+  const r = await build({
+    entryPoints: ["lib/locations/admin.mjs"], bundle: true, format: "esm", minify: true, target: "es2020", write: false,
+    plugins: [external], loader: { ".json": "json" }, logLevel: "warning",
+  });
+  const js = r.outputFiles[0].text;
+  if (js.includes("</script")) throw new Error("script tag inside admin bundle");
+  fs.writeFileSync(`${outDir}/admin.html`, adminHtml(js));
+  console.log("admin.html", (adminHtml(js).length / 1e3).toFixed(0) + "KB");
+}
+
 // PWA assets for the chosen variant: per-app manifests + icons beside the html
-// (relative paths, so they work in /staging/ and at the repo root).
+// (relative paths, so they work in /staging/ and at the repo root). Only files from the
+// asset folder are written; nothing else in the output folder is deleted.
 const assets = `pwa/out/${variant}`;
-fs.rmSync(`${outDir}/icons`, { recursive: true, force: true });
 fs.mkdirSync(`${outDir}/icons`, { recursive: true });
 for (const f of fs.readdirSync(`${assets}/icons`)) fs.copyFileSync(`${assets}/icons/${f}`, `${outDir}/icons/${f}`);
 for (const f of fs.readdirSync(assets)) if (f.endsWith(".webmanifest")) fs.copyFileSync(`${assets}/${f}`, `${outDir}/${f}`);
 console.log(`pwa assets copied (${variant} icons)`);
+
+function adminHtml(js) {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0A0A0A">
+<link rel="manifest" href="manifest-admin.webmanifest"><link rel="apple-touch-icon" href="icons/admin-apple.png"><link rel="icon" type="image/png" href="icons/admin-fav.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="DHQ Admin"><title>DiamondHQ Admin · Locations</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>body{background:#0A0A0A;color:#F2F3F5;font-family:Inter,system-ui,sans-serif}h1{font-family:"Barlow Condensed",sans-serif;letter-spacing:.04em}summary::-webkit-details-marker{display:none}</style>
+</head><body><main class="max-w-xl mx-auto px-4 pt-5 pb-28">
+<h1 class="text-2xl uppercase text-[#E3B93C]">DiamondHQ Admin <span class="text-[#8A909C] text-base">· Locations</span></h1>
+<div id="app"><p class="text-[#A9AFBA] mt-8">Loading…</p></div></main>
+<script type="module">
+${js}
+</script></body></html>
+`;
+}

@@ -36,6 +36,7 @@ import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCEN
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
+import * as LOC from "./lib/locations/loc-app.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -102,6 +103,12 @@ const DA_InvitePanel = DAG.makeInvitePanel(() => ({
 const DA_SubButton = DAG.makeSubPanel(() => ({ useState, C: { ...C, ink: INK_ON_GOLD }, J: __J }));
 const DA_PasswordInput = DAG.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 const DA_CityProvinceSelect = DAG.makeCityProvinceSelect(() => ({ useState, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment }));
+// Editable locations list (lib/locations): home field cards, field chips, "not listed" requests.
+const LOC_DEPS = () => ({ useState, useEffect, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment, C, ink: INK_ON_GOLD, Card, Eyebrow, CityProv: DA_CityProvinceSelect });
+const LocHomeCard = LOC.makeHomeCard(LOC_DEPS);
+const LocCreateExtras = LOC.makeCreateExtras(LOC_DEPS);
+const LocLeagueExtras = LOC.makeLeagueExtras(LOC_DEPS);
+const LocScoreExtras = LOC.makeScoreExtras(LOC_DEPS);
 
 // Organizer tournament picker: tier switch, teams with and without a coach pass, running total,
 // one checkout for both (createCheckoutSession items[]). Prices are per team, CAD before GST.
@@ -3175,6 +3182,7 @@ function LineupManager({
           {teamLogoNode && <div className="mt-5">{teamLogoNode}</div>}
         </Card>
       )}
+      {roster && <LocHomeCard kind="team" path={teamId ? "teams/" + teamId : undefined} />}
       {roster && leagueNode}
       {!roster && oppLogoNode && <Card>{oppLogoNode}</Card>}
     </div>
@@ -5036,12 +5044,13 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
           >
             <option value="">Ball park</option>
             {homeCity &&
-              Object.keys(LOCATIONS[homeCity]).map((park) => (
+              Object.keys(LOCATIONS[homeCity] || {}).map((park) => (
                 <option key={park} value={park}>
                   {park}
                 </option>
               ))}
           </select>
+          <LocCreateExtras city={homeCity} ballpark={homeBallpark} setCity={setHomeCity} setBallpark={setHomeBallpark} />
           <button
             disabled={busy || !name.trim()}
             onClick={async () => {
@@ -5692,8 +5701,9 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   }
 
   async function updateHomeField(city, ballpark) {
-    await setDoc(doc(db, "leagues", leagueId), { homeCity: city, homeBallpark: ballpark }, { merge: true });
-    setLeague((l) => ({ ...l, homeCity: city, homeBallpark: ballpark }));
+    // Changing the park clears the chosen fields.
+    await setDoc(doc(db, "leagues", leagueId), { homeCity: city, homeBallpark: ballpark, homeFields: [] }, { merge: true });
+    setLeague((l) => ({ ...l, homeCity: city, homeBallpark: ballpark, homeFields: [] }));
     syncDirectory({ homeCity: city, homeBallpark: ballpark });
   }
 
@@ -6635,7 +6645,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                               <option value="" style={{ background: C.surface }}>
                                 Field #
                               </option>
-                              {(LOCATIONS[league.homeCity]?.[league.homeBallpark] || []).map((f) => (
+                              {LOC.fieldsFor(league.homeCity, league.homeBallpark, league?.homeFields).map((f) => (
                                 <option key={f} value={f} style={{ background: C.surface }}>
                                   Field {f}
                                 </option>
@@ -6747,7 +6757,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                               <option value="" style={{ background: C.surface }}>
                                 Field #
                               </option>
-                              {(LOCATIONS[league.homeCity]?.[league.homeBallpark] || []).map((f) => (
+                              {LOC.fieldsFor(league.homeCity, league.homeBallpark, league?.homeFields).map((f) => (
                                 <option key={f} value={f} style={{ background: C.surface }}>
                                   Field {f}
                                 </option>
@@ -6874,7 +6884,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                   className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
                 >
                   <option value="">Field #</option>
-                  {(LOCATIONS[league.homeCity]?.[league.homeBallpark] || []).map((f) => (
+                  {LOC.fieldsFor(league.homeCity, league.homeBallpark, league?.homeFields).map((f) => (
                     <option key={f} value={f}>
                       Field {f}
                     </option>
@@ -7125,12 +7135,13 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             >
               <option value="">Ball park</option>
               {league?.homeCity &&
-                Object.keys(LOCATIONS[league.homeCity]).map((park) => (
+                Object.keys(LOCATIONS[league.homeCity] || {}).map((park) => (
                   <option key={park} value={park}>
                     {park}
                   </option>
                 ))}
             </select>
+            <LocLeagueExtras leagueId={leagueId} league={league} onPlace={updateHomeField} onFields={(f) => setLeague((l) => ({ ...l, homeFields: f }))} />
           </div>
         </Card>
         <Card>
@@ -8343,6 +8354,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
           </div>
         </Card>
 
+        <LocHomeCard kind="tournament" path={"tournaments/" + tournamentId} />
         <Card>
           <Eyebrow>Player level &amp; ratings</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
@@ -8826,6 +8838,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
       name,
       homeCity: homeCity || "",
       homeBallpark: homeBallpark || "",
+      homeFields: LOC.takeCreateFields(),
       createdBy: authUser.uid,
       divisions,
       // How many teams this league is actually paid for — pulled from the
@@ -8836,6 +8849,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
       teamsAllowed: allowedLeagueTeamCount,
       createdAt: serverTimestamp(),
     });
+    LOC.linkRef("leagues/" + leagueRef.id);
     await setDoc(doc(db, "leagues", leagueRef.id, "managers", authUser.uid), {
       email: authUser.email,
       joinedAt: serverTimestamp(),
@@ -11722,7 +11736,7 @@ export default function App() {
                       className="w-full rounded-xl px-4 text-base outline-none"
                     >
                       <option value="">Ball park</option>
-                      {locCity && Object.keys(LOCATIONS[locCity]).map((park) => (<option key={park} value={park}>{park}</option>))}
+                      {locCity && Object.keys(LOCATIONS[locCity] || {}).map((park) => (<option key={park} value={park}>{park}</option>))}
                     </select>
                     <select
                       value={locField}
@@ -11732,8 +11746,9 @@ export default function App() {
                       className="w-full rounded-xl px-4 text-base outline-none"
                     >
                       <option value="">Field #</option>
-                      {locCity && locBallpark && LOCATIONS[locCity][locBallpark].map((f) => (<option key={f} value={f}>Field {f}</option>))}
+                      {locCity && locBallpark && (LOCATIONS[locCity]?.[locBallpark] || []).map((f) => (<option key={f} value={f}>Field {f}</option>))}
                     </select>
+                    <LocScoreExtras onPick={(c, b, f) => { setLocCity(c); setLocBallpark(b); setLocField(f || ""); }} />
                   </div>
                   <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Game time</div>
                   <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Optional.</div>
@@ -12314,4 +12329,13 @@ export default function App() {
     </div>
     </>
   );
+}
+
+// Start loading the editable locations list (called from entry-scorekeeper.jsx before first render).
+export function initLocations() {
+  try {
+    LOC.init({ db, auth, doc, getDoc, setDoc, target: LOCATIONS, provinceOf: DAG.PROVINCE_OF });
+  } catch (e) {
+    console.error("Locations init failed:", e);
+  }
 }

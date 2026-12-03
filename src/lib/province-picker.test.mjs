@@ -13,10 +13,10 @@ const CP = makeCityProvinceSelect(() => ({ useState: React.useState, jsx, jsxs, 
 const CITIES = Object.keys(PROVINCE_OF);
 
 await t("every city in the real app's park list has a province (none can vanish from the picker)", () => {
-  const s = fs.readFileSync(process.argv[2] || "sk.patched9.html", "utf8");
-  const i = s.indexOf("_o={Abbotsford"), j = s.indexOf(',Xte=["P"'); assert.ok(i > 0 && j > i);
-  const txt = s.slice(i + 3, j); let depth = 0, prev = null; const names = [];
-  for (const m of txt.matchAll(/"[^"]*"|[{}\[\]:,]|[A-Za-z.\-]+/g)) { const k = m[0]; if (k === "{") depth++; else if (k === "}") depth--; else if (k === ":" && depth === 1) names.push(prev.replace(/"/g, "")); prev = k; }
+  // Cities in the app's built-in LOCATIONS list (source of truth: scorekeeper-live-game.jsx).
+  const src = fs.readFileSync(new URL("../scorekeeper-live-game.jsx", import.meta.url), "utf8");
+  const block = src.slice(src.indexOf("const LOCATIONS = {"), src.indexOf("\n};", src.indexOf("const LOCATIONS = {")));
+  const names = [...block.matchAll(/^  "([^"]+)": \{/gm)].map((m) => m[1]);
   assert.equal(names.length, 38);
   assert.deepEqual(names.filter((c) => !PROVINCE_OF[c]), []);
   assert.deepEqual(Object.keys(PROVINCE_OF).filter((c) => !names.includes(c)), [], "no stray cities in the map");

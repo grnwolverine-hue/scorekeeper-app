@@ -1,0 +1,27 @@
+# Fails the commit (red X on GitHub, email to the owner) if the built app files don't match
+# a fresh build of src/, or if any test fails. Stops hand-edited bundles from ever happening again.
+name: verify build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - run: npm ci
+      - name: staging files match src/
+        run: npm run verify:staging
+      - name: live files match src/ (switch on after the first promotion from src/)
+        if: ${{ hashFiles('src/LIVE_FROM_SRC') != '' }}
+        run: npm run verify:live
+      - run: npm test

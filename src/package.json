@@ -3,7 +3,10 @@
   "private": true,
   "scripts": {
     "build:staging": "node build.mjs ../staging staging",
-    "build:live": "node build.mjs ../ live"
+    "build:live": "node build.mjs ../ live",
+    "verify:staging": "node verify.mjs staging",
+    "verify:live": "node verify.mjs live",
+    "test": "node run-tests.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",
@@ -12,5 +15,8 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "xlsx": "0.18.5"
+  },
+  "devDependencies": {
+    "jsdom": "24.1.3"
   }
 }
