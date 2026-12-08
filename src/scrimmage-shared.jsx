@@ -713,7 +713,7 @@ function FieldBackground() {
         <rect x="-130" y="-105" width="460" height="290" filter={`url(#mottleLight-${uid})`} opacity="0.10" />
         <rect x="-130" y="-105" width="460" height="290" fill={`url(#light-${uid})`} />
         {/* Diamond HQ crest mowed into centre field */}
-        <image href={DIAMOND_HQ_PLATE_LOGO} x={74} y={-75} width={52} height={70} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
+        <image href={DIAMOND_HQ_PLATE_LOGO} x={61} y={-92.5} width={78} height={105} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
         {/* Warning track along the wall */}
         <path d={wall} fill="none" stroke="#9A6440" strokeWidth="24" strokeLinejoin="round" />
         <path d={wall} fill="none" stroke="#7E5032" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" transform="translate(0 12)" />
