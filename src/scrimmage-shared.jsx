@@ -640,9 +640,11 @@ function FieldBackground() {
   const stripL = "M 100.0,178.0 L -97.0,-15.3 L -114.6,2.6 L 82.5,195.8 Z";
   const DIRT = "#A56C43", DIRT_EDGE = "#6E4527", CHALK = "#FFFFFF";
   // Batter's boxes either side of the plate and the catcher's box behind it (board units).
-  const boxL = { x: 61, y: 147, w: 16, h: 36 };
-  const boxR = { x: 123, y: 147, w: 16, h: 36 };
-  const boxC = { x: 87, y: 193, w: 26, h: 14 };
+  // Boxes sit level with the plate crest with a small gap; the foul lines start where they leave each box.
+  const boxL = { x: 58, y: 136, w: 16, h: 40 };
+  const boxR = { x: 126, y: 136, w: 16, h: 40 };
+  const boxC = { x: 88, y: 183, w: 24, h: 15 };
+  const lineStartY = 178 - 42 / (197 / 193.3); // where each foul line crosses the outer side of its box (x 142 / 58)
   const dirtTex = (x, y, w, h) => (
     <>
       <rect x={x} y={y} width={w} height={h} filter={`url(#mottleDark-${uid})`} opacity="0.26" />
@@ -655,7 +657,11 @@ function FieldBackground() {
       <defs>
         <clipPath id={"fan-" + uid}><path d={fan} /></clipPath>
         <clipPath id={"skin-" + uid}><circle cx="100" cy="101.5" r="93" /></clipPath>
-        <clipPath id={"home-" + uid}><circle cx="100" cy="181" r="33" /></clipPath>
+        <clipPath id={"home-" + uid}><circle cx="100" cy="165" r="46" /></clipPath>
+        <mask id={"noHome-" + uid} maskUnits="userSpaceOnUse" x="-130" y="-120" width="460" height="380">
+          <rect x="-130" y="-120" width="460" height="380" fill="#fff" />
+          <circle cx="100" cy="165" r="45" fill="#000" />
+        </mask>
         <clipPath id={"strips-" + uid}><path d={stripR + " " + stripL} /></clipPath>
         <clipPath id={"pad-" + uid}><polygon points="154.9,123.1 198.1,79.9 215.9,97.7 172.7,140.9" /></clipPath>
         <pattern id={"mow-" + uid} width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="translate(100 178) rotate(45)">
@@ -694,6 +700,11 @@ function FieldBackground() {
         </radialGradient>
       </defs>
 
+      {/* Dirt circle round home plate (drawn first so the infield and foul strips sit on top) */}
+      <circle cx="100" cy="165" r="46" fill={DIRT} />
+      <g clipPath={`url(#home-${uid})`}>{dirtTex(50, 115, 100, 100)}</g>
+      <circle cx="100" cy="165" r="46" fill="none" stroke={DIRT_EDGE} strokeOpacity="0.6" strokeWidth="1.1" />
+
       {/* Outfield grass: bold diagonal mow, fair territory fan */}
       <g clipPath={`url(#fan-${uid})`}>
         <rect x="-130" y="-105" width="460" height="290" fill={`url(#mow-${uid})`} />
@@ -702,7 +713,7 @@ function FieldBackground() {
         <rect x="-130" y="-105" width="460" height="290" filter={`url(#mottleLight-${uid})`} opacity="0.10" />
         <rect x="-130" y="-105" width="460" height="290" fill={`url(#light-${uid})`} />
         {/* Diamond HQ crest mowed into centre field */}
-        <image href={DIAMOND_HQ_PLATE_LOGO} x={66} y={-58} width={68} height={91} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
+        <image href={DIAMOND_HQ_PLATE_LOGO} x={74} y={-75} width={52} height={70} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
         {/* Warning track along the wall */}
         <path d={wall} fill="none" stroke="#9A6440" strokeWidth="24" strokeLinejoin="round" />
         <path d={wall} fill="none" stroke="#7E5032" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" transform="translate(0 12)" />
@@ -719,7 +730,7 @@ function FieldBackground() {
             <circle key={r} cx="100" cy="101.5" r={r} fill="none" stroke="#E2B68A" strokeOpacity="0.10" strokeWidth="1" />
           ))}
         </g>
-        <circle cx="100" cy="101.5" r="93" fill="none" stroke={DIRT_EDGE} strokeWidth="1.2" opacity="0.7" />
+        <circle cx="100" cy="101.5" r="93" fill="none" stroke={DIRT_EDGE} strokeWidth="1.2" opacity="0.7" mask={`url(#noHome-${uid})`} />
       </g>
       {/* Wall line */}
       <path d={wall} fill="none" stroke="#E2C774" strokeOpacity="0.85" strokeWidth="1.6" />
@@ -728,13 +739,10 @@ function FieldBackground() {
       <path d={stripR} fill={DIRT} />
       <path d={stripL} fill={DIRT} />
       <g clipPath={`url(#strips-${uid})`}>{dirtTex(-130, -20, 460, 230)}</g>
-      <path d={stripR} fill="none" stroke={DIRT_EDGE} strokeOpacity="0.55" strokeWidth="1" />
-      <path d={stripL} fill="none" stroke={DIRT_EDGE} strokeOpacity="0.55" strokeWidth="1" />
-
-      {/* Dirt circle round home plate */}
-      <circle cx="100" cy="181" r="33" fill={DIRT} />
-      <g clipPath={`url(#home-${uid})`}>{dirtTex(60, 140, 80, 80)}</g>
-      <circle cx="100" cy="181" r="33" fill="none" stroke={DIRT_EDGE} strokeOpacity="0.6" strokeWidth="1.1" />
+      <g mask={`url(#noHome-${uid})`}>
+        <path d={stripR} fill="none" stroke={DIRT_EDGE} strokeOpacity="0.55" strokeWidth="1" />
+        <path d={stripL} fill="none" stroke={DIRT_EDGE} strokeOpacity="0.55" strokeWidth="1" />
+      </g>
 
       {/* Safety (double) first base pad: orange. Position unchanged. */}
       <polygon points="154.9,123.1 198.1,79.9 215.9,97.7 172.7,140.9" fill={DIRT} />
@@ -748,18 +756,10 @@ function FieldBackground() {
       <rect x="91" y="100.3" width="18" height="2.4" rx="0.6" fill="#F7F5EE" />
 
       {/* Foul lines */}
-      <line x1="100" y1="178" x2="297.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
-      <line x1="100" y1="178" x2="-97.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
+      <line x1="142" y1={lineStartY} x2="297.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
+      <line x1="58" y1={lineStartY} x2="-97.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
 
-      {/* Batter's and catcher's boxes: dirt-filled so the foul line stops at the box, chalk outline */}
-      {[boxL, boxR, boxC].map((b, i) => (
-        <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill={DIRT} />
-      ))}
-      <g clipPath={`url(#home-${uid})`}>
-        {[boxL, boxR, boxC].map((b, i) => (
-          <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} filter={`url(#grain-${uid})`} opacity="0.28" />
-        ))}
-      </g>
+      {/* Batter's and catcher's boxes: chalk outlines */}
       {[boxL, boxR].map((b, i) => (
         <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill="none" stroke={CHALK} strokeOpacity="0.9" strokeWidth="1.5" />
       ))}
