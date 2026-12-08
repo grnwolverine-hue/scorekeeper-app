@@ -8872,6 +8872,15 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
   // gate above checks. Stored on the league at creation time so approving a
   // team request later can be capped against it.
   const [allowedLeagueTeamCount, setAllowedLeagueTeamCount] = useState(null);
+  // Same "Signed in as …" check as Tournament (SignedInAsScreen), only for the splash "Login" entry.
+  const [accountConfirmed, setAccountConfirmed] = useState(!authUser || entryMode !== "login");
+  const [switchedAccount, setSwitchedAccount] = useState(false);
+  const exit = switchedAccount ? () => location.reload() : onExit;
+  function switchAccount() {
+    setSwitchedAccount(true);
+    setAccountConfirmed(true);
+    signOut(auth).catch((e) => console.error("Sign out failed:", e));
+  }
 
   useEffect(() => {
     if (authUser === undefined) return;
@@ -8879,6 +8888,11 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
       setResolved(true);
       return;
     }
+    // Re-resolve from scratch for this account (matters after switching accounts).
+    setResolved(false);
+    setMyLeagueId(null);
+    setNeedsLeagueSetup(false);
+    setCanCreateLeague(null);
     let cancelled = false;
     async function resolve() {
       const userSnap = await getDoc(doc(db, "users", authUser.uid));
@@ -9002,11 +9016,23 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
     return <LeagueRequestScreen authUser={authUser} onExit={onExit} />;
   }
 
+  if (authUser && !accountConfirmed) {
+    return (
+      <SignedInAsScreen
+        email={authUser.email}
+        roleLabel="League"
+        onContinue={() => setAccountConfirmed(true)}
+        onSwitch={switchAccount}
+        onBack={exit}
+      />
+    );
+  }
+
   if (!authUser) {
     return (
       <AuthScreen
         onSuccess={() => {}}
-        onBack={onExit}
+        onBack={exit}
         roleLabel="League"
         initialAuthMode={entryMode === "newManager" ? "signup" : "login"}
         subtitle={entryMode === "newManager" ? "Create your login, then you'll paste your invite link on the next screen." : null}
@@ -9022,7 +9048,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
         onCreateLeague={createNewLeague}
         onJoinLeague={joinLeagueAsManager}
         onReturningManager={reconnectAsReturningManager}
-        onBack={onExit}
+        onBack={exit}
         canCreateLeague={canCreateLeague}
         myEmail={authUser.email}
         initialMode={entryMode === "newManager" ? "join" : entryMode === "request" ? "request" : null}
@@ -9030,7 +9056,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
     );
   }
 
-  return <LeagueDashboard leagueId={myLeagueId} myUid={authUser.uid} onExit={onExit} />;
+  return <LeagueDashboard leagueId={myLeagueId} myUid={authUser.uid} onExit={exit} />;
 }
 
 export default function App() {
