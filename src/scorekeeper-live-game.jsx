@@ -8716,6 +8716,43 @@ function TournamentBracketView({ type, data }) {
   );
 }
 
+// Shown when someone taps a login button but is already signed in: says which account is in use and lets them
+// switch, instead of silently carrying the existing (often coach) account into organizer mode. Dec 8.
+function SignedInAsScreen({ email, roleLabel, onContinue, onSwitch, onBack }) {
+  return (
+    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto">
+      <style>{FONT_IMPORT}</style>
+      <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
+      <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-xl uppercase text-center mb-2">
+        {roleLabel} login
+      </div>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm text-center mb-1">You're already signed in as</div>
+      <div style={{ color: C.chalk, fontFamily: "Inter", wordBreak: "break-all" }} className="text-base font-semibold text-center mb-6 max-w-md">
+        {email || "this account"}
+      </div>
+      <div className="w-full max-w-xs flex flex-col gap-3">
+        <button
+          onClick={onContinue}
+          style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
+          className="w-full rounded-xl py-3 text-sm font-bold uppercase tracking-wide"
+        >
+          Continue
+        </button>
+        <button
+          onClick={onSwitch}
+          style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+          className="w-full rounded-xl py-3 text-sm font-bold uppercase tracking-wide"
+        >
+          Use a different account
+        </button>
+      </div>
+      <button onClick={onBack} style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-6 underline">
+        Return to menu
+      </button>
+    </div>
+  );
+}
+
 function TournamentModeRoot({
   authUser,
   entryMode,
@@ -8735,6 +8772,20 @@ function TournamentModeRoot({
   // tournamentAllowlist doc the gate above checks, so the create screen can
   // enforce it instead of trusting a free-typed number.
   const [allowedTeamCount, setAllowedTeamCount] = useState(null);
+  // Already signed in when they tapped the button? Ask before using that account (see SignedInAsScreen).
+  // Someone who arrives signed out logs in on the next screen, so there's nothing to confirm.
+  const [accountConfirmed, setAccountConfirmed] = useState(!authUser);
+  // After switching accounts, the coach side of the app still holds the old account's team, so leaving
+  // tournament mode reloads to the start screen (same reason signOutAndReset reloads).
+  const [switchedAccount, setSwitchedAccount] = useState(false);
+  const exit = switchedAccount ? () => location.reload() : onExit;
+  function switchAccount() {
+    setCanCreateTournament(null);
+    setAllowedTeamCount(null);
+    setSwitchedAccount(true);
+    setAccountConfirmed(true);
+    signOut(auth).catch((e) => console.error("Sign out failed:", e));
+  }
 
   useEffect(() => {
     if (!authUser || entryMode === "join" || selectedTournamentId) return;
@@ -8754,10 +8805,21 @@ function TournamentModeRoot({
   }, [authUser, entryMode, selectedTournamentId]);
 
   if (!authUser) {
-    return <AuthScreen onSuccess={() => {}} onBack={onExit} roleLabel="Tournament" />;
+    return <AuthScreen onSuccess={() => {}} onBack={exit} roleLabel="Tournament" />;
+  }
+  if (!accountConfirmed) {
+    return (
+      <SignedInAsScreen
+        email={authUser.email}
+        roleLabel={entryMode === "join" ? "Tournament" : "Organizer"}
+        onContinue={() => setAccountConfirmed(true)}
+        onSwitch={switchAccount}
+        onBack={exit}
+      />
+    );
   }
   if (entryMode === "join") {
-    return <TournamentJoinScreen authUser={authUser} onExit={onExit} />;
+    return <TournamentJoinScreen authUser={authUser} onExit={exit} />;
   }
   if (selectedTournamentId) {
     return <TournamentDashboard tournamentId={selectedTournamentId} authUser={authUser} onBack={() => setSelectedTournamentId(null)} />;
@@ -8781,8 +8843,14 @@ function TournamentModeRoot({
         <div className="w-full max-w-md">
           <OrganizerTournamentPicker onCheckout={onStartTournamentCheckout} busy={tournamentCheckoutBusy} error={tournamentCheckoutError} />
         </div>
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs text-center mt-6 max-w-md">
+          Signed in as <span style={{ color: C.chalk }}>{authUser.email}</span>. This account isn't set up to organize tournaments yet.
+        </div>
+        <button onClick={switchAccount} style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm mt-2 underline">
+          Log in with a different account
+        </button>
         <button
-          onClick={onExit}
+          onClick={exit}
           style={{ color: C.chalkDim, fontFamily: "Inter" }}
           className="text-sm mt-6 underline"
         >
@@ -8792,7 +8860,7 @@ function TournamentModeRoot({
     );
   }
 
-  return <TournamentOrganizerHome authUser={authUser} onSelectTournament={setSelectedTournamentId} onExit={onExit} allowedTeamCount={allowedTeamCount} />;
+  return <TournamentOrganizerHome authUser={authUser} onSelectTournament={setSelectedTournamentId} onExit={exit} allowedTeamCount={allowedTeamCount} />;
 }
 
 function LeagueModeRoot({ authUser, onExit, entryMode }) {
