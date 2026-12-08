@@ -640,11 +640,14 @@ function FieldBackground() {
   const stripL = "M 100.0,178.0 L -97.0,-15.3 L -114.6,2.6 L 82.5,195.8 Z";
   const DIRT = "#A56C43", DIRT_EDGE = "#6E4527", CHALK = "#FFFFFF";
   // Batter's boxes either side of the plate and the catcher's box behind it (board units).
-  // Boxes sit level with the plate crest with a small gap; the foul lines start where they leave each box.
-  const boxL = { x: 58, y: 136, w: 16, h: 40 };
-  const boxR = { x: 126, y: 136, w: 16, h: 40 };
-  const boxC = { x: 88, y: 183, w: 24, h: 15 };
-  const lineStartY = 178 - 42 / (197 / 193.3); // where each foul line crosses the outer side of its box (x 142 / 58)
+  // Boxes hug the lower half of the plate crest (as in Jamie's Dec 8 mockup); the catcher's box hangs between their
+  // inner bottom corners. Foul lines start where they leave the top of each batter's box.
+  const boxL = { x: 77.5, y: 161, w: 15.5, h: 24.5 };
+  const boxR = { x: 107, y: 161, w: 15.5, h: 24.5 };
+  const boxC = { x: 90, y: 185.5, w: 20, h: 18 };
+  const lineDx = (178 - 161) * (197 / 193.3); // foul line x offset from home at the box top
+  // Mound sits on the line between first and third base (y 94.3).
+  const MY = 94.3;
   const dirtTex = (x, y, w, h) => (
     <>
       <rect x={x} y={y} width={w} height={h} filter={`url(#mottleDark-${uid})`} opacity="0.26" />
@@ -694,7 +697,7 @@ function FieldBackground() {
           <stop offset="0.65" stopColor="#000000" stopOpacity="0" />
           <stop offset="1" stopColor="#000000" stopOpacity="0.28" />
         </radialGradient>
-        <radialGradient id={"mound-" + uid} cx="98" cy="98" r="16" gradientUnits="userSpaceOnUse">
+        <radialGradient id={"mound-" + uid} cx="98" cy={MY - 3.5} r="16" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#C58A5C" />
           <stop offset="1" stopColor="#9A633C" />
         </radialGradient>
@@ -724,10 +727,10 @@ function FieldBackground() {
         <g clipPath={`url(#skin-${uid})`}>
           {dirtTex(0, 0, 200, 200)}
           {[24, 34, 44, 54, 64, 74, 84].map((r) => (
-            <circle key={r} cx="100" cy="101.5" r={r} fill="none" stroke="#5B381F" strokeOpacity="0.16" strokeWidth="1.1" />
+            <circle key={r} cx="100" cy={MY} r={r} fill="none" stroke="#5B381F" strokeOpacity="0.16" strokeWidth="1.1" />
           ))}
           {[29, 39, 49, 59, 69, 79, 89].map((r) => (
-            <circle key={r} cx="100" cy="101.5" r={r} fill="none" stroke="#E2B68A" strokeOpacity="0.10" strokeWidth="1" />
+            <circle key={r} cx="100" cy={MY} r={r} fill="none" stroke="#E2B68A" strokeOpacity="0.10" strokeWidth="1" />
           ))}
         </g>
         <circle cx="100" cy="101.5" r="93" fill="none" stroke={DIRT_EDGE} strokeWidth="1.2" opacity="0.7" mask={`url(#noHome-${uid})`} />
@@ -751,13 +754,13 @@ function FieldBackground() {
       <polygon points="183.7,94.3 198.1,108.7 183.7,123.1 169.3,108.7" fill="#F2762E" stroke="#1B1B1B" strokeOpacity="0.35" strokeWidth="1" />
 
       {/* Pitcher's mound + rubber */}
-      <circle cx="100" cy="102.5" r="16" fill="#000" opacity="0.18" />
-      <circle cx="100" cy="101.5" r="16" fill={`url(#mound-${uid})`} stroke={CHALK} strokeOpacity="0.95" strokeWidth="1.8" />
-      <rect x="91" y="100.3" width="18" height="2.4" rx="0.6" fill="#F7F5EE" />
+      <circle cx="100" cy={MY + 1} r="16" fill="#000" opacity="0.18" />
+      <circle cx="100" cy={MY} r="16" fill={`url(#mound-${uid})`} stroke={CHALK} strokeOpacity="0.95" strokeWidth="1.8" />
+      <rect x="91" y={MY - 1.2} width="18" height="2.4" rx="0.6" fill="#F7F5EE" />
 
       {/* Foul lines */}
-      <line x1="142" y1={lineStartY} x2="297.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
-      <line x1="58" y1={lineStartY} x2="-97.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
+      <line x1={100 + lineDx} y1="161" x2="297.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
+      <line x1={100 - lineDx} y1="161" x2="-97.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
 
       {/* Batter's and catcher's boxes: chalk outlines */}
       {[boxL, boxR].map((b, i) => (
