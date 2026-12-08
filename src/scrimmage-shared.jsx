@@ -762,6 +762,10 @@ function FieldBackground() {
       <line x1={100 + lineDx} y1="161" x2="297.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
       <line x1={100 - lineDx} y1="161" x2="-97.0" y2="-15.3" stroke={CHALK} strokeOpacity="0.92" strokeWidth="1.8" />
 
+      {/* Running lane along the first-base line: from halfway down the line to just short of the safety bag,
+          5.5 units out into foul territory (unit vectors along/out from the line: 0.7138,-0.7004 / 0.7004,0.7138). */}
+      <polyline points="135.0,143.7 138.8,147.6 165.2,121.7" fill="none" stroke={CHALK} strokeOpacity="0.9" strokeWidth="1.4" />
+
       {/* Batter's and catcher's boxes: chalk outlines */}
       {[boxL, boxR].map((b, i) => (
         <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill="none" stroke={CHALK} strokeOpacity="0.9" strokeWidth="1.5" />
