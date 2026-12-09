@@ -51,22 +51,22 @@ const OUTCOME_DEFS = [
   // Row 2 — Bunt anchors column 1; behaves exactly like a single (advance:
   // "1B" drives the same base-running/AB/H logic) but keeps its own code so
   // it's distinct in the play log/box score. Columns 2-4 are 3 of the 6
-  // "true" out calls.
+  // "true" out calls. (Dec 9: K and FO swapped places on Jamie's request.)
   { code: "BUNT", label: "Bunt", group: "hits", advance: "1B" },
-  { code: "K", label: "Strikeout", group: "outs", advance: "OUT" },
-  { code: "GO", label: "Ground Out", group: "outs", advance: "OUT" },
   { code: "FO", label: "Fly Out", group: "outs", advance: "OUT" },
-  // Row 3 — Error anchors column 1 (it isn't really an out, but lives near
-  // them); columns 2-4 are the remaining 3 out calls.
-  { code: "E", label: "Error", group: "outs", advance: "E" },
+  { code: "GO", label: "Ground Out", group: "outs", advance: "OUT" },
+  { code: "K", label: "Strikeout", group: "outs", advance: "OUT" },
+  // Row 3 — Walk anchors column 1, Fielder's Choice column 4 (Dec 9: BB/E
+  // and FC/DP swapped places on Jamie's request).
+  { code: "BB", label: "Walk", group: "other", advance: "BB" },
   { code: "LO", label: "Line Out", group: "outs", advance: "OUT" },
   { code: "PO", label: "Pop Out", group: "outs", advance: "OUT" },
-  { code: "DP", label: "Double Play", group: "outs", advance: "DP" },
-  // Row 4 — Other
-  { code: "BB", label: "Walk", group: "other", advance: "BB" },
+  { code: "FC", label: "Fielder's Ch.", group: "other", advance: "FC" },
+  // Row 4 — Error, sacrifices, Double Play
+  { code: "E", label: "Error", group: "outs", advance: "E" },
   { code: "SH", label: "Sac Bunt", group: "other", advance: "SH" },
   { code: "SF", label: "Sac Fly", group: "other", advance: "SF" },
-  { code: "FC", label: "Fielder's Ch.", group: "other", advance: "FC" },
+  { code: "DP", label: "Double Play", group: "outs", advance: "DP" },
 ];
 const OUTCOME_MAP = Object.fromEntries(OUTCOME_DEFS.map((d) => [d.code, d]));
 
@@ -586,15 +586,16 @@ const OUTCOME_STYLE = {
   outs: { bg: "#241617", border: "#5A2B2B", fg: "#FF7B7B" },
   other: { bg: "#141C2B", border: "#2D4670", fg: "#7DB3FF" },
 };
+const OUTCOME_COLOR_OVERRIDE = { E: "other", BB: "hits", FC: "outs" };
 function OutcomeButtons({ onRecord, disabled, anyOnBase }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
       {OUTCOME_DEFS.map((d) => {
         const needsRunner = RUNNER_REQUIRED_CODES.includes(d.code);
         const isDisabled = disabled || (needsRunner && !anyOnBase);
-        // Error isn't really an "out" — it keeps the "other" (blue) color
-        // even though it sits in the outs-shaped part of the grid.
-        const st = OUTCOME_STYLE[d.code === "E" ? "other" : d.group];
+        // Button colour can differ from the logical group: Error is blue,
+        // Walk is green and Fielder's Choice is red (Jamie, Dec 9).
+        const st = OUTCOME_STYLE[OUTCOME_COLOR_OVERRIDE[d.code] || d.group];
         return (
           <button
             key={d.code}
