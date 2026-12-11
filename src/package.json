@@ -6,6 +6,7 @@
     "build:live": "node build.mjs ../ live",
     "verify:staging": "node verify.mjs staging",
     "verify:live": "node verify.mjs live",
+    "verify:live-promoted": "node verify-live-promoted.mjs",
     "test": "node run-tests.mjs"
   },
   "dependencies": {
