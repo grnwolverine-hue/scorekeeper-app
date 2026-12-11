@@ -3,8 +3,6 @@
 // Changes from the Dec 9 version:
 //  - Round robin balances home and away (seed 1 used to be home every game).
 //  - Pools are filled snake-style (A,B,C,C,B,A...) so each pool gets an even mix of seeds.
-//  - Single elimination uses standard bracket placement (1v8, 4v5, 2v7, 3v6 ...) for every field
-//    size. 7, 11, 13, 14 and 15 teams used to pair the bottom seeds together first (7 teams: 2v5, 3v4, 6v7).
 //  - Games are numbered G1, G2 ... in the order they can be played, the way printed brackets read.
 //  - Bracket data carries the seed list so the screen can show it.
 // Stored shapes are unchanged (Firestore can't hold nested arrays, so rounds stay {round, games}).
@@ -93,52 +91,85 @@ export function generatePooledRoundRobin(teamNames, poolCount) {
   };
 }
 
+function isPow2(n) {
+  return n > 0 && (n & (n - 1)) === 0;
+}
 function nextPowerOf2(n) {
   let p = 1;
   while (p < n) p *= 2;
   return p;
 }
-
-// Standard bracket placement for a power-of-2 size: [1,8,4,5,2,7,3,6] for 8. Adjacent pairs meet
-// in round 1, so seed 1 meets seed 8, and the 1/8 winner meets the 4/5 winner.
-export function standardSeedOrder(size) {
-  let order = [1];
-  while (order.length < size) {
-    const len = order.length * 2;
-    order = order.flatMap((s) => [s, len + 1 - s]);
+function buildFirstRoundSlots(n, size) {
+  const byeCount = size - n;
+  const byeSeeds = Array.from({ length: byeCount }, (_, i) => i + 1);
+  let remaining = Array.from({ length: n - byeCount }, (_, i) => byeCount + i + 1);
+  const worstPairs = [];
+  while (!isPow2(remaining.length) && remaining.length > 0) {
+    const b = remaining.pop();
+    const a = remaining.pop();
+    worstPairs.push([a, b]);
   }
-  return order;
+  const mirrored = [];
+  let r = [...remaining];
+  while (r.length > 1) {
+    mirrored.push([r[0], r[r.length - 1]]);
+    r = r.slice(1, -1);
+  }
+  return { byeSeeds, worstPairs, mirrored };
 }
-
-// Seeds above the field size are byes, so the top seeds get the byes and skip round 1.
+// Seeding rule confirmed by Jamie against real brackets for 4 to 10 teams (see the Aug 20 technical
+// reference): top seeds get the byes, the worst remaining seeds are peeled off into their own games
+// until a power of 2 is left, the rest is mirrored best vs worst, and the same rule repeats each round.
+// This is deliberately NOT the textbook "mirror the padded bracket" placement. Don't change it
+// without Jamie's say-so.
 function buildSingleElim(teamNames) {
   const n = teamNames.length;
   const size = nextPowerOf2(n);
+  const teamAt = (seed) => teamNames[seed - 1];
+  const { byeSeeds, worstPairs, mirrored } = buildFirstRoundSlots(n, size);
   const rounds = [];
-  const feedsInto = {};
-  let entries = standardSeedOrder(size).map((seed) => (seed <= n ? { bestSeed: seed, slot: teamNames[seed - 1] } : null));
   let roundNum = 1;
+  const round1Games = [];
+  const feedsInto = {};
+  let entries = [
+    ...byeSeeds.map((s) => ({ bestSeed: s, slot: teamAt(s) })),
+    ...worstPairs.map(([a, b]) => ({ bestSeed: a, teamA: teamAt(a), teamB: teamAt(b) })),
+    ...mirrored.map(([a, b]) => ({ bestSeed: a, teamA: teamAt(a), teamB: teamAt(b) })),
+  ].sort((x, y) => x.bestSeed - y.bestSeed);
+  entries.forEach((e) => {
+    if (e.slot !== undefined) return;
+    const id = `R1M${round1Games.length + 1}`;
+    round1Games.push({ round: 1, id, teamA: e.teamA, teamB: e.teamB, bestSeed: e.bestSeed });
+    e.slot = { winnerOf: id };
+  });
+  if (round1Games.length > 0) rounds.push({ round: 1, games: round1Games });
+  entries = entries.map((e) => ({ bestSeed: e.bestSeed, slot: e.slot }));
+  roundNum = 2;
   while (entries.length > 1) {
+    let rem = [...entries];
+    const worst = [];
+    while (!isPow2(rem.length) && rem.length > 0) {
+      const b = rem.pop();
+      const a = rem.pop();
+      worst.push([a, b]);
+    }
+    const mir = [];
+    let r2 = [...rem];
+    while (r2.length > 1) {
+      mir.push([r2[0], r2[r2.length - 1]]);
+      r2 = r2.slice(1, -1);
+    }
     const roundGames = [];
-    const next = [];
-    for (let i = 0; i < entries.length; i += 2) {
-      const a = entries[i];
-      const b = entries[i + 1];
-      if (!a || !b) {
-        next.push(a || b);
-        continue;
-      }
-      const [hi, lo] = a.bestSeed <= b.bestSeed ? [a, b] : [b, a];
+    const nextEntries = [];
+    [...worst, ...mir].forEach(([a, b]) => {
       const id = `R${roundNum}M${roundGames.length + 1}`;
-      roundGames.push({ round: roundNum, id, teamA: hi.slot, teamB: lo.slot, bestSeed: hi.bestSeed });
-      if (hi.slot && hi.slot.winnerOf) feedsInto[hi.slot.winnerOf] = id;
-      if (lo.slot && lo.slot.winnerOf) feedsInto[lo.slot.winnerOf] = id;
-      next.push({ bestSeed: hi.bestSeed, slot: { winnerOf: id } });
-    }
-    if (roundGames.length > 0) {
-      rounds.push({ round: rounds.length + 1, games: roundGames.map((g) => ({ ...g, round: rounds.length + 1 })) });
-    }
-    entries = next;
+      roundGames.push({ round: roundNum, id, teamA: a.slot, teamB: b.slot, bestSeed: a.bestSeed });
+      if (a.slot && a.slot.winnerOf) feedsInto[a.slot.winnerOf] = id;
+      if (b.slot && b.slot.winnerOf) feedsInto[b.slot.winnerOf] = id;
+      nextEntries.push({ bestSeed: a.bestSeed, slot: { winnerOf: id } });
+    });
+    rounds.push({ round: roundNum, games: roundGames });
+    entries = nextEntries.sort((x, y) => x.bestSeed - y.bestSeed);
     roundNum++;
   }
   return { bracketSize: size, rounds, feedsInto };

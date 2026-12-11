@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateRoundRobin, splitIntoPools, generatePooledRoundRobin, generateSingleElim, generateDoubleElim, standardSeedOrder } from "./brackets.mjs";
+import { generateRoundRobin, splitIntoPools, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./brackets.mjs";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok -", name); };
@@ -48,20 +48,16 @@ t("pools: snake fill, sizes within one", () => {
   assert.equal(p.pools[0].name, "Pool A");
 });
 
-t("standard seed order", () => {
-  assert.deepEqual(standardSeedOrder(8), [1, 8, 4, 5, 2, 7, 3, 6]);
-  assert.deepEqual(standardSeedOrder(4), [1, 4, 2, 3]);
-});
-
-t("single elim: standard first round, top seeds get the byes", () => {
-  const r1 = (n) => generateSingleElim(names(n)).rounds[0].games.map((g) => `${g.teamA}v${g.teamB}`).sort().join(" ");
-  assert.equal(r1(7), "S2vS7 S3vS6 S4vS5");
+t("single elim: Jamie's confirmed seeding rule (top seeds get byes, worst seeds peeled off, rest mirrored)", () => {
+  const r1 = (n) => generateSingleElim(names(n)).rounds[0].games.map((g) => `${g.teamA}v${g.teamB}`).join(" ");
+  assert.equal(r1(4), "S1vS4 S2vS3");
+  assert.equal(r1(5), "S4vS5");
   assert.equal(r1(6), "S3vS6 S4vS5");
-  assert.equal(r1(11), "S6vS11 S7vS10 S8vS9");
-  assert.equal(r1(14), "S3vS14 S4vS13 S5vS12 S6vS11 S7vS10 S8vS9");
+  assert.equal(r1(7), "S2vS5 S3vS4 S6vS7");
   assert.equal(r1(8), "S1vS8 S2vS7 S3vS6 S4vS5");
+  assert.equal(r1(10), "S7vS10 S8vS9");
   const se8 = generateSingleElim(names(8));
-  assert.deepEqual(se8.rounds[1].games.map((g) => [g.teamA.winnerOf, g.teamB.winnerOf]), [["G1", "G2"], ["G3", "G4"]]);
+  assert.deepEqual(se8.rounds[1].games.map((g) => [g.teamA.winnerOf, g.teamB.winnerOf]), [["G1", "G4"], ["G2", "G3"]]);
   assert.deepEqual(se8.seeds, names(8));
 });
 
