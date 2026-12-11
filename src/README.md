@@ -28,7 +28,10 @@ Promote to live only on Jamie's "go":
   runners, password field, province picker, spray playback and demo, league results, locations + admin page),
   each with its own `*.test.mjs`.
 - `build.mjs`: one esbuild per page. `pwa/out/{live,staging}`: icons and manifests copied beside the pages.
-- `verify.mjs`, `run-tests.mjs`, `test/`: the guards.
+- `verify.mjs`, `verify-live-promoted.mjs`, `run-tests.mjs`, `test/`: the guards. GitHub checks staging
+  against the current `src/`, and live against the `src/` of the commit that last promoted it
+  (`npm run verify:live-promoted`), so staging work waiting for Jamie's go doesn't turn the check red.
+  A hand edit to the live files, or a promotion that skipped a rebuild, still fails.
 
 ## Why this exists
 
