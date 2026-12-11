@@ -12,3 +12,9 @@ If index.html is ever rebuilt from older source, re-apply it from here.
 
 `patch-staging.py` lists the minified names it relies on. They change on every rebuild: re-check them first.
 `rules-addition.txt` must be in the published Firestore rules (above the final catch-all match).
+
+## Dec 11, 2026: bundled new parks
+`additions-dec11.json` holds 16 adult parks checked on city and town sites (youth fields are kept out of the directory).
+The admin page shows "N new parks ready to add" with one button. It adds only parks not already on the list
+(an existing park is never changed), gives new cities their province, and if the shared list isn't set up yet it
+starts from the built-in list. The card disappears once everything is added. Logic: `missingAdditions` / `mergeAdditions` in loc-logic.mjs.

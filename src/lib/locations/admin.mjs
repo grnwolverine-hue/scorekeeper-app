@@ -5,6 +5,7 @@ import { getFirestore, doc, getDoc, setDoc, getDocs, collection } from "https://
 import * as L from "./loc-logic.mjs";
 import SEED_PLACES from "./seed-places.json";
 import SEED_PROVINCES from "./seed-provinces.json";
+import ADDITIONS from "./additions-dec11.json";
 
 const ADMIN_EMAIL = "greenwolverine@hotmail.ca";
 const app = initializeApp({
@@ -50,7 +51,7 @@ async function saveList(change, okText) {
   try {
     const snap = await getDoc(CFG);
     const cur = snap.exists() ? snap.data() : { places: {}, provinces: {} };
-    const next = change({ places: cur.places || {}, provinces: cur.provinces || {} });
+    const next = change({ places: cur.places || {}, provinces: cur.provinces || {} }, snap.exists());
     await setDoc(CFG, { places: L.sortCities(next.places), provinces: next.provinces, updatedAt: Date.now(), updatedBy: st.user.email }, { merge: false });
     st.places = L.sortCities(next.places);
     st.provinces = next.provinces;
@@ -66,6 +67,18 @@ async function saveList(change, okText) {
 const actions = {
   async seed() {
     await saveList(() => ({ places: SEED_PLACES, provinces: SEED_PROVINCES }), "Starting list loaded");
+  },
+  // Adds the parks checked on Dec 11 that aren't on the list yet. With no shared list yet,
+  // it starts from the built-in list so nothing is lost.
+  async addNew() {
+    let n = 0;
+    await saveList(({ places, provinces }, exists) => {
+      const base = exists ? { places, provinces } : { places: SEED_PLACES, provinces: SEED_PROVINCES };
+      const r = L.mergeAdditions(base.places, base.provinces, ADDITIONS);
+      n = r.added.length;
+      return { places: r.places, provinces: r.provinces };
+    }, "New parks added");
+    if (n) { st.tab = "list"; render(); }
   },
   tab(name) { st.tab = name; render(); },
   toggle(city) {
@@ -267,10 +280,17 @@ function render() {
   const seed = !st.exists ? `<div class="rounded-2xl border border-[#E3B93C] p-4 flex flex-col gap-2"><div class="text-[#F2F3F5] font-semibold">The shared list isn't set up yet.</div>
     <div class="text-[#A9AFBA] text-sm">The apps are still using the list built into them (38 cities). Load that list here to start editing it.</div>
     <button data-act="seed" class="${BTN} min-h-[56px] bg-[#E3B93C] text-[#141210]">Load the starting list</button></div>` : "";
+  const extra = L.missingAdditions(st.exists ? st.places : SEED_PLACES, ADDITIONS);
+  const byCity = {};
+  for (const it of extra) byCity[it.city] = (byCity[it.city] || 0) + 1;
+  const adds = extra.length ? `<div class="rounded-2xl border border-[#2A2D34] bg-[#15171B] p-4 flex flex-col gap-2 mt-3"><div class="text-[#F2F3F5] font-semibold">${extra.length} new park${extra.length === 1 ? "" : "s"} ready to add</div>
+    <div class="text-[#A9AFBA] text-sm">Adult fields checked on city and town sites (Dec 11). ${esc(Object.entries(byCity).map(([c, k]) => `${c} ${k}`).join(", "))}.${!st.exists ? " This also loads the starting list." : ""}</div>
+    <details class="text-sm text-[#C9CED6]"><summary class="underline cursor-pointer">See the list</summary><ul class="mt-2 flex flex-col gap-1">${extra.map((it) => `<li>${esc(it.city)}${it.newCity ? ` (new, ${esc(it.province || "")})` : ""}: ${esc(it.ballpark)}, fields ${esc(it.fields.join(", "))}</li>`).join("")}</ul></details>
+    <button data-act="addNew" class="${BTN} min-h-[56px] bg-[#E3B93C] text-[#141210]">Add ${extra.length} new park${extra.length === 1 ? "" : "s"}</button></div>` : "";
   const tab = (k, label) => `<button data-act="tab" data-tab="${k}" class="flex-1 min-h-[52px] rounded-xl text-base font-semibold ${st.tab === k ? "bg-[#E3B93C] text-[#141210]" : "bg-[#15171B] text-[#C9CED6] border border-[#2A2D34]"}">${label}</button>`;
   $app.innerHTML = `<div class="flex justify-between items-center text-sm text-[#8A909C] mb-3"><span>${esc(st.user.email)}</span>
       <span class="flex gap-3"><button data-act="reload" class="underline">Reload</button><button data-act="signOut" class="underline">Sign out</button></span></div>
-    ${seed}<div class="flex gap-2 my-3">${tab("pending", `Waiting${pending ? ` (${pending})` : ""}`)}${tab("list", "Cities & parks")}</div>
+    ${seed}${adds}<div class="flex gap-2 my-3">${tab("pending", `Waiting${pending ? ` (${pending})` : ""}`)}${tab("list", "Cities & parks")}</div>
     <div class="flex flex-col gap-3">${st.tab === "pending" ? viewPending() : viewList()}</div>${msg}`;
   const q = document.getElementById("q");
   if (q && st.focusQ) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }

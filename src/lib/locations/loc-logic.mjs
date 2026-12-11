@@ -209,3 +209,38 @@ export function newItem({ city, province, ballpark, fields, source, refPath }, n
     createdAt: now,
   };
 }
+
+// ---------------------------------------------------------------- bundled additions (Dec 11)
+// additions shape: { places: {City: {Park: [fields]}}, provinces: {City: "BC"|"AB"} }
+// Parks from the additions that aren't on the list yet. A park already on the list is left
+// alone (even if its field numbers differ), so edits made in admin are never undone.
+export function missingAdditions(places, additions) {
+  const out = [];
+  const add = (additions && additions.places) || {};
+  for (const city of Object.keys(add)) {
+    for (const park of Object.keys(add[city] || {})) {
+      if (findPark(places, city, park)) continue;
+      out.push({
+        city: normName(city),
+        ballpark: normName(park),
+        fields: parseFields(add[city][park]),
+        newCity: !findCity(places, city),
+        province: (additions.provinces && additions.provinces[city]) || null,
+      });
+    }
+  }
+  return out;
+}
+
+// Adds every missing park; gives a new city its province. Returns { places, provinces, added }.
+export function mergeAdditions(places, provinces, additions) {
+  const items = missingAdditions(places, additions);
+  let p = places;
+  const prov = { ...(provinces || {}) };
+  for (const it of items) {
+    const r = addPlace(p, { city: it.city, ballpark: it.ballpark, fields: it.fields });
+    p = r.places;
+    if (!prov[r.city] && it.province) prov[r.city] = it.province;
+  }
+  return { places: sortCities(clonePlaces(p)), provinces: prov, added: items };
+}

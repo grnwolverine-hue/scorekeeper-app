@@ -31,6 +31,8 @@ globalThis.__fakeAuth.user = { email: "GreenWolverine@hotmail.ca", uid: "admin" 
 globalThis.__fakeAuthCb(globalThis.__fakeAuth.user); await wait(30);
 assert.ok(document.body.textContent.includes("isn't set up yet"));
 assert.ok(document.body.textContent.includes("Waiting (3)"));
+assert.ok(document.body.textContent.includes("16 new parks ready to add"), "additions card before setup");
+assert.ok(document.body.textContent.includes("This also loads the starting list"));
 await click($('[data-act="seed"]'));
 let cfg = store.get("config/locations");
 assert.equal(Object.keys(cfg.places).length, 38);
@@ -108,6 +110,22 @@ globalThis.__denyWrites = true;
 const ap = $$('form[data-form="addPark"]')[0];
 if (ap) { set(ap.querySelector('[name="park"]'), "Zed"); await submit(ap); assert.ok(document.body.textContent.includes("Couldn't save")); }
 globalThis.__denyWrites = false;
+
+// Dec 11 additions: one tap adds the parks not on the list; a park already there is left alone
+{
+  assert.ok(document.body.textContent.includes("15 new parks ready to add"), "Smithers Heritage Park already approved above");
+  await click($('[data-act="addNew"]'));
+  const c = store.get("config/locations");
+  assert.deepEqual(c.places.Calgary["Optimist Athletic Park"], ["1", "2", "3", "4", "5", "6"]);
+  assert.deepEqual(c.places["Prince George"]["Freeman Park"], ["1", "2", "3"]);
+  assert.deepEqual(c.places["Prince George"].Pineview, ["A", "B", "C"], "existing park untouched");
+  assert.deepEqual(c.places.Smithers["Heritage Park"], ["1", "2"], "existing park keeps its own fields");
+  assert.deepEqual(c.places.Smithers["Elks Fields"], ["1", "2", "3", "4", "5"]);
+  assert.equal(c.provinces["High River"], "AB");
+  assert.equal(c.provinces["Fort Nelson"], "BC");
+  assert.equal(c.places["Prince George"]["Joe Martin Field"], undefined, "no youth fields");
+  assert.ok(!document.body.textContent.includes("ready to add"), "card gone once added");
+}
 
 console.log("admin page tests passed");
 process.exit(0);

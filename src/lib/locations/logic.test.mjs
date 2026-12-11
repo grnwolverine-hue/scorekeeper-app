@@ -98,4 +98,27 @@ t("seed list round-trips", () => {
   assert.deepEqual(target["Prince George"].Pineview, ["A", "B"]);
 });
 
+t("missingAdditions / mergeAdditions", () => {
+  const places = { "Prince George": { Pineview: ["A", "B"] }, Calgary: { "Optimist Athletic Park": ["1"] } };
+  const adds = { places: { "prince george": { "Freeman Park": ["3", "1", "2"], pineview: ["C"] }, Calgary: { "optimist athletic park": ["1", "2"] }, "High River": { "Birchwood Park": ["1", "2"] } }, provinces: { "High River": "AB" } };
+  const m = L.missingAdditions(places, adds);
+  assert.deepEqual(m.map((x) => x.ballpark), ["Freeman Park", "Birchwood Park"]);
+  assert.equal(m[1].newCity, true);
+  const r = L.mergeAdditions(places, { "Prince George": "BC" }, adds);
+  assert.deepEqual(r.places["Prince George"], { "Freeman Park": ["1", "2", "3"], Pineview: ["A", "B"] });
+  assert.deepEqual(r.places.Calgary["Optimist Athletic Park"], ["1"], "existing park left alone");
+  assert.equal(r.provinces["High River"], "AB");
+  assert.equal(r.added.length, 2);
+  assert.deepEqual(L.missingAdditions(r.places, adds), [], "nothing left after merge");
+  assert.deepEqual(places["Prince George"], { Pineview: ["A", "B"] }, "input not mutated");
+});
+
+t("bundled Dec 11 additions: adult only, no clash with the built-in list", () => {
+  const seed = JSON.parse(fs.readFileSync(new URL("./seed-places.json", import.meta.url)));
+  const adds = JSON.parse(fs.readFileSync(new URL("./additions-dec11.json", import.meta.url)));
+  assert.equal(L.missingAdditions(seed, adds).length, 16);
+  for (const c of Object.keys(adds.places)) assert.ok(L.findCity(seed, c) || adds.provinces[c], `${c} needs a province`);
+  for (const youth of ["Joe Martin Field", "City Baseball Field", "Minor Boys Field", "Ron Wylie Field", "Rotary Field"]) assert.equal(L.findPark(adds.places, "Prince George", youth), null);
+});
+
 console.log(`logic tests passed: ${n}`);

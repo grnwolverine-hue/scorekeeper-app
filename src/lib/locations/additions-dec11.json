@@ -1,0 +1,105 @@
+{
+ "places": {
+  "Calgary": {
+   "Optimist Athletic Park": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ],
+   "Pop Davies Athletic Park": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "Renfrew Athletic Park": [
+    "1",
+    "2"
+   ],
+   "Shouldice Athletic Park": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+   ],
+   "Woodbine Athletic Park": [
+    "1",
+    "2"
+   ]
+  },
+  "Castlegar": {
+   "Complex Park": [
+    "1"
+   ],
+   "Kinnaird Park": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
+  },
+  "Fort Nelson": {
+   "Centennial Ball Diamonds": [
+    "1",
+    "2"
+   ]
+  },
+  "High River": {
+   "Birchwood Park": [
+    "1",
+    "2"
+   ],
+   "Bob Snodgrass Recreation Complex": [
+    "1"
+   ],
+   "George Lane Park": [
+    "1"
+   ]
+  },
+  "Prince George": {
+   "Freeman Park": [
+    "1",
+    "2",
+    "3"
+   ],
+   "Spruce City Stadium": [
+    "1"
+   ]
+  },
+  "Smithers": {
+   "Elks Fields": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "Heritage Park": [
+    "1"
+   ]
+  },
+  "Whistler": {
+   "Spruce Grove Park": [
+    "1",
+    "2",
+    "3"
+   ]
+  }
+ },
+ "provinces": {
+  "Smithers": "BC",
+  "Fort Nelson": "BC",
+  "Whistler": "BC",
+  "Castlegar": "BC",
+  "High River": "AB"
+ }
+}
