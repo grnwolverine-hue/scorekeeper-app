@@ -27,6 +27,8 @@ Promote to live only on Jamie's "go":
 - `lib/`: features added Nov 24 to Dec 2 (game records and history, invites, substitutions and courtesy
   runners, password field, province picker, spray playback and demo, league results, locations + admin page),
   each with its own `*.test.mjs`.
+- `lib/brackets.mjs`: tournament bracket generators (round robin, pools, single and double elimination), tested in
+  `lib/brackets.test.mjs`. Moved out of `scorekeeper-live-game.jsx` on Dec 11.
 - `build.mjs`: one esbuild per page. `pwa/out/{live,staging}`: icons and manifests copied beside the pages.
 - `verify.mjs`, `run-tests.mjs`, `test/`: the guards.
 

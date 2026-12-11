@@ -37,6 +37,7 @@ import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
+import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -1117,324 +1118,7 @@ function formatAnnouncementDate(ms) {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-// ===== Tournament bracket generators (round robin, single elim, double =====
-// ===== elim) — ported from standalone, independently-tested modules.    =====
-
-function generateRoundRobin(teamNames) {
-  const teams = [...teamNames];
-  const hasBye = teams.length % 2 !== 0;
-  if (hasBye) teams.push("BYE");
-  const n = teams.length;
-  const rounds = [];
-  const arr = [...teams];
-  for (let round = 0; round < n - 1; round++) {
-    const roundGames = [];
-    let byeTeam = null;
-    for (let i = 0; i < n / 2; i++) {
-      const home = arr[i];
-      const away = arr[n - 1 - i];
-      if (home === "BYE") byeTeam = away;
-      else if (away === "BYE") byeTeam = home;
-      else roundGames.push({ round: round + 1, home, away });
-    }
-    rounds.push({ games: roundGames, byeTeam });
-    const fixed = arr[0];
-    const rest = arr.slice(1);
-    rest.unshift(rest.pop());
-    arr.splice(0, arr.length, fixed, ...rest);
-  }
-  return rounds;
-}
-
-// Splits teams into P pools, distributed round-robin style so pool sizes
-// differ by at most 1 (10 teams into 3 pools -> 4,3,3, never 8,1,1).
-function splitIntoPools(teamNames, poolCount) {
-  const pools = Array.from({ length: poolCount }, () => []);
-  teamNames.forEach((name, i) => pools[i % poolCount].push(name));
-  return pools;
-}
-
-// Generates independent round-robin schedules for each pool, then — the
-// actual fix for the "more than one team with a bye" problem — checks
-// every round for multiple pools each having a team sitting idle at the
-// same time, and matches those idle teams against each other in an extra
-// cross-pool game instead of leaving them both sitting out. A round should
-// never have more than one team simultaneously idle when there's another
-// idle team it could play instead. Verified: no team is ever double-booked
-// between a pool game and a cross-pool game, and no cross-pool pairing
-// ever repeats across the schedule.
-function generatePooledRoundRobin(teamNames, poolCount) {
-  const poolTeams = splitIntoPools(teamNames, poolCount);
-  const pools = poolTeams.map((teams, i) => ({
-    name: `Pool ${String.fromCharCode(65 + i)}`,
-    teams,
-    schedule: generateRoundRobin(teams),
-  }));
-  const maxRounds = Math.max(...pools.map((p) => p.schedule.length));
-  const crossPoolGamesByRound = {};
-  for (let r = 0; r < maxRounds; r++) {
-    const byeTeamsThisRound = [];
-    pools.forEach((p) => {
-      const round = p.schedule[r];
-      if (round && round.byeTeam) byeTeamsThisRound.push(round.byeTeam);
-    });
-    const gamesThisRound = [];
-    for (let i = 0; i + 1 < byeTeamsThisRound.length; i += 2) {
-      gamesThisRound.push({ home: byeTeamsThisRound[i], away: byeTeamsThisRound[i + 1] });
-    }
-    if (gamesThisRound.length > 0) crossPoolGamesByRound[String(r + 1)] = gamesThisRound;
-  }
-  return {
-    pools: pools.map((p) => ({
-      name: p.name,
-      teams: p.teams,
-      rounds: p.schedule.map((r, i) => ({ round: i + 1, games: r.games })),
-    })),
-    crossPoolGamesByRound,
-    maxRounds,
-  };
-}
-
-function isPow2(n) {
-  return n > 0 && (n & (n - 1)) === 0;
-}
-function nextPowerOf2(n) {
-  let p = 1;
-  while (p < n) p *= 2;
-  return p;
-}
-function buildFirstRoundSlots(n, size) {
-  const byeCount = size - n;
-  const byeSeeds = Array.from({ length: byeCount }, (_, i) => i + 1);
-  let remaining = Array.from({ length: n - byeCount }, (_, i) => byeCount + i + 1);
-  const worstPairs = [];
-  while (!isPow2(remaining.length) && remaining.length > 0) {
-    const b = remaining.pop();
-    const a = remaining.pop();
-    worstPairs.push([a, b]);
-  }
-  const mirrored = [];
-  let r = [...remaining];
-  while (r.length > 1) {
-    mirrored.push([r[0], r[r.length - 1]]);
-    r = r.slice(1, -1);
-  }
-  return { byeSeeds, worstPairs, mirrored };
-}
-function generateSingleElim(teamNames) {
-  const n = teamNames.length;
-  const size = nextPowerOf2(n);
-  const teamAt = (seed) => teamNames[seed - 1];
-  const { byeSeeds, worstPairs, mirrored } = buildFirstRoundSlots(n, size);
-  const rounds = [];
-  let roundNum = 1;
-  const round1Games = [];
-  const feedsInto = {};
-  let entries = [
-    ...byeSeeds.map((s) => ({ bestSeed: s, slot: teamAt(s) })),
-    ...worstPairs.map(([a, b]) => ({ bestSeed: a, teamA: teamAt(a), teamB: teamAt(b) })),
-    ...mirrored.map(([a, b]) => ({ bestSeed: a, teamA: teamAt(a), teamB: teamAt(b) })),
-  ].sort((x, y) => x.bestSeed - y.bestSeed);
-  entries.forEach((e) => {
-    if (e.slot !== undefined) return;
-    const id = `R1M${round1Games.length + 1}`;
-    round1Games.push({ round: 1, id, teamA: e.teamA, teamB: e.teamB, bestSeed: e.bestSeed });
-    e.slot = { winnerOf: id };
-  });
-  if (round1Games.length > 0) rounds.push({ round: 1, games: round1Games });
-  entries = entries.map((e) => ({ bestSeed: e.bestSeed, slot: e.slot }));
-  roundNum = 2;
-  while (entries.length > 1) {
-    let rem = [...entries];
-    const worst = [];
-    while (!isPow2(rem.length) && rem.length > 0) {
-      const b = rem.pop();
-      const a = rem.pop();
-      worst.push([a, b]);
-    }
-    const mir = [];
-    let r2 = [...rem];
-    while (r2.length > 1) {
-      mir.push([r2[0], r2[r2.length - 1]]);
-      r2 = r2.slice(1, -1);
-    }
-    const roundGames = [];
-    const nextEntries = [];
-    [...worst, ...mir].forEach(([a, b]) => {
-      const id = `R${roundNum}M${roundGames.length + 1}`;
-      roundGames.push({ round: roundNum, id, teamA: a.slot, teamB: b.slot, bestSeed: a.bestSeed });
-      if (a.slot && a.slot.winnerOf) feedsInto[a.slot.winnerOf] = id;
-      if (b.slot && b.slot.winnerOf) feedsInto[b.slot.winnerOf] = id;
-      nextEntries.push({ bestSeed: a.bestSeed, slot: { winnerOf: id } });
-    });
-    rounds.push({ round: roundNum, games: roundGames });
-    entries = nextEntries.sort((x, y) => x.bestSeed - y.bestSeed);
-    roundNum++;
-  }
-  return { bracketSize: size, rounds, feedsInto };
-}
-
-function explicitBracket9or10(teamNames) {
-  const n = teamNames.length;
-  const s = (seed) => teamNames[seed - 1];
-  const wb = [];
-  const wbGame = (id, teamA, teamB) => {
-    wb.push({ id, teamA, teamB });
-    return { winnerOf: id };
-  };
-  const lb = [];
-  const lbGame = (id, teamA, teamB, kind) => {
-    lb.push({ id, teamA, teamB, kind });
-    return { winnerOf: id };
-  };
-  const L = (id) => ({ from: `L(${id})` });
-  let grandFinal, bracketReset;
-  if (n === 9) {
-    const w1 = wbGame("G1", s(9), s(8));
-    const w2 = wbGame("G2", s(6), s(3));
-    const w3 = wbGame("G3", s(2), s(7));
-    const w4 = wbGame("G4", s(5), s(4));
-    const w5 = wbGame("G5", w1, s(1));
-    const w9 = wbGame("G9", w3, w2);
-    const w10 = wbGame("G10", w4, w5);
-    const w13 = wbGame("G13", w10, w9);
-    const l6 = lbGame("G6", L("G1"), L("G2"), "consolidation");
-    const l7 = lbGame("G7", L("G3"), L("G4"), "consolidation");
-    const l8 = lbGame("G8", L("G5"), l6, "drop-down");
-    const l11 = lbGame("G11", l7, L("G9"), "drop-down");
-    const l12 = lbGame("G12", l8, L("G10"), "drop-down");
-    const l14 = lbGame("G14", l11, l12, "drop-down");
-    const l15 = lbGame("G15", l14, L("G13"), "drop-down");
-    grandFinal = { id: "G16", teamA: w13, teamB: l15, note: "WB champion vs LB champion" };
-    bracketReset = { id: "G17", note: "Only played if the LB champion wins G16 — the WB champion's first loss" };
-  } else {
-    const w1 = wbGame("G1", s(9), s(10));
-    const w2 = wbGame("G2", s(8), s(7));
-    const w3 = wbGame("G3", s(5), s(4));
-    const w4 = wbGame("G4", s(6), s(3));
-    const w5 = wbGame("G5", w1, s(1));
-    const w6 = wbGame("G6", s(2), w2);
-    const w11 = wbGame("G11", w3, w5);
-    const w12 = wbGame("G12", w6, w4);
-    const w16 = wbGame("G16", w11, w12);
-    const l7 = lbGame("G7", L("G2"), L("G5"), "consolidation");
-    const l8 = lbGame("G8", L("G6"), L("G1"), "consolidation");
-    const l9 = lbGame("G9", l7, L("G3"), "drop-down");
-    const l10 = lbGame("G10", l8, L("G4"), "drop-down");
-    const l13 = lbGame("G13", l9, L("G12"), "drop-down");
-    const l14 = lbGame("G14", l10, L("G11"), "drop-down");
-    const l15 = lbGame("G15", l14, l13, "drop-down");
-    const l17 = lbGame("G17", l15, L("G16"), "drop-down");
-    grandFinal = { id: "G18", teamA: w16, teamB: l17, note: "WB champion vs LB champion" };
-    bracketReset = { id: "G19", note: "Only played if the LB champion wins G18 — the WB champion's first loss" };
-  }
-  return { bracketSize: 16, wbRounds: [{ round: 1, games: wb }], lbRounds: [{ round: 1, games: lb }], grandFinal, bracketReset };
-}
-
-function generateDoubleElim(teamNames) {
-  if (teamNames.length === 9 || teamNames.length === 10) return explicitBracket9or10(teamNames);
-  const { bracketSize, rounds: wbRounds, feedsInto } = generateSingleElim(teamNames);
-  const lbRounds = [];
-  let lbCounter = 0;
-  function makeGame(a, b, kind, roundBucket, newTarget) {
-    lbCounter++;
-    const id = `LB${lbCounter}`;
-    roundBucket.push({ id, teamA: a.source, teamB: b.source, kind });
-    const seeds = [a.bestSeed, b.bestSeed].filter((s) => s !== undefined);
-    return { source: { winnerOf: id }, bestSeed: seeds.length ? Math.min(...seeds) : undefined, lineageTarget: newTarget || null };
-  }
-  function selfConsolidate(waiting) {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      const groups = {};
-      waiting.forEach((w, i) => {
-        if (!w.lineageTarget) return;
-        (groups[w.lineageTarget] = groups[w.lineageTarget] || []).push(i);
-      });
-      for (const key of Object.keys(groups)) {
-        const idxs = groups[key];
-        if (idxs.length >= 2) {
-          idxs.sort((a, b) => waiting[a].bestSeed - waiting[b].bestSeed);
-          const a = waiting[idxs[0]];
-          const b = waiting[idxs[1]];
-          const bucket = [];
-          const winner = makeGame(a, b, "drop-down", bucket, key);
-          lbRounds.push({ round: lbRounds.length + 1, games: bucket, kind: "drop-down" });
-          waiting = waiting.filter((_, i) => i !== idxs[0] && i !== idxs[1]);
-          waiting.push(winner);
-          changed = true;
-          break;
-        }
-      }
-    }
-    return waiting;
-  }
-  let waiting = [];
-  for (let wbRoundIdx = 0; wbRoundIdx < wbRounds.length; wbRoundIdx++) {
-    const wbRound = wbRounds[wbRoundIdx];
-    const kind = wbRoundIdx === 0 ? "consolidation" : "drop-down";
-    let pool = wbRound.games.map((g) => ({
-      source: { from: `L(${g.id})` },
-      lineageTarget: feedsInto[g.id] || null,
-      bestSeed: g.bestSeed,
-      originGameId: g.id,
-    }));
-    const bucket = [];
-    const resolvedThisRound = [];
-    const directMatches = waiting
-      .map((w) => ({ w, dropIdx: pool.findIndex((p) => p.originGameId === w.lineageTarget) }))
-      .filter((m) => m.dropIdx >= 0);
-    if (directMatches.length >= 2) {
-      const sorted = [...directMatches].sort((x, y) => x.w.bestSeed - y.w.bestSeed);
-      for (let i = 0; i + 1 < sorted.length; i += 2) {
-        const m1 = sorted[i];
-        const m2 = sorted[i + 1];
-        const drop1 = pool[m1.dropIdx];
-        const drop2 = pool[m2.dropIdx];
-        resolvedThisRound.push(makeGame(m1.w, drop2, kind, bucket, drop2.lineageTarget));
-        resolvedThisRound.push(makeGame(m2.w, drop1, kind, bucket, drop1.lineageTarget));
-      }
-      if (sorted.length % 2 === 1) {
-        const last = sorted[sorted.length - 1];
-        const drop = pool[last.dropIdx];
-        resolvedThisRound.push(makeGame(last.w, drop, kind, bucket, drop.lineageTarget));
-      }
-      const usedIds = new Set(directMatches.map((m) => pool[m.dropIdx].originGameId));
-      pool = pool.filter((p) => !usedIds.has(p.originGameId));
-      waiting = waiting.filter((w) => !directMatches.some((m) => m.w === w));
-    } else if (directMatches.length === 1) {
-      const { w, dropIdx } = directMatches[0];
-      const dropper = pool[dropIdx];
-      pool = pool.filter((_, i) => i !== dropIdx);
-      resolvedThisRound.push(makeGame(w, dropper, kind, bucket, dropper.lineageTarget));
-      waiting = waiting.filter((x) => x !== w);
-    }
-    const groups = {};
-    pool.forEach((p) => {
-      const key = p.lineageTarget || `solo-${p.originGameId}`;
-      (groups[key] = groups[key] || []).push(p);
-    });
-    const leftoverDrops = [];
-    Object.values(groups).forEach((group) => {
-      group.sort((x, y) => x.bestSeed - y.bestSeed);
-      while (group.length > 1) {
-        const a = group.shift();
-        const b = group.shift();
-        resolvedThisRound.push(makeGame(a, b, kind, bucket, a.lineageTarget));
-      }
-      if (group.length === 1) leftoverDrops.push(group[0]);
-    });
-    if (bucket.length > 0) lbRounds.push({ round: lbRounds.length + 1, games: bucket, kind });
-    waiting = selfConsolidate([...waiting, ...leftoverDrops, ...resolvedThisRound]);
-  }
-  const wbChampGame = wbRounds[wbRounds.length - 1].games[0];
-  const wbChampion = { winnerOf: wbChampGame.id };
-  const lbChampion = waiting[0].source;
-  const grandFinal = { id: "GF1", teamA: wbChampion, teamB: lbChampion, note: "WB champion vs LB champion" };
-  const bracketReset = { id: "GF2", note: "Only played if the LB champion wins GF1 — the WB champion's first loss" };
-  return { bracketSize, wbRounds, lbRounds, grandFinal, bracketReset };
-}
+// Tournament bracket generators live in lib/brackets.mjs (unit tested in lib/brackets.test.mjs).
 
 class ScreenBoundary extends React.Component {
   constructor(props) { super(props); this.state = { err: null }; }
@@ -8138,7 +7822,41 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const activeSlotIndices = tournament
     ? Array.from({ length: tournament.teamsPurchased }, (_, i) => i).filter((i) => !cancelledIndices.has(String(i)))
     : [];
-  const allSlotNames = activeSlotIndices.map((i, pos) => (redeemedByIndex[i] ? redeemedByIndex[i].teamName : `Team ${pos + 1}`));
+  const slotLabel = {};
+  activeSlotIndices.forEach((i, pos) => (slotLabel[i] = redeemedByIndex[i] ? redeemedByIndex[i].teamName : `Team ${pos + 1}`));
+  // Seed order (Dec 11): the organizer can reorder seeds or draw them at random. Saved as slot
+  // indices on the tournament; any active slot not in the saved list goes to the bottom in slot order.
+  const savedSeeds = ((tournament && tournament.seedOrder) || []).filter((i) => activeSlotIndices.includes(i));
+  const seededIndices = [...savedSeeds, ...activeSlotIndices.filter((i) => !savedSeeds.includes(i))];
+  const allSlotNames = seededIndices.map((i) => slotLabel[i]);
+  const bracketSeeds = tournament && tournament.bracketData && tournament.bracketData.seeds;
+  const seedsChanged = !!bracketSeeds && bracketSeeds.join("\u0000") !== allSlotNames.join("\u0000");
+
+  async function saveSeedOrder(order) {
+    setError(null);
+    setTournament((t) => ({ ...t, seedOrder: order }));
+    try {
+      await setDoc(doc(db, "tournaments", tournamentId), { seedOrder: order }, { merge: true });
+    } catch (err) {
+      console.error("Saving seed order failed:", err);
+      setError("Couldn't save the seed order — try again.");
+    }
+  }
+  function moveSeed(pos, delta) {
+    const order = [...seededIndices];
+    const to = pos + delta;
+    if (to < 0 || to >= order.length) return;
+    [order[pos], order[to]] = [order[to], order[pos]];
+    saveSeedOrder(order);
+  }
+  function randomDraw() {
+    const order = [...seededIndices];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    saveSeedOrder(order);
+  }
 
   async function removeTeam(index) {
     setBusy(true);
@@ -8204,7 +7922,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
             setBusy(false);
             return;
           }
-          bracketData = generatePooledRoundRobin(allSlotNames, pools);
+          bracketData = { ...generatePooledRoundRobin(allSlotNames, pools), seeds: [...allSlotNames] };
           bracketType = "roundRobinPools";
         } else {
           // Firestore rejects an array whose elements are themselves arrays,
@@ -8229,7 +7947,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
             return;
           }
           const truncated = rawRounds.slice(0, wanted);
-          bracketData = { rounds: truncated.map((r, i) => ({ round: i + 1, games: r.games })) };
+          bracketData = { rounds: truncated.map((r, i) => ({ round: i + 1, games: r.games })), seeds: [...allSlotNames] };
         }
       } else if (format === "singleElim") {
         bracketData = generateSingleElim(allSlotNames);
@@ -8412,8 +8130,51 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
         <Card>
           <Eyebrow>Generate bracket</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
-            Uses registration order as seed order. Needs at least 2 registered teams.
+            Seeds are listed best first. Seed 1 gets the easiest first game in a bracket, and pools are filled
+            so each pool gets a fair mix of seeds. Needs at least 2 team slots.
           </div>
+          <div className="flex flex-col gap-1 mb-2">
+            {seededIndices.map((slot, pos) => (
+              <div key={slot} className="flex items-center gap-2">
+                <span style={{ color: C.gold, fontFamily: "IBM Plex Mono" }} className="text-xs w-6 text-right shrink-0">
+                  {pos + 1}
+                </span>
+                <span style={{ color: redeemedByIndex[slot] ? C.chalk : C.chalkDim, fontFamily: "Inter" }} className="text-sm flex-1 truncate">
+                  {slotLabel[slot]}
+                </span>
+                <button
+                  onClick={() => moveSeed(pos, -1)}
+                  disabled={busy || pos === 0}
+                  aria-label={`Move ${slotLabel[slot]} up`}
+                  style={{ color: C.chalk }}
+                  className="p-1.5 disabled:opacity-30"
+                >
+                  <ChevronUp size={16} />
+                </button>
+                <button
+                  onClick={() => moveSeed(pos, 1)}
+                  disabled={busy || pos === seededIndices.length - 1}
+                  aria-label={`Move ${slotLabel[slot]} down`}
+                  style={{ color: C.chalk }}
+                  className="p-1.5 disabled:opacity-30"
+                >
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+          {seededIndices.length > 1 && (
+            <div className="flex gap-4 mb-3">
+              <button onClick={randomDraw} disabled={busy} style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs underline disabled:opacity-50">
+                Random draw
+              </button>
+              {savedSeeds.length > 0 && (
+                <button onClick={() => saveSeedOrder([])} disabled={busy} style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs underline disabled:opacity-50">
+                  Back to slot order
+                </button>
+              )}
+            </div>
+          )}
           <select
             value={format}
             onChange={(e) => setFormat(e.target.value)}
@@ -8496,6 +8257,11 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
           >
             {tournament.bracketData ? "Regenerate bracket" : "Generate bracket"}
           </button>
+          {seedsChanged && (
+            <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs mt-2">
+              The seeds or team names have changed since this bracket was made. Regenerate it to use the new order.
+            </div>
+          )}
         </Card>
 
         {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
@@ -8504,13 +8270,75 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
   );
 }
 
+// "Winner of G3" / "Loser of G3". Also reads brackets saved before Dec 11 (ids like R1M1, LB2, GF1).
 function fmtSlot(x) {
   if (typeof x === "string") return x;
   if (!x) return "TBD";
-  if (x.winnerOf) return `Winner ${x.winnerOf}`;
-  if (x.from) return x.from;
+  if (x.winnerOf) return `Winner of ${x.winnerOf}`;
+  if (x.from) {
+    const m = /^L\((.+)\)$/.exec(x.from);
+    return m ? `Loser of ${m[1]}` : x.from;
+  }
   return "TBD";
 }
+
+function eliminationRoundName(index, total) {
+  const fromEnd = total - index;
+  if (fromEnd === 1) return "Final";
+  if (fromEnd === 2) return "Semifinals";
+  if (fromEnd === 3) return "Quarterfinals";
+  return `Round ${index + 1}`;
+}
+
+function BracketGameRow({ id, a, b, text }) {
+  return (
+    <div className="flex items-baseline gap-2 py-0.5">
+      {id && (
+        <span style={{ color: C.gold, fontFamily: "IBM Plex Mono" }} className="text-[11px] w-9 shrink-0">
+          {id}
+        </span>
+      )}
+      <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
+        {text || `${a} vs ${b}`}
+      </span>
+    </div>
+  );
+}
+
+function BracketRoundTitle({ children }) {
+  return (
+    <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-[11px] font-semibold mb-1">
+      {children}
+    </div>
+  );
+}
+
+function BracketSeedsCard({ seeds }) {
+  if (!seeds || seeds.length === 0) return null;
+  return (
+    <Card>
+      <Eyebrow>Seeds</Eyebrow>
+      <div className="flex flex-col gap-0.5 mt-2">
+        {seeds.map((name, i) => (
+          <div key={i} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
+            <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }}>{i + 1}.</span> {name}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+// Round robin games are stored as {home, away}; shown the baseball way, "Away @ Home" (home bats last).
+function RoundRobinGameRow({ g }) {
+  return (
+    <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
+      {g.away} <span style={{ color: C.chalkDim }}>@</span> {g.home}
+    </div>
+  );
+}
+
+const HOME_NOTE = "Listed as Away @ Home. The home team bats last.";
 
 function TournamentBracketView({ type, data }) {
   if (type === "roundRobinPools") {
@@ -8553,17 +8381,15 @@ function TournamentBracketView({ type, data }) {
             <Eyebrow>{pool.name}</Eyebrow>
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1 mb-2">
               {pool.teams.join(" · ")}
+              <br />
+              {HOME_NOTE}
             </div>
             <div className="flex flex-col gap-2">
               {pool.rounds.map((round) => (
                 <div key={round.round}>
-                  <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-[11px] font-semibold mb-1">
-                    Round {round.round}
-                  </div>
+                  <BracketRoundTitle>Round {round.round}</BracketRoundTitle>
                   {round.games.map((g, j) => (
-                    <div key={j} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                      {g.home} vs {g.away}
-                    </div>
+                    <RoundRobinGameRow key={j} g={g} />
                   ))}
                 </div>
               ))}
@@ -8582,13 +8408,9 @@ function TournamentBracketView({ type, data }) {
                 .sort((a, b) => Number(a) - Number(b))
                 .map((round) => (
                   <div key={round}>
-                    <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-[11px] font-semibold mb-1">
-                      Round {round}
-                    </div>
+                    <BracketRoundTitle>Round {round}</BracketRoundTitle>
                     {data.crossPoolGamesByRound[round].map((g, j) => (
-                      <div key={j} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                        {g.home} vs {g.away}
-                      </div>
+                      <RoundRobinGameRow key={j} g={g} />
                     ))}
                   </div>
                 ))}
@@ -8633,16 +8455,15 @@ function TournamentBracketView({ type, data }) {
         </Card>
         <Card>
           <Eyebrow>Round Robin Schedule</Eyebrow>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+            {HOME_NOTE}
+          </div>
           <div className="flex flex-col gap-2 mt-2">
             {data.rounds.map((round) => (
               <div key={round.round}>
-                <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-[11px] font-semibold mb-1">
-                  Round {round.round}
-                </div>
+                <BracketRoundTitle>Round {round.round}</BracketRoundTitle>
                 {round.games.map((g, j) => (
-                  <div key={j} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                    {g.home} vs {g.away}
-                  </div>
+                  <RoundRobinGameRow key={j} g={g} />
                 ))}
               </div>
             ))}
@@ -8653,37 +8474,37 @@ function TournamentBracketView({ type, data }) {
   }
   if (type === "singleElim") {
     return (
-      <Card>
-        <Eyebrow>Single Elimination Bracket</Eyebrow>
-        <div className="flex flex-col gap-2 mt-2">
-          {data.rounds.map((round) => (
-            <div key={round.round}>
-              <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-[11px] font-semibold mb-1">
-                Round {round.round}
+      <>
+        <BracketSeedsCard seeds={data.seeds} />
+        <Card>
+          <Eyebrow>Single Elimination Bracket</Eyebrow>
+          <div className="flex flex-col gap-2 mt-2">
+            {data.rounds.map((round, i) => (
+              <div key={round.round}>
+                <BracketRoundTitle>{eliminationRoundName(i, data.rounds.length)}</BracketRoundTitle>
+                {round.games.map((g) => (
+                  <BracketGameRow key={g.id} id={g.id} a={fmtSlot(g.teamA)} b={fmtSlot(g.teamB)} />
+                ))}
               </div>
-              {round.games.map((g) => (
-                <div key={g.id} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                  {fmtSlot(g.teamA)} vs {fmtSlot(g.teamB)}
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
+      </>
     );
   }
   // double elim
+  const showRoundTitles = data.wbRounds.length > 1;
   return (
     <>
+      <BracketSeedsCard seeds={data.seeds} />
       <Card>
         <Eyebrow>Winners Bracket</Eyebrow>
         <div className="flex flex-col gap-2 mt-2">
           {data.wbRounds.map((round, i) => (
             <div key={i}>
+              {showRoundTitles && <BracketRoundTitle>{i === data.wbRounds.length - 1 ? "Winners final" : `Winners round ${i + 1}`}</BracketRoundTitle>}
               {round.games.map((g) => (
-                <div key={g.id} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                  {g.id}: {fmtSlot(g.teamA)} vs {fmtSlot(g.teamB)}
-                </div>
+                <BracketGameRow key={g.id} id={g.id} a={fmtSlot(g.teamA)} b={fmtSlot(g.teamB)} />
               ))}
             </div>
           ))}
@@ -8691,25 +8512,27 @@ function TournamentBracketView({ type, data }) {
       </Card>
       <Card>
         <Eyebrow>Losers Bracket</Eyebrow>
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+          A team is out after its second loss.
+        </div>
         <div className="flex flex-col gap-2 mt-2">
           {data.lbRounds.map((round, i) => (
             <div key={i}>
+              {showRoundTitles && <BracketRoundTitle>{i === data.lbRounds.length - 1 ? "Losers final" : `Losers round ${i + 1}`}</BracketRoundTitle>}
               {round.games.map((g) => (
-                <div key={g.id} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs">
-                  {g.id}: {fmtSlot(g.teamA)} vs {fmtSlot(g.teamB)}
-                </div>
+                <BracketGameRow key={g.id} id={g.id} a={fmtSlot(g.teamA)} b={fmtSlot(g.teamB)} />
               ))}
             </div>
           ))}
         </div>
       </Card>
       <Card>
-        <Eyebrow>Grand Final</Eyebrow>
-        <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs mt-2">
-          {fmtSlot(data.grandFinal.teamA)} vs {fmtSlot(data.grandFinal.teamB)}
-        </div>
-        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
-          Reset game plays only if the losers-bracket team wins the game above.
+        <Eyebrow>Championship</Eyebrow>
+        <div className="mt-2">
+          <BracketGameRow id={data.grandFinal.id} a={fmtSlot(data.grandFinal.teamA)} b={fmtSlot(data.grandFinal.teamB)} />
+          {data.bracketReset && (
+            <BracketGameRow id={data.bracketReset.id} text={`If needed: same two teams again, only if the losers-bracket team wins ${data.grandFinal.id}`} />
+          )}
         </div>
       </Card>
     </>
