@@ -362,7 +362,7 @@ function elimSection(title, rounds, roundName, games, results, C, x0, y0) {
   lay.items.forEach((it) => (s += gameBox(pos[it.game.id].x, pos[it.game.id].y, it.game, games, results, C)));
   const width = lay.cols * (BOX_W + COL_GAP) - COL_GAP;
   const height = 50 + (lay.rows - 1) * ROW_UNIT + BOX_H;
-  return { svg: s, width: Math.max(width, 0), height, pos };
+  return { svg: s, width: Math.max(width, 0), height, pos, cols: lay.cols };
 }
 
 function rrBlock(title, teams, games, results, C, x0, y0, width) {
@@ -444,22 +444,51 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     const wb = elimSection("WINNERS BRACKET", data.wbRounds, (i) => `Round ${i + 1}`, games, results, C, PAD, PAD + headerH);
     const lbY = PAD + headerH + wb.height + 46;
     const lb = elimSection("LOSERS BRACKET", data.lbRounds, (i) => `Round ${i + 1}`, games, results, C, PAD, lbY);
-    const gfX = PAD + Math.max(wb.width, lb.width) + COL_GAP;
-    const gfY = PAD + headerH + Math.max(50, (wb.height + 46 + lb.height) / 2 - BOX_H);
     body = wb.svg + lb.svg;
-    body += `<text x="${gfX}" y="${gfY - 24}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">CHAMPIONSHIP</text>`;
-    if (data.grandFinal) {
-      body += gameBox(gfX, gfY, data.grandFinal, games, results, C);
-      const gfR = results[data.grandFinal.id];
-      const lbChampWon = gfR && gfR.winner === "B";
+    w = Math.max(wb.width, lb.width);
+    h = wb.height + 46 + lb.height;
+    const gf = data.grandFinal;
+    if (gf) {
+      // Championship sits in the column after the winners final, level with it (Jamie, Dec 15).
+      // If the losers final is further right, the championship moves over to its column.
+      const colX = (c) => PAD + c * (BOX_W + COL_GAP);
+      const wbFinal = gf.teamA && gf.teamA.winnerOf && wb.pos[gf.teamA.winnerOf];
+      const lbFinal = gf.teamB && gf.teamB.winnerOf && lb.pos[gf.teamB.winnerOf];
+      let col = wb.cols;
+      if (lbFinal) col = Math.max(col, Math.round((lbFinal.x - PAD) / (BOX_W + COL_GAP)));
+      const gfX = colX(col);
+      const gfY = wbFinal ? wbFinal.y : PAD + headerH + 50;
+      const headY = PAD + headerH + 18;
+      body += `<text x="${gfX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="700" fill="${C.gold}">Championship</text>`;
+      const line = (d, dashed) => `<path d="${d}" fill="none" stroke="${C.border}" stroke-width="2"${dashed ? ' stroke-dasharray="6 5"' : ""}/>`;
+      // winners final → championship (top slot)
+      if (wbFinal) {
+        const x1 = wbFinal.x + BOX_W, y1 = wbFinal.y + BOX_H / 2, y2 = gfY + ROW_H / 2;
+        body += line(`M${x1} ${y1} H${(x1 + gfX) / 2} V${y2} H${gfX}`);
+      }
+      // losers final → championship (bottom slot)
+      if (lbFinal) {
+        if (Math.abs(lbFinal.x - gfX) < 1) body += line(`M${gfX + BOX_W / 2} ${lbFinal.y} V${gfY + BOX_H}`);
+        else {
+          const x1 = lbFinal.x + BOX_W, y1 = lbFinal.y + BOX_H / 2, mx = gfX - COL_GAP / 2;
+          body += line(`M${x1} ${y1} H${mx} V${gfY + ROW_H * 1.5} H${gfX}`);
+        }
+      }
+      body += gameBox(gfX, gfY, gf, games, results, C);
+      w = Math.max(w, gfX + BOX_W - PAD);
       if (data.bracketReset) {
-        const reset = { id: data.bracketReset.id, teamA: data.grandFinal.teamA, teamB: data.grandFinal.teamB };
-        const ry = gfY + BOX_H + 58; // room for a greyed original time under G14
-        body += `<text x="${gfX}" y="${ry - 22}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">${lbChampWon ? "Bracket reset" : "If needed (LB champion wins " + esc(data.grandFinal.id) + ")"}</text>`;
-        body += gameBox(gfX, ry, reset, { ...games, [reset.id]: reset }, results, C);
+        const gfR = results[gf.id];
+        const lbChampWon = gfR && gfR.winner === "B";
+        const reset = { id: data.bracketReset.id, teamA: gf.teamA, teamB: gf.teamB };
+        const rX = gfX + BOX_W + COL_GAP;
+        body += `<text x="${rX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${lbChampWon ? "Bracket reset" : "If needed"}</text>`;
+        body += line(`M${gfX + BOX_W} ${gfY + BOX_H / 2} H${rX}`, true);
+        body += gameBox(rX, gfY, reset, { ...games, [reset.id]: reset }, results, C);
+        if (!lbChampWon) body += `<text x="${rX}" y="${gfY + BOX_H + 28}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">Only if the LB champion wins ${esc(gf.id)}</text>`;
+        w = Math.max(w, rX + BOX_W + 40 - PAD);
       }
     }
-    w = gfX + BOX_W - PAD; h = wb.height + 46 + lb.height;
+
   } else if (type === "roundRobin") {
     const all = rrGamesWithKeys(type, data);
     const teams = data.seeds || [...new Set(all.flatMap((g) => [g.home, g.away]))];
