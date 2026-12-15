@@ -1,0 +1,67 @@
+// Account-based passes (step 1 of ACCOUNT_PASSES_PLAN_DEC15.md). Pure logic, no Firebase.
+//
+// Data (written only by the Stripe webhook, the migration, or by hand in the Firebase Console):
+//   users/{uid}.passes = {
+//     coach:      { tier: "core" | "pro", status, expiresAt?, promoExpiresAt?, source? },
+//     league:     { tier: "core" | "pro", status, expiresAt?, promoExpiresAt?, source? },
+//     tournament: { tier: "core" | "pro", status, teamCount?, expiresAt?, promoExpiresAt?, source? },
+//   }
+//   (Player Core keeps its existing users/{uid}.playerSubscription* fields for now.)
+//
+// Public card so assistant coaches can see the manager's pass (users docs are owner-only):
+//   users/{uid}/public/coachPass = { tier, status, expiresAt?, promoExpiresAt?, teamIds: [] }
+//   tier/status/dates: server or Console only. teamIds: the manager picks the teams the pass covers,
+//   at most COACH_TEAM_LIMITS[tier] (rules enforce the cap).
+//
+// Team: teams/{teamId}.managerUid = the person whose Coach pass unlocks the team (set at creation,
+// filled in for older teams by the migration; coaches can't change it).
+//
+// status: "active" (paid; optional expiresAt "YYYY-MM-DD") | "promo" (free until promoExpiresAt) | "inactive".
+
+export const PASS_TIERS = Object.freeze(["core", "pro"]);
+export const COACH_TEAM_LIMITS = Object.freeze({ core: 2, pro: 5 }); // Jamie, Dec 15
+export const FREE_ASSISTANT_COACHES = 3; // per team, on top of the manager (Jamie, Dec 15)
+
+const today0 = () => new Date().toISOString().slice(0, 10);
+const isDay = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// Is a pass usable today? "active" passes count until expiresAt (if set, inclusive);
+// "promo" passes need a promoExpiresAt today or later (no date = not usable, fails closed).
+export function passActive(pass, today) {
+  if (!pass || typeof pass !== "object") return false;
+  const day = today || today0();
+  if (pass.status === "active") return !isDay(pass.expiresAt) || pass.expiresAt >= day;
+  if (pass.status === "promo") return isDay(pass.promoExpiresAt) && pass.promoExpiresAt >= day;
+  return false;
+}
+
+export const coachTeamLimit = (tier) => COACH_TEAM_LIMITS[tier] || COACH_TEAM_LIMITS.core;
+
+// The teams a public coach pass card actually covers: its teamIds, cut to the tier's limit.
+export function coveredTeamIds(card) {
+  const ids = Array.isArray(card?.teamIds) ? card.teamIds.filter((x) => typeof x === "string" && x) : [];
+  return [...new Set(ids)].slice(0, coachTeamLimit(card?.tier));
+}
+
+// Does the manager's public card unlock this team today?
+export function coachPassCoversTeam(card, teamId, today) {
+  return !!teamId && passActive(card, today) && coveredTeamIds(card).includes(teamId);
+}
+
+// Old model (until the migration is finished): the plan stored on the team itself.
+export function legacyTeamActive(team, today) {
+  if (!team) return false;
+  const day = today || today0();
+  if (team.subscriptionStatus === "active") return true;
+  return team.subscriptionStatus === "promo" && isDay(team.promoExpiresAt) && team.promoExpiresAt >= day;
+}
+
+// Coach access to a team: the manager's pass covers it, OR the team's old plan is still active
+// (kept during the switch so nobody loses access). Owners and enforcement-off are handled by the caller.
+export function teamCoachAccess({ team, teamId, managerCard }, today) {
+  return coachPassCoversTeam(managerCard, teamId, today) || legacyTeamActive(team, today);
+}
+
+// Organizer passes (league / tournament) from the private passes map.
+export const leaguePassActive = (passes, today) => passActive(passes?.league, today);
+export const tournamentPassActive = (passes, today) => passActive(passes?.tournament, today);
