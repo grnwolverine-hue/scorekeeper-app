@@ -2034,7 +2034,7 @@ function Goals({ games, allGames, activeGoalIds, goalTargets, onUpdateGoalTarget
           ) : (
             <button
               onClick={() => setShowPicker(true)}
-              style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold}66` }}
+              style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold66}` }}
               className="w-full rounded-xl py-3.5 text-sm font-semibold"
             >
               Manage goals ({activeGoalIds.length}/{MAX_ACTIVE_GOALS})
@@ -2430,7 +2430,7 @@ function SettingsTabs({ tab, onTab, items }) {
             role="tab"
             aria-selected={on}
             onClick={() => onTab(k)}
-            style={{ background: on ? "#23262d" : "transparent", color: on ? C.gold : C.chalkDim, fontFamily: "Inter", border: `1px solid ${on ? C.gold + "55" : "transparent"}` }}
+            style={{ background: on ? "#23262d" : "transparent", color: on ? C.gold : C.chalkDim, fontFamily: "Inter", border: `1px solid ${on ? C.gold55 : "transparent"}` }}
             className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
           >
             {label}
@@ -2534,7 +2534,7 @@ function BackupRestore({ games, goalTargets, activeGoalIds, leagues, schedule, o
         style={{
           background: "#1B1E23",
           color: loadInput.trim() ? C.gold : C.chalkDim,
-          border: `1px solid ${loadInput.trim() ? C.gold + "66" : "#2A2D34"}`,
+          border: `1px solid ${loadInput.trim() ? C.gold66 : "#2A2D34"}`,
           fontFamily: "Inter",
         }}
         className="w-full rounded-xl py-3.5 text-sm font-semibold"
@@ -3523,7 +3523,7 @@ function ManageLeagues({ leagues, onAdd, onEdit, onRemove, onClose, myLeagueIds,
       ) : (
         <button
           onClick={() => setShowForm(true)}
-          style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold}66` }}
+          style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold66}` }}
           className="rounded-xl py-3.5 text-sm font-semibold"
         >
           + Add league or tournament
@@ -4079,7 +4079,7 @@ function GameDetailsSummary({ player, onEdit }) {
   const any = GAME_FIELDS.some((f) => player[f]);
   if (!any) {
     return (
-      <button onClick={onEdit} style={{ border: `1px dashed ${C.gold}66`, color: C.gold, fontFamily: "Inter", borderRadius: 16 }} className="w-full py-4 text-sm font-semibold mb-3">
+      <button onClick={onEdit} style={{ border: `1px dashed ${C.gold66}`, color: C.gold, fontFamily: "Inter", borderRadius: 16 }} className="w-full py-4 text-sm font-semibold mb-3">
         Add your game details — bats, throws, experience
       </button>
     );
@@ -4098,8 +4098,8 @@ function GameDetailsSummary({ player, onEdit }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         {tiles.map(([k, v, sub]) => (
-          <div key={k} style={{ background: "linear-gradient(160deg, #1d1a10, #121212)", border: `1px solid ${C.gold}33`, borderRadius: 14 }} className="px-3.5 py-2.5">
-            <div style={{ color: C.gold + "bb", fontFamily: "Inter", letterSpacing: "0.14em", fontSize: 9 }} className="uppercase">{k}</div>
+          <div key={k} style={{ background: "linear-gradient(160deg, #1d1a10, #121212)", border: `1px solid ${C.gold33}`, borderRadius: 14 }} className="px-3.5 py-2.5">
+            <div style={{ color: C.goldBB, fontFamily: "Inter", letterSpacing: "0.14em", fontSize: 9 }} className="uppercase">{k}</div>
             <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1 }} className="uppercase">{v}</div>
             {sub && <div style={{ color: C.chalkDim, fontFamily: "Inter", fontSize: 11 }}>{sub}</div>}
           </div>
@@ -4492,7 +4492,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     bg.addColorStop(1, "#0a0a0a");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, iw, ih);
-    ctx.fillStyle = C.gold + "55";
+    ctx.fillStyle = C.gold55;
     ctx.font = `700 150px "Barlow Condensed", sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText((player.name || "?").charAt(0).toUpperCase(), iw / 2, 170);
@@ -4569,7 +4569,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     sx += Math.max(54, ctx.measureText(val).width + 26);
   });
   const divY = y - 12 - 17 - 8;
-  ctx.strokeStyle = C.gold + "44";
+  ctx.strokeStyle = C.gold44;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(lx, divY);
@@ -4618,7 +4618,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     const rt = `#${rating.rank} of ${rating.of} in ${rating.level}`.toUpperCase();
     const rw = ctx.measureText(rt).width + 24;
     rrPath(ctx, lx + pw + 8, chipY, rw, chipH, 13, 13, 13, 13);
-    ctx.strokeStyle = C.gold + "99";
+    ctx.strokeStyle = C.gold99;
     ctx.stroke();
     ctx.fillStyle = C.gold;
     ctx.fillText(rt, lx + pw + 8 + rw / 2, chipY + 17);
@@ -4784,7 +4784,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                 />
               ) : (
                 <div className="absolute inset-0 flex items-start justify-center pt-10" style={{ background: "radial-gradient(circle at 50% 30%, #2a2418, #0a0a0a 70%)" }}>
-                  <span style={{ color: C.gold + "55", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 150, lineHeight: 1 }}>
+                  <span style={{ color: C.gold55, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 150, lineHeight: 1 }}>
                     {(player.name || "?").charAt(0).toUpperCase()}
                   </span>
                 </div>
@@ -4803,7 +4803,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                 style={{
                   width: 66, height: 78, borderRadius: "14px 14px 33px 33px",
                   background: showRating ? `linear-gradient(160deg, ${tier.badge[0]}, ${tier.badge[1]} 60%, ${tier.badge[2]})` : "#0a0a0acc",
-                  border: showRating ? `1.5px solid ${tier.ring}` : `1.5px dashed ${C.chalkDim}99`,
+                  border: showRating ? `1.5px solid ${tier.ring}` : `1.5px dashed ${C.chalkDim99}`,
                   boxShadow: "0 4px 14px rgba(0,0,0,0.55)",
                 }}
                 data-testid="rating-badge"
@@ -4822,7 +4822,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                 )}
               </div>
 
-              <label className="absolute w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ left: 12, top: 56, background: "#000000aa", border: `1px solid ${C.gold}88` }} aria-label="Change photo">
+              <label className="absolute w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ left: 12, top: 56, background: "#000000aa", border: `1px solid ${C.gold88}` }} aria-label="Change photo">
                 <Camera size={16} color={C.gold} />
                 <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
               </label>
@@ -4839,7 +4839,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     {player.jerseyNumber ? `#${player.jerseyNumber} · ` : ""}{player.position || "Position"}
                   </div>
                   {rankLine && (
-                    <div style={{ border: `1px solid ${C.gold}99`, color: C.gold, fontFamily: "Inter" }} className="rounded-full px-3 py-1.5 text-xs font-bold uppercase tracking-wide" data-testid="rank-chip">
+                    <div style={{ border: `1px solid ${C.gold99}`, color: C.gold, fontFamily: "Inter" }} className="rounded-full px-3 py-1.5 text-xs font-bold uppercase tracking-wide" data-testid="rank-chip">
                       {rankLine}
                     </div>
                   )}
@@ -4854,7 +4854,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     ))}
                   </div>
                 )}
-                <div className="flex gap-4 mt-3 pt-2.5" style={{ borderTop: `1px solid ${C.gold}44`, fontFamily: "IBM Plex Mono" }}>
+                <div className="flex gap-4 mt-3 pt-2.5" style={{ borderTop: `1px solid ${C.gold44}`, fontFamily: "IBM Plex Mono" }}>
                   {(() => {
                     const sl = slashLine(season);
                     return [["AVG", season.ab ? fmt3(sl.avg) : "—"], ["HR", season.hr], ["RBI", season.rbi]].map(([k, v]) => (
@@ -4897,8 +4897,8 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
 
                 {/* vitals — every tile always shows; blanks read "—" until filled in */}
                 {(() => {
-                  const lab = (t) => <div style={{ color: C.gold + "bb", fontFamily: "Inter", letterSpacing: "0.14em", fontSize: 9 }} className="uppercase">{t}</div>;
-                  const val = (t, empty) => { const blank = empty || t === undefined || t === null || t === ""; return <div style={{ color: blank ? C.chalkDim + "88" : C.chalk, fontFamily: "Inter", whiteSpace: "nowrap" }} className="text-sm font-semibold truncate">{blank ? "—" : t}</div>; };
+                  const lab = (t) => <div style={{ color: C.goldBB, fontFamily: "Inter", letterSpacing: "0.14em", fontSize: 9 }} className="uppercase">{t}</div>;
+                  const val = (t, empty) => { const blank = empty || t === undefined || t === null || t === ""; return <div style={{ color: blank ? C.chalkDim88 : C.chalk, fontFamily: "Inter", whiteSpace: "nowrap" }} className="text-sm font-semibold truncate">{blank ? "—" : t}</div>; };
                   const T = (key, label, filled, body) => ({ key, label, filled, body });
                   const rows = [
                     [
@@ -4915,10 +4915,10 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     ],
                     [
                       T("birthplace", "Hometown", !!player.birthplace, adjusting ? (
-                        <button type="button" aria-label="Edit hometown" onClick={() => setPlaceSheet("birthplace")} style={{ color: player.birthplace ? C.chalk : C.chalkDim + "88", fontFamily: "Inter" }} className="w-full text-left text-sm font-semibold truncate">{player.birthplace || "Tap to choose"}</button>
+                        <button type="button" aria-label="Edit hometown" onClick={() => setPlaceSheet("birthplace")} style={{ color: player.birthplace ? C.chalk : C.chalkDim88, fontFamily: "Inter" }} className="w-full text-left text-sm font-semibold truncate">{player.birthplace || "Tap to choose"}</button>
                       ) : <span data-testid="back-birthplace">{val(player.birthplace)}</span>),
                       T("playsOutOf", "Plays out of", !!player.playsOutOf, adjusting ? (
-                        <button type="button" aria-label="Edit plays out of" onClick={() => setPlaceSheet("playsOutOf")} style={{ color: player.playsOutOf ? C.chalk : C.chalkDim + "88", fontFamily: "Inter" }} className="w-full text-left text-sm font-semibold truncate">{player.playsOutOf || "Tap to choose"}</button>
+                        <button type="button" aria-label="Edit plays out of" onClick={() => setPlaceSheet("playsOutOf")} style={{ color: player.playsOutOf ? C.chalk : C.chalkDim88, fontFamily: "Inter" }} className="w-full text-left text-sm font-semibold truncate">{player.playsOutOf || "Tap to choose"}</button>
                       ) : <span data-testid="back-playsOutOf">{val(player.playsOutOf)}</span>),
                     ],
                     [
@@ -4929,7 +4929,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   const shown = rows;
                   if (!shown.length) {
                     return (
-                      <div style={{ border: `1px dashed ${C.gold}44`, borderRadius: 12, fontFamily: "Inter", color: C.chalkDim }} className="mb-2 px-3 py-2 text-xs">
+                      <div style={{ border: `1px dashed ${C.gold44}`, borderRadius: 12, fontFamily: "Inter", color: C.chalkDim }} className="mb-2 px-3 py-2 text-xs">
                         Press <span style={{ color: C.gold }} className="font-semibold">Adjust</span> to add your height, hometown and more.
                       </div>
                     );
@@ -4937,7 +4937,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   return shown.map((r, i) => (
                     <div key={i} className={`grid gap-1.5 mb-1.5 ${r.length === 3 ? "grid-cols-3" : r.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
                       {r.map((t) => (
-                        <div key={t.key} style={{ background: "#ffffff0a", border: `1px solid ${adjusting ? C.gold + "55" : C.gold + "22"}`, borderRadius: 10 }} className="px-2.5 py-1 min-w-0">
+                        <div key={t.key} style={{ background: "#ffffff0a", border: `1px solid ${adjusting ? C.gold55 : C.gold22}`, borderRadius: 10 }} className="px-2.5 py-1 min-w-0">
                           {lab(t.label)}
                           {t.body}
                         </div>
@@ -4948,7 +4948,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
 
                 {/* rating */}
                 {showRating ? (
-                  <div className="flex items-center gap-3 mb-2 px-3 py-1.5" style={{ background: `${C.gold}14`, border: `1px solid ${C.gold}55`, borderRadius: 12 }} data-testid="back-rating">
+                  <div className="flex items-center gap-3 mb-2 px-3 py-1.5" style={{ background: `${C.gold14}`, border: `1px solid ${C.gold55}`, borderRadius: 12 }} data-testid="back-rating">
                     <div style={{ background: "linear-gradient(160deg, #F5D77A, #D4AF37)", color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, width: 34, height: 34, borderRadius: 9 }} className="flex items-center justify-center text-xl shrink-0">
                       {rating.level}
                     </div>
@@ -4960,7 +4960,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     </div>
                   </div>
                 ) : (
-                  <div className="mb-2 px-3 py-1.5" style={{ border: `1px dashed ${C.gold}44`, borderRadius: 12, fontFamily: "Inter", color: C.chalkDim }}>
+                  <div className="mb-2 px-3 py-1.5" style={{ border: `1px dashed ${C.gold44}`, borderRadius: 12, fontFamily: "Inter", color: C.chalkDim }}>
                     <div className="text-xs"><span style={{ color: C.gold }} className="font-semibold">No rating yet</span> — earn one in a licensed league.</div>
                   </div>
                 )}
@@ -4982,7 +4982,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   return (
                     <div className="grid grid-cols-5 gap-1.5 mb-1.5">
                       {tiles.map(([k, v, hot]) => (
-                        <div key={k} style={{ background: "#ffffff0a", border: `1px solid ${hot ? C.gold + "66" : C.gold + "22"}`, borderRadius: 10 }} className="py-1.5 text-center">
+                        <div key={k} style={{ background: "#ffffff0a", border: `1px solid ${hot ? C.gold66 : C.gold22}`, borderRadius: 10 }} className="py-1.5 text-center">
                           <div style={{ color: hot ? C.gold : C.chalk, fontFamily: "IBM Plex Mono", fontWeight: 700, fontSize: 16, lineHeight: 1.1 }}>{v}</div>
                           <div style={{ color: C.chalkDim, fontFamily: "Inter", letterSpacing: "0.14em", fontSize: 9 }} className="mt-0.5">{k}</div>
                         </div>
@@ -5002,7 +5002,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                 ) : (
                   <button
                     onClick={onLogGame}
-                    style={{ border: `1px dashed ${C.gold}66`, color: C.gold, fontFamily: "Inter", borderRadius: 10 }}
+                    style={{ border: `1px dashed ${C.gold66}`, color: C.gold, fontFamily: "Inter", borderRadius: 10 }}
                     className="w-full py-1 text-xs font-semibold mb-2"
                   >
                     Log your first game to fill your card
@@ -5017,7 +5017,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     const frac = g && g.ab ? g.h / g.ab : 0;
                     return (
                       <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
-                        <div style={{ width: "100%", height: g ? Math.max(4, frac * 28) : 6, background: g ? (frac >= 0.5 ? C.gold : C.gold + "77") : "#ffffff14", borderRadius: 3 }} />
+                        <div style={{ width: "100%", height: g ? Math.max(4, frac * 28) : 6, background: g ? (frac >= 0.5 ? C.gold : C.gold77) : "#ffffff14", borderRadius: 3 }} />
                         <div style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono", fontSize: 10 }}>{g ? `${g.h}-${g.ab}` : "—"}</div>
                       </div>
                     );
@@ -5036,7 +5036,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   className="w-full text-sm outline-none placeholder:opacity-40 resize-none flex-1"
                   rows={2}
                 />
-                <div style={{ color: C.chalkDim, fontFamily: "Inter", borderTop: `1px solid ${C.gold}33` }} className="text-xs text-center mt-1 pt-1.5">
+                <div style={{ color: C.chalkDim, fontFamily: "Inter", borderTop: `1px solid ${C.gold33}` }} className="text-xs text-center mt-1 pt-1.5">
                   © Diamond HQ · ID {authUser.uid.slice(0, 8).toUpperCase()}
                 </div>
               </div>
@@ -5096,7 +5096,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
           <div className="flex gap-2">
             <button
               onClick={() => setAdjusting(true)}
-              style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold}55` }}
+              style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold55}` }}
               className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
             >
               Adjust
@@ -5640,7 +5640,7 @@ export default function App() {
                       setPlayer((p) => ({ ...p, teams: [...p.teams, name], team: p.team || name }));
                       setNewTeamInput("");
                     }}
-                    style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold}66` }}
+                    style={{ background: "#1B1E23", color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold66}` }}
                     className="rounded-xl px-5 text-sm font-semibold shrink-0"
                   >
                     Add

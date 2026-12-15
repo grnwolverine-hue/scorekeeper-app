@@ -19,6 +19,19 @@ const C = {
   foul: "#A32020",
   advance: "#3DAA5C",
   other: "#3B82F6",
+  // See-through shades: the colour plus a two-digit alpha (name = colour + alpha hex).
+  gold14: "#D4AF3714",
+  gold22: "#D4AF3722",
+  gold33: "#D4AF3733",
+  gold44: "#D4AF3744",
+  gold55: "#D4AF3755",
+  gold66: "#D4AF3766",
+  gold77: "#D4AF3777",
+  gold88: "#D4AF3788",
+  gold99: "#D4AF3799",
+  goldBB: "#D4AF37bb",
+  chalkDim88: "#9C989188",
+  chalkDim99: "#9C989199",
 };
 const SCREEN_CARD = { background: "#15171B", border: "1px solid #2A2D34" };
 
