@@ -21,7 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { C, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { C, getThemeHex, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -842,19 +842,18 @@ function BasePathGauge({ pct, target, format = fmt3, size = 128 }) {
   return (
     <div className="flex flex-col items-center">
       <svg viewBox="-20 -12 140 132" style={{ width: size, height: size }} className="shrink-0">
-        <path d="M 50 90 L 90 50 L 50 10 L 10 50 Z" fill="none" stroke={C.line} strokeWidth="2" />
+        <path d="M 50 90 L 90 50 L 50 10 L 10 50 Z" fill="none" strokeWidth="2" style={{ stroke: C.line }} />
         {edges.map((e, i) =>
           ticksForEdge(e).map((tk, j) => (
-            <line key={`${i}-${j}`} x1={tk.x1} y1={tk.y1} x2={tk.x2} y2={tk.y2} stroke={C.line} strokeWidth="1.5" />
+            <line key={`${i}-${j}`} x1={tk.x1} y1={tk.y1} x2={tk.x2} y2={tk.y2} strokeWidth="1.5" style={{ stroke: C.line }} />
           ))
         )}
         <path
           d="M 50 90 L 90 50 L 50 10 L 10 50 Z"
           fill="none"
-          stroke={C.gold}
           strokeWidth="2.5"
           strokeLinecap="round"
-          strokeDasharray={`${clamped * DIAMOND_PERIMETER} ${DIAMOND_PERIMETER}`}
+          strokeDasharray={`${clamped * DIAMOND_PERIMETER} ${DIAMOND_PERIMETER}`} style={{ stroke: C.gold }}
         />
         {milestones.map((m) => {
           const on = pct >= m.at;
@@ -864,24 +863,21 @@ function BasePathGauge({ pct, target, format = fmt3, size = 128 }) {
                 cx={m.pos[0]}
                 cy={m.pos[1]}
                 r={m.key === "home" ? 6 : 5}
-                fill={on ? C.gold : "none"}
-                stroke={on ? C.gold : C.chalkDim}
-                strokeWidth="3"
+                strokeWidth="3" style={{ fill: on ? C.gold : "none", stroke: on ? C.gold : C.chalkDim }}
               />
               <text
                 x={m.pos[0] + m.dx}
                 y={m.pos[1] + m.dy}
                 fontSize="8"
-                fill={on ? C.gold : C.chalkDim}
                 textAnchor={m.anchor}
-                fontFamily="IBM Plex Mono"
+                fontFamily="IBM Plex Mono" style={{ fill: on ? C.gold : C.chalkDim }}
               >
                 {m.label}
               </text>
             </g>
           );
         })}
-        <circle cx={rx} cy={ry} r="4.5" fill={C.silver} stroke={C.chalk} strokeWidth="1.5" />
+        <circle cx={rx} cy={ry} r="4.5" strokeWidth="1.5" style={{ fill: C.silver, stroke: C.chalk }} />
       </svg>
       {remain && (
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs -mt-1 text-center">
@@ -961,10 +957,10 @@ function SeasonTrendChart({ games }) {
         </span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ height: "20vh" }} preserveAspectRatio="none">
-        <polygon points={areaPoints} fill={C.gold} opacity="0.12" />
-        <polyline points={linePoints} fill="none" stroke={C.gold} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <polygon points={areaPoints} opacity="0.12" style={{ fill: C.gold }} />
+        <polyline points={linePoints} fill="none" strokeWidth="1.5" vectorEffect="non-scaling-stroke" style={{ stroke: C.gold }} />
         {points.map((p, i) => (
-          <circle key={i} cx={i * stepX} cy={toY(p.avg)} r="1.4" fill={C.gold} />
+          <circle key={i} cx={i * stepX} cy={toY(p.avg)} r="1.4" style={{ fill: C.gold }} />
         ))}
       </svg>
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="flex items-center justify-between text-xs mt-1">
@@ -1146,7 +1142,7 @@ function Dashboard({ games, leagues, teams, leagueFilter, onLeagueFilter, onDele
       <div className="grid grid-cols-2 gap-3">
         <Card>
           <div className="flex items-center gap-2 mb-1">
-            <Flame size={20} color={C.silver} />
+            <Flame size={20} style={{ color: C.silver }} />
             <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-medium">
               {streak > 0 ? `${streak}-game XBH streak` : "No active streak"}
             </span>
@@ -1223,7 +1219,7 @@ function Dashboard({ games, leagues, teams, leagueFilter, onLeagueFilter, onDele
                   </div>
                 ) : (
                   <button onClick={() => setConfirmId(g.id)}>
-                    <Trash2 size={15} color={C.chalkDim} />
+                    <Trash2 size={15} style={{ color: C.chalkDim }} />
                   </button>
                 )}
               </div>
@@ -1972,10 +1968,10 @@ function Goals({ games, allGames, activeGoalIds, goalTargets, onUpdateGoalTarget
                   {editingGoal !== g.id && (
                     <div className="flex items-center shrink-0">
                       <button onClick={() => setEditingGoal(g.id)} aria-label={`Edit ${g.label} goal`} className="p-2">
-                        <Pencil size={16} color={C.chalkDim} />
+                        <Pencil size={16} style={{ color: C.chalkDim }} />
                       </button>
                       <button onClick={() => onRemoveGoal(g.id)} aria-label={`Remove ${g.label} goal`} className="p-2">
-                        <Trash2 size={17} color={C.chalkDim} />
+                        <Trash2 size={17} style={{ color: C.chalkDim }} />
                       </button>
                     </div>
                   )}
@@ -2121,12 +2117,12 @@ function Goals({ games, allGames, activeGoalIds, goalTargets, onUpdateGoalTarget
                   className="w-full flex items-center justify-between gap-3 px-4 py-3.5"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Icon size={20} color={got ? C.gold : C.chalkDim} />
+                    <Icon size={20} style={{ color: got ? C.gold : C.chalkDim }} />
                     <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold">{title}</span>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <span style={{ color: got ? C.gold : C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-sm">{got}/{items.length}</span>
-                    <ChevronDown size={18} color={C.chalkDim} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
+                    <ChevronDown size={18} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s", color: C.chalkDim }} />
                   </div>
                 </button>
                 {open && (
@@ -2135,7 +2131,7 @@ function Goals({ games, allGames, activeGoalIds, goalTargets, onUpdateGoalTarget
                       <div key={b.id} style={{ borderTop: i ? `1px solid ${C.line}` : "none", opacity: b.earned ? 1 : 0.8 }} className="px-4 py-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-2 min-w-0">
-                            {b.earned && <Check size={16} color={C.gold} className="shrink-0 mt-0.5" />}
+                            {b.earned && <Check size={16} className="shrink-0 mt-0.5" style={{ color: C.gold }} />}
                             <div className="min-w-0">
                               <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-medium leading-tight">{b.label}</div>
                               <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
@@ -2308,7 +2304,7 @@ function LeagueForm({ initial, onSubmit, onCancel, title, submitLabel }) {
                 >
                   {formatTime12(t)}
                   <button onClick={() => removeSlot(t)}>
-                    <X size={12} color={C.chalkDim} />
+                    <X size={12} style={{ color: C.chalkDim }} />
                   </button>
                 </span>
               ))}
@@ -2353,11 +2349,11 @@ function LeagueForm({ initial, onSubmit, onCancel, title, submitLabel }) {
                 style={{ color: C.chalk, fontFamily: "Inter" }}
                 className="flex items-center gap-2 text-sm min-w-0"
               >
-                <FileText size={15} color={C.gold} className="shrink-0" />
+                <FileText size={15} className="shrink-0" style={{ color: C.gold }} />
                 <span className="truncate">{rulesDoc.name}</span>
               </a>
               <button onClick={removeDoc} className="shrink-0 ml-2">
-                <X size={14} color={C.chalkDim} />
+                <X size={14} style={{ color: C.chalkDim }} />
               </button>
             </div>
           ) : (
@@ -2620,8 +2616,8 @@ function GameTrendChart({ gameLog }) {
         const h = ((g.H || 0) / maxH) * chartH;
         return (
           <g key={i} transform={`translate(${i * (barW + gap)}, 0)`}>
-            <rect x={0} y={chartH - h} width={barW} height={h} rx={3} fill={C.gold} opacity={0.85} />
-            <text x={barW / 2} y={chartH + 12} textAnchor="middle" fontSize="8" fill={C.chalkDim} fontFamily="Inter">
+            <rect x={0} y={chartH - h} width={barW} height={h} rx={3} opacity={0.85} style={{ fill: C.gold }} />
+            <text x={barW / 2} y={chartH + 12} textAnchor="middle" fontSize="8" fontFamily="Inter" style={{ fill: C.chalkDim }}>
               {g.H || 0}
             </text>
           </g>
@@ -3492,10 +3488,10 @@ function ManageLeagues({ leagues, onAdd, onEdit, onRemove, onClose, myLeagueIds,
                 ) : (
                   <div className="flex items-center gap-3 shrink-0">
                     <button onClick={() => setEditingId(l.id)} aria-label="Edit" className="p-2 -m-1">
-                      <Pencil size={16} color={C.chalkDim} />
+                      <Pencil size={16} style={{ color: C.chalkDim }} />
                     </button>
                     <button onClick={() => setConfirmId(l.id)} aria-label="Remove" className="p-2 -m-1">
-                      <Trash2 size={17} color={C.chalkDim} />
+                      <Trash2 size={17} style={{ color: C.chalkDim }} />
                     </button>
                   </div>
                 )}
@@ -4415,6 +4411,7 @@ function cardBadgesFor(games, ctx) {
 }
 
 async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
+  const T = getThemeHex(); // canvas can't read CSS variables: use the real colours
   try {
     await Promise.all([
       document.fonts.load(`700 40px "Barlow Condensed"`),
@@ -4439,11 +4436,11 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
   ctx.fillRect(0, 0, CW, CH);
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "center";
-  ctx.fillStyle = C.gold;
+  ctx.fillStyle = T.gold;
   ctx.font = `700 40px "Barlow Condensed", sans-serif`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "10px";
   ctx.fillText("DIAMOND HQ", CW / 2, 120);
-  ctx.fillStyle = C.chalkDim;
+  ctx.fillStyle = T.chalkDim;
   ctx.font = `600 26px Inter, sans-serif`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "6px";
   ctx.fillText("BASEPATH PLAYER CARD", CW / 2, CH - 90);
@@ -4491,7 +4488,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     bg.addColorStop(1, "#0a0a0a");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, iw, ih);
-    ctx.fillStyle = C.gold55;
+    ctx.fillStyle = T.gold55;
     ctx.font = `700 150px "Barlow Condensed", sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText((player.name || "?").charAt(0).toUpperCase(), iw / 2, 170);
@@ -4556,10 +4553,10 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
   const labels = [["AVG", stats.avg], ["HR", String(stats.hr)], ["RBI", String(stats.rbi)]];
   let sx = lx;
   labels.forEach(([lab, val]) => {
-    ctx.fillStyle = C.chalk;
+    ctx.fillStyle = T.chalk;
     ctx.font = `700 17px "IBM Plex Mono", monospace`;
     ctx.fillText(val, sx, y - 12);
-    ctx.fillStyle = C.chalkDim;
+    ctx.fillStyle = T.chalkDim;
     ctx.font = `600 9px Inter, sans-serif`;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "1.4px";
     ctx.fillText(lab, sx, y);
@@ -4568,7 +4565,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     sx += Math.max(54, ctx.measureText(val).width + 26);
   });
   const divY = y - 12 - 17 - 8;
-  ctx.strokeStyle = C.gold44;
+  ctx.strokeStyle = T.gold44;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(lx, divY);
@@ -4595,7 +4592,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
       ctx.beginPath();
       ctx.arc(bx + 10, badgeY + badgeH / 2, 2.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = C.chalk;
+      ctx.fillStyle = T.chalk;
       ctx.textAlign = "left";
       ctx.fillText(label, bx + 17, badgeY + 13.5);
       bx += bw + 6;
@@ -4608,7 +4605,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
   const posText = `${player.jerseyNumber ? `#${player.jerseyNumber} · ` : ""}${player.position || "Position"}`.toUpperCase();
   const pw = ctx.measureText(posText).width + 24;
   rrPath(ctx, lx, chipY, pw, chipH, 13, 13, 13, 13);
-  ctx.fillStyle = C.gold;
+  ctx.fillStyle = T.gold;
   ctx.fill();
   ctx.fillStyle = INK_ON_GOLD;
   ctx.textAlign = "center";
@@ -4617,16 +4614,16 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
     const rt = `#${rating.rank} of ${rating.of} in ${rating.level}`.toUpperCase();
     const rw = ctx.measureText(rt).width + 24;
     rrPath(ctx, lx + pw + 8, chipY, rw, chipH, 13, 13, 13, 13);
-    ctx.strokeStyle = C.gold99;
+    ctx.strokeStyle = T.gold99;
     ctx.stroke();
-    ctx.fillStyle = C.gold;
+    ctx.fillStyle = T.gold;
     ctx.fillText(rt, lx + pw + 8 + rw / 2, chipY + 17);
   }
   // name + team
   const nm = player.name || "Your name";
   const nameSize = nm.length > 18 ? 24 : nm.length > 13 ? 30 : 38;
   ctx.textAlign = "left";
-  ctx.fillStyle = C.chalk;
+  ctx.fillStyle = T.chalk;
   ctx.font = `700 ${nameSize}px "Barlow Condensed", sans-serif`;
   ctx.shadowColor = "#000";
   ctx.shadowBlur = 8;
@@ -4634,7 +4631,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
   ctx.fillText(nm.toUpperCase(), lx, nameY);
   ctx.shadowColor = "transparent";
   if (player.team) {
-    ctx.fillStyle = C.gold;
+    ctx.fillStyle = T.gold;
     ctx.font = `600 12px Inter, sans-serif`;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "2.2px";
     ctx.fillText(player.team.toUpperCase(), lx, nameY - nameSize * 0.82 - 4);
@@ -4822,7 +4819,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
               </div>
 
               <label className="absolute w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ left: 12, top: 56, background: "#000000aa", border: `1px solid ${C.gold88}` }} aria-label="Change photo">
-                <Camera size={16} color={C.gold} />
+                <Camera size={16} style={{ color: C.gold }} />
                 <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
               </label>
 
@@ -5663,7 +5660,7 @@ export default function App() {
                             }))
                           }
                         >
-                          <X size={11} color={C.chalkDim} />
+                          <X size={11} style={{ color: C.chalkDim }} />
                         </button>
                       </div>
                     ))}

@@ -1231,9 +1231,7 @@ function SprayChart({ data }) {
                     cx={Math.min(BOARD_VB.minX + BOARD_VB.w - 9, Math.max(BOARD_VB.minX + 9, d.x))}
                     cy={Math.min(BOARD_VB.minY + BOARD_VB.h - 9, Math.max(BOARD_VB.minY + 9, d.y))}
                     r="8"
-                    fill={d.category === "out" ? C.foul : d.category === "error" ? "#3B82F6" : d.category === "hr" ? C.gold : C.advance}
-                    stroke={C.chalk}
-                    strokeWidth="1.5"
+                    strokeWidth="1.5" style={{ fill: d.category === "out" ? C.foul : d.category === "error" ? "#3B82F6" : d.category === "hr" ? C.gold : C.advance, stroke: C.chalk }}
                   />
                 ))}
               </svg>
@@ -1512,7 +1510,7 @@ function DiamondGlyph({ play }) {
   if (!play) {
     return (
       <svg viewBox="0 0 40 40" className="w-8 h-8">
-        <path d="M 20 34 L 34 20 L 20 6 L 6 20 Z" fill="none" stroke={C.line} strokeWidth="1.5" />
+        <path d="M 20 34 L 34 20 L 20 6 L 6 20 Z" fill="none" strokeWidth="1.5" style={{ stroke: C.line }} />
       </svg>
     );
   }
@@ -1539,20 +1537,18 @@ function DiamondGlyph({ play }) {
       <svg viewBox="0 0 40 40" className="w-8 h-8">
         <path
           d="M 20 34 L 34 20 L 20 6 L 6 20 Z"
-          fill={scored ? C.advance : "none"}
-          stroke={C.chalkDim}
-          strokeWidth="1.5"
+          strokeWidth="1.5" style={{ fill: scored ? C.advance : "none", stroke: C.chalkDim }}
         />
         {!scored && initialPath && (
-          <path d={`M ${initialPath}`} fill="none" stroke={C.gold} strokeWidth="2.5" strokeLinecap="round" />
+          <path d={`M ${initialPath}`} fill="none" strokeWidth="2.5" strokeLinecap="round" style={{ stroke: C.gold }} />
         )}
         {extendPath && (
-          <path d={`M ${extendPath}`} fill="none" stroke={C.advance} strokeWidth="2.5" strokeLinecap="round" />
+          <path d={`M ${extendPath}`} fill="none" strokeWidth="2.5" strokeLinecap="round" style={{ stroke: C.advance }} />
         )}
         {isOut && (
           <>
-            <line x1="12" y1="12" x2="28" y2="28" stroke={C.foul} strokeWidth="2.5" />
-            <line x1="28" y1="12" x2="12" y2="28" stroke={C.foul} strokeWidth="2.5" />
+            <line x1="12" y1="12" x2="28" y2="28" strokeWidth="2.5" style={{ stroke: C.foul }} />
+            <line x1="28" y1="12" x2="12" y2="28" strokeWidth="2.5" style={{ stroke: C.foul }} />
           </>
         )}
       </svg>
@@ -1688,7 +1684,7 @@ function InningRecapView({ maxInning, ourRows, theirRows, getOurPlay, getTheirPl
             Scoresheet
           </div>
           <button onClick={onClose} style={{ background: C.surfaceAlt }} className="rounded-full p-2">
-            <IconHit><X size={18} color={C.chalk} /></IconHit>
+            <IconHit><X size={18} style={{ color: C.chalk }} /></IconHit>
           </button>
         </div>
 
@@ -2430,10 +2426,10 @@ function LineupManager({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button onClick={() => setEditing({ target: "spares", idx: i })}>
-                      <IconHit><Pencil size={22} color={C.chalkDim} /></IconHit>
+                      <IconHit><Pencil size={22} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
                     <button onClick={() => setConfirmRemove(confirmRemove?.t === "spares" && confirmRemove.i === i ? null : { t: "spares", i })}>
-                      <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                      <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
                   </div>
                 </div>
@@ -2587,10 +2583,10 @@ function LineupManager({
                             <IconHit><Link2 size={22} /></IconHit>
                           </button>
                           <button onClick={() => setRosterEditing(i)}>
-                            <IconHit><Pencil size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><Pencil size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                           <button onClick={() => setConfirmRemove(confirmRemove?.t === "roster" && confirmRemove.i === i ? null : { t: "roster", i })}>
-                            <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                         </div>
                       </div>
@@ -2604,7 +2600,7 @@ function LineupManager({
                             readOnly
                             value={generatedInviteCode}
                             onFocus={(e) => e.target.select()}
-                            style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "IBM Plex Mono", resize: "none", border: `1px solid ${C.gold}33` }}
+                            style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "IBM Plex Mono", resize: "none", border: `1px solid ${C.gold33}` }}
                             className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
                             rows={2}
                           />
@@ -3217,7 +3213,7 @@ function TeamAccessPanel({ teamId, myTeamRole, myUid }) {
                       {m.role === "coach" ? "Make player" : "Make coach"}
                     </button>
                     <button onClick={() => setPendingRemoveUid(pendingRemoveUid === m.uid ? null : m.uid)} className="shrink-0">
-                      <IconHit><X size={18} color={C.chalkDim} /></IconHit>
+                      <IconHit><X size={18} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
                   </div>
                 )}
@@ -4679,7 +4675,7 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
               </div>
               <button
                 onClick={openRequestMode}
-                style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold}55` }}
+                style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter", border: `1px solid ${C.gold55}` }}
                 className="w-full rounded-2xl py-5 text-base font-semibold uppercase tracking-wide"
               >
                 Request access
@@ -5746,7 +5742,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                         ▼
                       </button>
                       <button onClick={() => removeTeamFromLeague(t.id)} disabled={teamsEditBusy === t.id} className="shrink-0">
-                        <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                        <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                       </button>
                     </div>
                     <select
@@ -6302,10 +6298,10 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                               setRescheduleForm({ date: g.date, time: g.time || "", locField: g.locField || "" });
                             }}
                           >
-                            <IconHit><Pencil size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><Pencil size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                           <button onClick={() => removeScheduledGame(g.id)}>
-                            <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                         </div>
                       </div>
@@ -6414,10 +6410,10 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                               setRescheduleForm({ date: g.date, time: g.time || "", locField: g.locField || "" });
                             }}
                           >
-                            <IconHit><Pencil size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><Pencil size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                           <button onClick={() => removeScheduledGame(g.id)}>
-                            <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                            <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                           </button>
                         </div>
                       </div>
@@ -6666,7 +6662,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                   ))}
                 </select>
                 <button onClick={() => removeDivision(div.id)}>
-                  <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                  <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                 </button>
               </div>
             ))}
@@ -6969,7 +6965,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                           {formatAnnouncementDate(a.createdAtMs)}
                         </span>
                         <button onClick={() => deleteAnnouncement(a.id)}>
-                          <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                          <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                         </button>
                       </div>
                     </div>
@@ -6993,7 +6989,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                 </span>
                 {m.uid !== myUid && managers.length > 1 && (
                   <button onClick={() => removeManager(m.uid)}>
-                    <IconHit><X size={22} color={C.chalkDim} /></IconHit>
+                    <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
                   </button>
                 )}
               </div>
@@ -11133,22 +11129,21 @@ export default function App() {
             )}
             <div className="flex items-center gap-0 ml-auto">
               <button style={{ padding: 10, margin: 0 }} onClick={() => setShowSplash(true)}>
-                <Home size={24} color={C.chalkDim} />
+                <Home size={24} style={{ color: C.chalkDim }} />
               </button>
               <button style={{ padding: 10, margin: 0 }} onClick={() => { setShowSettings(false); setShowTeamHub(false); setShowLineup((v) => !v); }}>
-                <Users size={24} color={showLineup ? BOARD_ACCENT : C.chalkDim} />
+                <Users size={24} style={{ color: showLineup ? BOARD_ACCENT : C.chalkDim }} />
               </button>
               <button style={{ padding: 10, margin: 0 }} onClick={() => setShowMyCalendar(true)}>
-                <Calendar size={24} color={C.chalkDim} />
+                <Calendar size={24} style={{ color: C.chalkDim }} />
               </button>
               <button style={{ padding: 10, margin: 0 }} onClick={() => { setShowLineup(false); setShowTeamHub(false); setShowSettings((v) => !v); }}>
-                <Settings size={24} color={showSettings || showTeamHub ? BOARD_ACCENT : C.chalkDim} />
+                <Settings size={24} style={{ color: showSettings || showTeamHub ? BOARD_ACCENT : C.chalkDim }} />
               </button>
               <button style={{ padding: 10, margin: 0 }} onClick={() => setHeaderCollapsed((v) => !v)}>
                 <ChevronUp
                   size={24}
-                  color={C.chalkDim}
-                  style={{ transform: headerCollapsed ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}
+                  style={{ transform: headerCollapsed ? "rotate(180deg)" : "none", transition: "transform 0.15s", color: C.chalkDim }}
                 />
               </button>
             </div>
@@ -11200,7 +11195,7 @@ export default function App() {
                       </span>
                     </div>
                     <button onClick={removeLogo} className="shrink-0">
-                      <IconHit><X size={18} color={C.chalkDim} /></IconHit>
+                      <IconHit><X size={18} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
                   </div>
                 ) : (

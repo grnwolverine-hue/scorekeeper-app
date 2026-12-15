@@ -4,46 +4,10 @@
 import React, { useState, useEffect } from "react";
 import { RotateCcw } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
+import { makeC, getThemeHex, installTheme, setThemeColours } from "./lib/theme.mjs";
 
-const C = {
-  bg: "#0A0A0A",
-  surface: "#161616",
-  surfaceAlt: "#212121",
-  line: "rgba(212,175,55,0.16)",
-  chalk: "#F5F1E6",
-  chalkDim: "#9C9891",
-  silver: "#C7CCD1",
-  silverDim: "#7D8388",
-  gold: "#D4AF37",
-  goldDim: "#8C6E1E",
-  foul: "#A32020",
-  advance: "#3DAA5C",
-  other: "#3B82F6",
-  // Theme surfaces: cards, inputs, buttons, borders and panels.
-  card: "#15171B",
-  border: "#2A2D34",
-  field: "#1B1E23",
-  fieldAlt: "#23272E",
-  control: "#1A1C21",
-  controlAlt: "#23262C",
-  panel: "#12151A",
-  well: "#0F1115",
-  goldCard: "#241F14",
-  goldEdge: "#6B5A2A",
-  // See-through shades: the colour plus a two-digit alpha (name = colour + alpha hex).
-  gold14: "#D4AF3714",
-  gold22: "#D4AF3722",
-  gold33: "#D4AF3733",
-  gold44: "#D4AF3744",
-  gold55: "#D4AF3755",
-  gold66: "#D4AF3766",
-  gold77: "#D4AF3777",
-  gold88: "#D4AF3788",
-  gold99: "#D4AF3799",
-  goldBB: "#D4AF37bb",
-  chalkDim88: "#9C989188",
-  chalkDim99: "#9C989199",
-};
+// Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
+const C = makeC();
 const SCREEN_CARD = { background: C.card, border: "1px solid " + C.border };
 
 const DISPLAY_FONT = "'Barlow Condensed', sans-serif";
@@ -1238,4 +1202,4 @@ function ScrimmageRoot({ onExit }) {
   );
 }
 
-export { C, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { C, getThemeHex, installTheme, setThemeColours, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
