@@ -29,9 +29,9 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
-import { brandPlansForTeam, brandFeatureOpen } from "./lib/brand.mjs";
+import { brandPlansForTeam, brandFeatureOpen, normalizeBrand } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
-import { C, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -63,7 +63,7 @@ const VAPID_KEY = "BL06hvZcR4WlrLVl-uGEmPXv6z-oj-Kq1hvs1R27ThG6FUQDfzSjo2KDpUhN_
 function Chevron({ dir = "right", color = "#9AA0AB", size = 22 }) {
   const d = { right: "M9 5l7 7-7 7", left: "M15 5l-7 7 7 7", down: "M5 9l7 7 7-7", up: "M5 15l7-7 7 7" }[dir];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ color }} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
   );
@@ -5061,6 +5061,7 @@ function GamesToSettleCard({ games, leagueId, uid }) {
 
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
+  useBrand(league?.brand || null, 2); // league screens use the league's brand (none = today's gold)
   const [managers, setManagers] = useState([]);
   const [teams, setTeams] = useState([]);
   const [games, setGames] = useState([]);
@@ -8875,6 +8876,8 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
+  const [teamBrand, setTeamBrand] = useState(null); // teams/{teamId}.brand (brand step 6)
+  useBrand(showSplash ? null : teamBrand, 1); // the start screen always shows today's gold
   // Pull down on the "Who's opening the app?" screen to reload (the phone's own pull-to-refresh is off app-wide).
   const [splashPull, setSplashPull] = useState(0);
   const [splashRefreshing, setSplashRefreshing] = useState(false);
@@ -9440,6 +9443,7 @@ export default function App() {
       setOurTeamName(data.ourTeamName || "");
       setManagerName(data.managerName || "");
       setTeamLogo(data.logoDataUrl ? { name: "Team logo", url: data.logoDataUrl } : null);
+      setTeamBrand(normalizeBrand(data.brand));
       setManagerPhone(data.managerPhone || "");
       setMySubscriptionTier(data.subscriptionTier || "basic");
       setMySubscriptionStatus(data.subscriptionStatus || "inactive");
@@ -11779,7 +11783,7 @@ export default function App() {
                     ))}
                   </select>
                   {ratingTournament && !ratingTournament.level && (
-                    <div style={{ color: "#E3B93C", fontFamily: "Inter" }} className="text-sm -mt-2 mb-4">
+                    <div style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className="text-sm -mt-2 mb-4">
                       The organizer hasn't set a level for this tournament yet. The game will be rated once they do.
                     </div>
                   )}

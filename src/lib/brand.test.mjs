@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
+import { brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -111,6 +111,66 @@ t("brandFeatureOpen: everything open while enforcement is off", () => {
   assert.equal(brandFeatureOpen("teamLogo", [], true), false);
   assert.equal(brandFeatureOpen("teamLogo", ["coach_active"], true), true);
   assert.equal(brandFeatureOpen("teamColours", [], true), true);
+});
+
+t("no brand = no overrides (today's gold on black)", () => {
+  assert.deepEqual(brandThemeOverrides(null), {});
+  assert.deepEqual(brandThemeOverrides({ mode: "sun" }), {});
+  assert.deepEqual(brandThemeOverrides({ primary: "blue" }), {});
+});
+
+t("primary drives the whole accent family", () => {
+  const o = brandThemeOverrides({ primary: "#facc15", secondary: "#000000" });
+  assert.equal(o.gold, "#FACC15");
+  assert.equal(o.accent, "#FACC15");
+  assert.equal(o.line, "rgba(250,204,21,0.16)");
+  assert.equal(o.inkOnAccent, ACCENT_INKS.dark);
+  for (const k of ["goldDim", "goldCard", "goldEdge"]) assert.match(o[k], /^#[0-9A-F]{6}$/);
+  assert.ok(!("bg" in o) && !("card" in o) && !("chalk" in o), "only the accent family changes");
+});
+
+t("ink switches for readability", () => {
+  assert.equal(inkFor("#FFFFFF"), ACCENT_INKS.dark);
+  assert.equal(inkFor("#D4AF37"), ACCENT_INKS.dark);
+  assert.equal(inkFor("#1E3A8A"), ACCENT_INKS.light);
+  assert.equal(inkFor("#B91C1C"), ACCENT_INKS.light);
+  for (const c of ["#1E3A8A", "#7F1D1D", "#000000", "#15803D", "#F97316", "#FFFFFF", "#6B21A8", "#0EA5E9"]) {
+    const o = brandThemeOverrides({ primary: c });
+    assert.ok(contrast(o.accent, o.inkOnAccent) >= 4.4, c);
+  }
+});
+
+t("dark team colours are lifted to stay visible on the black page", () => {
+  for (const c of ["#000000", "#1E3A8A", "#7F1D1D", "#111827"]) {
+    const a = readableAccent(c);
+    assert.ok(contrast(a, PAGE_BG) >= MIN_ACCENT_CONTRAST, c);
+    assert.notEqual(a, c);
+  }
+  assert.equal(readableAccent("#d4af37"), "#D4AF37"); // readable colours untouched
+  assert.equal(readableAccent("#FACC15"), "#FACC15");
+});
+
+t("mixHex", () => {
+  assert.equal(mixHex("#000000", "#FFFFFF", 0), "#000000");
+  assert.equal(mixHex("#000000", "#FFFFFF", 1), "#FFFFFF");
+  assert.equal(mixHex("#000000", "#FFFFFF", 0.5), "#808080");
+});
+
+t("gold brand reproduces today's look closely", () => {
+  const o = brandThemeOverrides({ primary: "#D4AF37" });
+  assert.equal(o.gold, "#D4AF37");
+  assert.equal(o.inkOnAccent, "#141210");
+});
+
+t("pickBrandLayer: highest priority, then newest; empty = defaults", () => {
+  assert.deepEqual(pickBrandLayer([]), {});
+  const team = { priority: 1, seq: 1, overrides: { gold: "#111111" } };
+  const league = { priority: 2, seq: 2, overrides: { gold: "#222222" } };
+  const leagueNoBrand = { priority: 2, seq: 3, overrides: {} };
+  assert.equal(pickBrandLayer([team]).gold, "#111111");
+  assert.equal(pickBrandLayer([league, team]).gold, "#222222");
+  assert.deepEqual(pickBrandLayer([team, leagueNoBrand]), {}); // league screen without a brand = today's colours
+  assert.equal(pickBrandLayer([team, { priority: 1, seq: 9, overrides: { gold: "#333333" } }]).gold, "#333333");
 });
 
 console.log(`${n} tests passed`);

@@ -15,7 +15,7 @@ export const THEME_DEFAULTS = Object.freeze({
   silverDim: "#7D8388",
   gold: "#D4AF37",
   goldDim: "#8C6E1E",
-  // See-through shades: colour + two-digit alpha. They follow gold / chalkDim when those change.
+  // See-through shades: colour + two-digit alpha. They follow gold / chalkDim / inkOnAccent when those change.
   gold14: "#D4AF3714",
   gold22: "#D4AF3722",
   gold33: "#D4AF3733",
@@ -39,6 +39,10 @@ export const THEME_DEFAULTS = Object.freeze({
   well: "#0F1115",
   goldCard: "#241F14",
   goldEdge: "#6B5A2A",
+  // Accent (was BOARD_ACCENT) and the ink for text on it (was INK_ON_GOLD). Brand step 6: these follow brand.primary.
+  accent: "#E3B93C",
+  inkOnAccent: "#141210",
+  inkOnAccentCC: "#141210cc",
 });
 
 export const STATUS_COLOURS = Object.freeze({
@@ -47,7 +51,7 @@ export const STATUS_COLOURS = Object.freeze({
   other: "#3B82F6",
 });
 
-const SHADE_RE = /^(gold|chalkDim)([0-9A-Fa-f]{2})$/;
+const SHADE_RE = /^(gold|chalkDim|inkOnAccent)([0-9A-Fa-f]{2})$/;
 const HEX6 = /^#[0-9A-Fa-f]{6}$/;
 
 // gold33 -> --dhq-gold33, chalkDim88 -> --dhq-chalk-dim88, goldBB -> --dhq-gold-bb
@@ -62,7 +66,7 @@ export function makeC() {
 
 let current = { ...THEME_DEFAULTS };
 
-// Merge overrides onto the defaults. Unknown keys are ignored. If gold or chalkDim change to a
+// Merge overrides onto the defaults. Unknown keys are ignored. If gold, chalkDim or inkOnAccent change to a
 // 6-digit hex, their see-through shades are rebuilt from the new colour unless also given.
 export function resolveTheme(overrides = {}) {
   const out = { ...THEME_DEFAULTS };

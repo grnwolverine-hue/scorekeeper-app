@@ -102,3 +102,73 @@ export function brandPlansForTeam({ subscriptionStatus, promoExpiresAt, leagueLi
 
 // The logo (and later features) is only locked while subscription enforcement is on, like every other paid check.
 export const brandFeatureOpen = (feature, plans, enforcementEnabled) => !enforcementEnabled || canUseBrand(feature, plans);
+
+// ---------- Brand step 6: brand.primary -> theme colours ----------
+// Only the accent follows brand.primary for now. The accent family is everything that is gold today:
+// gold, the board accent, gold's see-through shades, goldDim, the gold line, goldCard and goldEdge.
+
+export const PAGE_BG = "#0A0A0A";
+export const ACCENT_INKS = Object.freeze({ dark: "#141210", light: "#F5F1E6" });
+export const MIN_ACCENT_CONTRAST = 3; // accent vs the black page (WCAG large text / UI parts)
+
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (rgb) => "#" + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+
+// Mix a with b: t = 0 gives a, t = 1 gives b.
+export const mixHex = (a, b, t) => {
+  const x = hexToRgb(a), y = hexToRgb(b);
+  return toHex(x.map((v, i) => v + (y[i] - v) * t));
+};
+
+export function luminance(hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// Dark or light ink for text sitting on the accent: whichever reads better.
+export const inkFor = (hex) => (contrast(hex, ACCENT_INKS.dark) >= contrast(hex, ACCENT_INKS.light) ? ACCENT_INKS.dark : ACCENT_INKS.light);
+
+// A team colour too dark to see on the black page (navy, maroon, black) is lifted toward white,
+// keeping its hue, until it reaches MIN_ACCENT_CONTRAST. Colours already readable are unchanged.
+export function readableAccent(hex, bg = PAGE_BG, min = MIN_ACCENT_CONTRAST) {
+  if (contrast(hex, bg) >= min) return hex.toUpperCase();
+  for (let t = 0.05; t <= 1; t += 0.05) {
+    const lifted = mixHex(hex, "#FFFFFF", t);
+    if (contrast(lifted, bg) >= min) return lifted;
+  }
+  return "#FFFFFF";
+}
+
+// Theme overrides for a brand (for setThemeColours). No usable primary -> {} = today's gold on black.
+export function brandThemeOverrides(brand) {
+  const b = normalizeBrand(brand);
+  if (!b || !b.primary) return {};
+  const a = readableAccent(b.primary);
+  const [r, g, bl] = hexToRgb(a);
+  return {
+    gold: a,
+    accent: a,
+    goldDim: mixHex(a, "#000000", 0.4),
+    line: `rgba(${r},${g},${bl},0.16)`,
+    goldCard: mixHex(PAGE_BG, a, 0.12),
+    goldEdge: mixHex(PAGE_BG, a, 0.45),
+    inkOnAccent: inkFor(a),
+    // gold14..goldBB and inkOnAccentCC are rebuilt from gold / inkOnAccent by resolveTheme
+  };
+}
+
+// Several screens can ask for a brand at once (the team's, and the league's on league screens).
+// The highest priority wins; among equals, the newest. A layer with no brand means today's colours.
+export function pickBrandLayer(layers) {
+  let top = null;
+  for (const l of layers) if (!top || l.priority > top.priority || (l.priority === top.priority && l.seq > top.seq)) top = l;
+  return top ? top.overrides : {};
+}

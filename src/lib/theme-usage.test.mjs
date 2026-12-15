@@ -20,11 +20,16 @@ for (const f of FILES) {
   t(`${f}: no hex digits added to a C colour (use the named shades)`, () => {
     assert.deepEqual(bad(/C\.[a-zA-Z0-9]+ ?\+ ?["'`][0-9A-Fa-f]{2}["'`]|\$\{C\.[a-zA-Z0-9]+\}[0-9A-Fa-f]{2}/), []);
   });
-  t(`${f}: canvas never draws with C (use getThemeHex())`, () => {
-    assert.deepEqual(bad(/(fillStyle|strokeStyle|shadowColor)\s*=.*\bC\.|addColorStop\(.*\bC\./), []);
+  const THEMED = String.raw`(\bC\.|\bBOARD_ACCENT\b|\bINK_ON_GOLD\b)`;
+  t(`${f}: canvas never draws with theme colours (use getThemeHex())`, () => {
+    assert.deepEqual(bad(new RegExp(String.raw`(fillStyle|strokeStyle|shadowColor)\s*=.*${THEMED}|addColorStop\(.*${THEMED}`)), []);
   });
-  t(`${f}: SVG fill/stroke and icon color props never take C (use style)`, () => {
-    assert.deepEqual(bad(/\b(fill|stroke|color|stopColor)=\{[^}]*\bC\./), []);
+  t(`${f}: SVG fill/stroke and icon color props never take theme colours (use style)`, () => {
+    // Chevron takes color as a prop and paints it through style itself.
+    assert.deepEqual(bad(new RegExp(String.raw`\b(fill|stroke|color|stopColor)=\{[^}]*${THEMED}`)).filter((l) => !/<Chevron\b/.test(l)), []);
+  });
+  t(`${f}: no hex digits added to the accent or ink`, () => {
+    assert.deepEqual(bad(/\b(BOARD_ACCENT|INK_ON_GOLD) ?\+ ?["'`][0-9A-Fa-f]{2}["'`]|\$\{(BOARD_ACCENT|INK_ON_GOLD)\}[0-9A-Fa-f]{2}/), []);
   });
 }
 

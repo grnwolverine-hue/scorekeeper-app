@@ -5,13 +5,33 @@ import React, { useState, useEffect } from "react";
 import { RotateCcw } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours } from "./lib/theme.mjs";
+import { normalizeBrand, brandThemeOverrides, pickBrandLayer } from "./lib/brand.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
 const SCREEN_CARD = { background: C.card, border: "1px solid " + C.border };
 
+// Brand step 6: useBrand(brand, priority) applies a team or league brand to the theme while the
+// calling screen is mounted. Only the accent follows brand.primary for now; no brand = today's gold on black.
+// Priority: 1 = the team's brand, 2 = the league's (league screens win while they are open).
+const brandLayers = new Map();
+let brandLayerSeq = 0;
+function useBrand(brand, priority = 1) {
+  const b = normalizeBrand(brand);
+  const key = b ? `${b.primary || ""}|${b.secondary || ""}|${b.mode || ""}` : "";
+  useEffect(() => {
+    const id = ++brandLayerSeq;
+    brandLayers.set(id, { priority, seq: id, overrides: brandThemeOverrides(b) });
+    setThemeColours(pickBrandLayer(brandLayers.values()));
+    return () => {
+      brandLayers.delete(id);
+      setThemeColours(pickBrandLayer(brandLayers.values()));
+    };
+  }, [key, priority]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 const DISPLAY_FONT = "'Barlow Condensed', sans-serif";
-const INK_ON_GOLD = "#141210";
+const INK_ON_GOLD = C.inkOnAccent; // text on the accent: dark or light ink, follows the brand
 
 const FONT_IMPORT = `
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
@@ -769,7 +789,7 @@ function FieldBackground() {
 
 
 const BOARD_VB = { minX: -105, minY: -160, w: 410, h: 400 };
-const BOARD_ACCENT = "#E3B93C";
+const BOARD_ACCENT = C.accent; // follows brand.primary (brand step 6)
 function boardPct(x, y) {
   return { left: `${((x - BOARD_VB.minX) / BOARD_VB.w) * 100}%`, top: `${((y - BOARD_VB.minY) / BOARD_VB.h) * 100}%` };
 }
@@ -819,14 +839,14 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
       {/* Tails (behind) */}
       <path d={tailL} fill="#000" opacity="0.35" transform="translate(1 2)" />
       <path d={tailR} fill="#000" opacity="0.35" transform="translate(1 2)" />
-      <path d={tailL} fill="#18223A" stroke={BOARD_ACCENT} strokeWidth="1.3" strokeLinejoin="round" />
-      <path d={tailR} fill="#18223A" stroke={BOARD_ACCENT} strokeWidth="1.3" strokeLinejoin="round" />
+      <path d={tailL} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
+      <path d={tailR} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
       <path d={foldL} fill="#0B0F18" />
       <path d={foldR} fill="#0B0F18" />
       {/* Main ribbon */}
       <path d={band(0, a0, a1)} fill="#000" opacity="0.4" transform="translate(1 2.5)" />
-      <path d={band(0, a0, a1)} fill={`url(#${gid})`} stroke={BOARD_ACCENT} strokeWidth="1.8" strokeLinejoin="round" />
-      <path d={band(3, a0 + 0.7, a1 - 0.7)} fill="none" stroke={BOARD_ACCENT} strokeOpacity="0.75" strokeWidth="0.8" />
+      <path d={band(0, a0, a1)} fill={`url(#${gid})`} strokeWidth="1.8" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
+      <path d={band(3, a0 + 0.7, a1 - 0.7)} fill="none" strokeOpacity="0.75" strokeWidth="0.8" style={{ stroke: BOARD_ACCENT }} />
       {logo && (
         <g transform={`translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${logoDeg.toFixed(2)})`}>
           <image href={logo} x={-logoSize / 2} y={-logoSize / 2} width={logoSize} height={logoSize} preserveAspectRatio="xMidYMid meet" />
@@ -834,7 +854,7 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
       )}
       <text fontFamily={DISPLAY_FONT} fontWeight="700" fontSize="16" letterSpacing="0.8" fill="#F6EBCB" stroke="#0B0F18" strokeWidth="2.2" paintOrder="stroke" strokeLinejoin="round" textAnchor="middle">
         <textPath href={`#${nid}`} startOffset="50%" textLength={approx > room ? room : undefined} lengthAdjust="spacingAndGlyphs">
-          {withStars ? <><tspan fill={BOARD_ACCENT}>{"\u2605"}</tspan>{`  ${label}  `}<tspan fill={BOARD_ACCENT}>{"\u2605"}</tspan></> : label}
+          {withStars ? <><tspan style={{ fill: BOARD_ACCENT }}>{"\u2605"}</tspan>{`  ${label}  `}<tspan style={{ fill: BOARD_ACCENT }}>{"\u2605"}</tspan></> : label}
         </textPath>
       </text>
     </g>
@@ -880,10 +900,9 @@ function BaseDiamond({
         {occupied && onTapOut && <circle cx={cx} cy={cy} r={22} fill="transparent" />}
         <polygon
           points={pts}
-          fill={occupied ? BOARD_ACCENT : "#F2F0E8"}
           stroke={occupied ? "#FFFFFF" : "#1B1B1B"}
           strokeOpacity={occupied ? 1 : 0.35}
-          strokeWidth={occupied ? 2 : 1}
+          strokeWidth={occupied ? 2 : 1} style={{ fill: occupied ? BOARD_ACCENT : "#F2F0E8" }}
         />
       </g>
     );
@@ -893,14 +912,13 @@ function BaseDiamond({
     return (
       <g onClick={onClick} style={{ cursor: "pointer" }} transform={`rotate(${rotate} ${cx} ${cy})`}>
         <circle cx={cx} cy={cy} r={20} fill="transparent" />
-        <circle cx={cx} cy={cy} r={16} fill="rgba(15,16,19,0.82)" stroke={BOARD_ACCENT} strokeWidth="2" />
+        <circle cx={cx} cy={cy} r={16} fill="rgba(15,16,19,0.82)" strokeWidth="2" style={{ stroke: BOARD_ACCENT }} />
         <path
           d={`M ${cx - 6} ${cy - 8} L ${cx + 6} ${cy} L ${cx - 6} ${cy + 8}`}
           fill="none"
-          stroke={BOARD_ACCENT}
           strokeWidth="3"
           strokeLinecap="round"
-          strokeLinejoin="round"
+          strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }}
         />
       </g>
     );
@@ -968,8 +986,8 @@ function BaseDiamond({
         {homeName && <FenceBanner id="home" theta={25.5} logo={homeLogo} name={homeName} />}
 
         {/* Leader lines from first/third base down to the runner name chips */}
-        {firstName && <line x1="169.3" y1="111" x2="175" y2="142" stroke={BOARD_ACCENT} strokeOpacity="0.8" strokeWidth="1.2" />}
-        {thirdName && <line x1="30.7" y1="111" x2="25" y2="142" stroke={BOARD_ACCENT} strokeOpacity="0.8" strokeWidth="1.2" />}
+        {firstName && <line x1="169.3" y1="111" x2="175" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: BOARD_ACCENT }} />}
+        {thirdName && <line x1="30.7" y1="111" x2="25" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: BOARD_ACCENT }} />}
 
         <BaseSquare cx={169.3} cy={94.3} occupied={!!bases.first} size={14.4} onTapOut={onOutRunner ? () => onOutRunner("first") : null} />
         <BaseSquare cx={100} cy={25} occupied={!!bases.second} size={14.4} onTapOut={onOutRunner ? () => onOutRunner("second") : null} />
@@ -986,9 +1004,8 @@ function BaseDiamond({
             <path
               d={`M 100 178 Q ${(100 + ballPos.x) / 2} ${Math.min(178, ballPos.y) - 30} ${ballPos.x} ${ballPos.y}`}
               fill="none"
-              stroke={BOARD_ACCENT}
               strokeWidth="2"
-              strokeDasharray="4 3"
+              strokeDasharray="4 3" style={{ stroke: BOARD_ACCENT }}
             />
             <circle cx={ballPos.x} cy={ballPos.y} r={11} fill="#E9E6D8" stroke="#A32020" strokeWidth="1.5" pointerEvents="none" />
             <path d={`M ${ballPos.x - 5} ${ballPos.y - 4} Q ${ballPos.x} ${ballPos.y - 1} ${ballPos.x - 5} ${ballPos.y + 4}`} fill="none" stroke="#A32020" strokeWidth="1" pointerEvents="none" />
@@ -1202,4 +1219,4 @@ function ScrimmageRoot({ onExit }) {
   );
 }
 
-export { C, getThemeHex, installTheme, setThemeColours, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
