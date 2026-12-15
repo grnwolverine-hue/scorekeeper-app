@@ -51,7 +51,9 @@ import {
   setDoc,
   arrayUnion,
   serverTimestamp,
+  onSnapshot,
 } from "firebase/firestore";
+import { TournamentBracketButton } from "./bracket-image-viewer.jsx";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -3074,6 +3076,40 @@ export function SprayDemoPage() {
 }
 const DA_PasswordInput = BPX.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 
+// Tournaments my team joined, each with its bracket picture (Dec 15). Shows nothing if there are none.
+function MyTournaments({ authUser }) {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const userSnap = await getDoc(doc(db, "users", authUser.uid));
+        const teamId = userSnap.exists() ? userSnap.data().teamId : null;
+        if (!teamId) return;
+        const teamSnap = await getDoc(doc(db, "teams", teamId));
+        const reg = teamSnap.exists() && Array.isArray(teamSnap.data().registeredTournaments) ? teamSnap.data().registeredTournaments : [];
+        if (!cancelled) setList(reg.filter((t) => t && t.id));
+      } catch (err) {
+        console.error("Tournament list load failed:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser.uid]);
+  if (!list.length) return null;
+  return (
+    <Card className="mb-4">
+      <Eyebrow>Tournaments</Eyebrow>
+      <div className="flex flex-col gap-2 mt-2">
+        {list.map((t) => (
+          <TournamentBracketButton key={t.id} db={db} fs={{ doc, getDoc, collection, onSnapshot }} tournamentId={t.id} name={t.name} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function MyLeagueStats({ authUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -5801,6 +5837,7 @@ export default function App() {
                 <>
                   <MyInvites authUser={authUser} />
                   <TeamCheckIn authUser={authUser} />
+                  <MyTournaments authUser={authUser} />
                   <MyLeagueStats authUser={authUser} />
                   <MyTeamHits authUser={authUser} />
                 </>

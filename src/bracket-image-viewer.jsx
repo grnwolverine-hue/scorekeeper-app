@@ -1,7 +1,7 @@
 /* Tournament bracket image: full-screen view + save/share as PNG (Dec 15, 2026).
    Shared by Scorekeeper (organizer and coaches) and Basepath (players). The caller passes the
    tournament doc and the live results; this file never talks to Firestore. */
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { X, Plus, Minus } from "lucide-react";
 import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
 import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
@@ -156,5 +156,77 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
         </button>
       </div>
     </div>
+  );
+}
+
+// "Bracket image" button for anyone in the tournament (coaches in Scorekeeper, players in Basepath).
+// Each app passes its own Firestore db and functions, so this file has no Firebase import of its own.
+// Loads the tournament when tapped and follows results and game times live while the picture is open.
+export function TournamentBracketButton({ db, fs, tournamentId, name, label }) {
+  const [open, setOpen] = useState(false);
+  const [tournament, setTournament] = useState(null);
+  const [results, setResults] = useState({});
+  const [schedule, setSchedule] = useState({});
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    let cancelled = false;
+    const unsubs = [];
+    (async () => {
+      try {
+        const snap = await fs.getDoc(fs.doc(db, "tournaments", tournamentId));
+        if (cancelled) return;
+        if (!snap.exists() || !snap.data().bracketData) {
+          setMsg("The organizer hasn't made the bracket yet.");
+          setOpen(false);
+          return;
+        }
+        setTournament({ id: tournamentId, ...snap.data() });
+        const follow = (sub, set) =>
+          unsubs.push(
+            fs.onSnapshot(
+              fs.collection(db, "tournaments", tournamentId, sub),
+              (s) => {
+                const m = {};
+                s.docs.forEach((d) => (m[d.id] = d.data()));
+                set(m);
+              },
+              (err) => console.error(`Tournament ${sub} load failed:`, err)
+            )
+          );
+        follow("gameResults", setResults);
+        follow("schedule", setSchedule);
+      } catch (err) {
+        console.error("Tournament load failed:", err);
+        if (!cancelled) {
+          setMsg("Couldn't load the bracket. Check your connection and try again.");
+          setOpen(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unsubs.forEach((u) => u());
+    };
+  }, [open, tournamentId]);
+  return (
+    <>
+      <button
+        onClick={() => {
+          setMsg(null);
+          setOpen(true);
+        }}
+        style={{ background: C.surfaceAlt, color: C.gold, border: "1px solid " + C.goldEdge, fontFamily: "Inter" }}
+        className="w-full rounded-xl py-3 text-sm font-semibold"
+      >
+        {label || `${name || "Tournament"} bracket`}
+      </button>
+      {msg && (
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 text-center">
+          {msg}
+        </div>
+      )}
+      {open && tournament && <BracketImageViewer tournament={tournament} results={results} schedule={schedule} onClose={() => setOpen(false)} />}
+    </>
   );
 }

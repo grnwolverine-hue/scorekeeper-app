@@ -42,7 +42,7 @@ import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
-import { BracketImageViewer } from "./bracket-image-viewer.jsx";
+import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { allBracketGames, computeSchedule, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
@@ -12380,6 +12380,12 @@ export default function App() {
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
                   </select>
+                  {/* Bracket image for coaches (Dec 15): one button per tournament this team joined. */}
+                  <div className="flex flex-col gap-2 -mt-2 mb-4">
+                    {registeredTournaments.map((t) => (
+                      <TournamentBracketButton key={t.id} db={db} fs={{ doc, getDoc, collection, onSnapshot }} tournamentId={t.id} name={t.name} />
+                    ))}
+                  </div>
                   {ratingTournament && tourBracket && (() => {
                     // Which bracket game is this? The score is sent to the bracket when the game ends.
                     const mine = openGamesFor(tourBracket.type, tourBracket.data, tourBracket.results, ourTeamName);
