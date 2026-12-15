@@ -122,7 +122,8 @@ test("round 1 times fill the rest of the bracket by game number, field by field"
   // G5 = winner G1 vs winner G4: G4 ends 11:30; G6 (G2 v G3) also 11:30; G7 (losers of G1,G4) 11:30 too
   assert.equal(s.G5.when, "2026-12-19T11:30");
   assert.equal(s.G6.when, "2026-12-19T11:30");
-  assert.deepEqual([s.G5.field, s.G6.field], ["1", "2"]);
+  // G4's winner just finished on Field 2, so G5 goes there (no back-to-back field change); G3's winner keeps Field 1
+  assert.deepEqual([s.G5.field, s.G6.field], ["2", "1"]);
   assert.equal(s.G7.when, "2026-12-19T12:45"); // both fields busy until 12:45
   for (let i = 1; i <= 15; i++) assert.ok(s[`G${i}`] && s[`G${i}`].when, `G${i} has a time`);
   // every game starts after the games that feed it end
@@ -178,5 +179,28 @@ test("double-elim placings: one row per team, filled in as teams are knocked out
   for (const n of [4, 5, 6, 7, 9, 10, 12, 16]) {
     const d = generateDoubleElim(T(n));
     assert.equal(placings(d, index(d), {}).length, n, `${n} teams`);
+  }
+});
+
+test("no team plays back to back on a different field; winners keep their field", () => {
+  for (const n of [4, 6, 8, 12, 16]) {
+    const de = generateDoubleElim(T(n));
+    const list = allBracketGames("doubleElim", de);
+    const g = index(de);
+    const e = {};
+    list.slice(0, 2).forEach((x, i) => (e[x.key] = { when: "2026-12-19T09:00", field: String(i + 1) }));
+    const s = computeSchedule("doubleElim", de, e, 60);
+    const min = (w) => new Date(w + ":00Z").getTime() / 60000;
+    for (const x of list) {
+      const game = g[x.key];
+      if (!game) continue;
+      for (const slot of [game.teamA, game.teamB]) {
+        const src = slot && (slot.winnerOf || (slot.from && slot.from.slice(2, -1)));
+        if (!src || !s[src]) continue;
+        const gap = min(s[x.key].when) - (min(s[src].when) + 60);
+        assert.ok(gap >= 0, `${n}: ${x.key} starts before ${src} ends`);
+        if (s[src].field !== s[x.key].field) assert.ok(gap >= 15, `${n}: ${x.key} back to back on a new field after ${src}`);
+      }
+    }
   }
 });

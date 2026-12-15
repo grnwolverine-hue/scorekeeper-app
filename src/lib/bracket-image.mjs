@@ -191,6 +191,7 @@ export function allBracketGames(type, data) {
 // Stored per game at tournaments/{id}/schedule/{key}: { when?, field?, actualWhen? }.
 
 export const DEFAULT_GAME_LENGTH = 60;
+export const MOVE_GAP = 15; // minutes a team needs to change fields between back-to-back games (assumption)
 const toMin = (w) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(w || ""));
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null;
@@ -206,7 +207,7 @@ function feedersOf(type, data, list) {
   if (type === "roundRobin" || type === "roundRobinPools") {
     const lastFor = {};
     list.forEach((g) => {
-      dep[g.key] = [g.home, g.away].map((t) => lastFor[t]).filter(Boolean);
+      dep[g.key] = [g.home, g.away].map((t) => lastFor[t]).filter(Boolean).map((k) => ({ k, win: true }));
       lastFor[g.home] = g.key;
       lastFor[g.away] = g.key;
     });
@@ -217,13 +218,13 @@ function feedersOf(type, data, list) {
     const g = games[x.key];
     const src = [];
     if (g) [g.teamA, g.teamB].forEach((s) => {
-      if (s && s.winnerOf) src.push(s.winnerOf);
+      if (s && s.winnerOf) src.push({ k: s.winnerOf, win: true });
       const m = s && s.from && /^L\((.+)\)$/.exec(s.from);
-      if (m) src.push(m[1]);
+      if (m) src.push({ k: m[1], win: false });
     });
     dep[x.key] = src;
   });
-  if (data.bracketReset && data.grandFinal) dep[data.bracketReset.id] = [data.grandFinal.id];
+  if (data.bracketReset && data.grandFinal) dep[data.bracketReset.id] = [{ k: data.grandFinal.id, win: true }];
   return dep;
 }
 
@@ -240,21 +241,42 @@ export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GA
   const lanes = fields.length ? fields : [""];
   const anyTime = list.some((g) => entries[g.key] && toMin(entries[g.key].when) != null);
 
+  // Field rules (Jamie, Dec 15):
+  //  - the winning side stays on its field when it can (ties go to the field a winner just played on);
+  //  - a team never plays back to back AND changes fields: moving fields needs MOVE_GAP minutes after its last
+  //    game, staying on the same field doesn't. (No rest time otherwise; the organizer moves times by hand.)
+  //  Umpires work a field, so umps doing back-to-back games stay on that field too.
+  const startOn = (f, feeders, out) => {
+    let t = -Infinity;
+    feeders.forEach(({ k }) => {
+      const o = out[k];
+      if (o && o.start != null) t = Math.max(t, o.start + len + (o.field === f ? 0 : MOVE_GAP));
+    });
+    return t;
+  };
   const run = (useActual, fieldFor) => {
     const out = {};
     const free = Object.fromEntries(lanes.map((f) => [f, -Infinity]));
     list.forEach((g) => {
       const e = entries[g.key] || {};
-      const after = Math.max(-Infinity, ...(dep[g.key] || []).map((k) => (out[k] ? out[k].start + len : -Infinity)));
+      const feeders = dep[g.key] || [];
       const typed = toMin(e.when);
       const actual = useActual ? toMin(e.actualWhen) : null;
       let field = e.field || (fieldFor && fieldFor[g.key]) || "";
-      if (!field) field = lanes.reduce((best, f) => (free[f] < free[best] ? f : best), lanes[0]);
+      if (!field) {
+        const winFields = feeders.filter((d) => d.win && out[d.k]).map((d) => out[d.k].field);
+        const anyFields = feeders.filter((d) => out[d.k]).map((d) => out[d.k].field);
+        const rank = (f) => (winFields.includes(f) ? 0 : anyFields.includes(f) ? 1 : 2);
+        field = lanes
+          .map((f) => ({ f, t: Math.max(free[f], startOn(f, feeders, out)) }))
+          .sort((a, b) => a.t - b.t || rank(a.f) - rank(b.f) || lanes.indexOf(a.f) - lanes.indexOf(b.f))[0].f;
+      }
       if (!(field in free)) free[field] = -Infinity;
+      const ready = Math.max(free[field], startOn(field, feeders, out));
       let start;
       if (actual != null) start = actual;
-      else if (typed != null) start = useActual ? Math.max(typed, after, free[field]) : typed;
-      else start = Math.max(after, free[field]);
+      else if (typed != null) start = useActual ? Math.max(typed, ready) : typed;
+      else start = ready;
       if (!isFinite(start)) {
         out[g.key] = { start: null, field };
         return;
@@ -264,6 +286,7 @@ export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GA
     });
     return out;
   };
+
   if (!anyTime) {
     // fields only, no times yet: just show the typed fields
     return Object.fromEntries(list.filter((g) => entries[g.key] && entries[g.key].field).map((g) => [g.key, { when: "", field: entries[g.key].field, planWhen: "", changed: false, auto: false, late: false }]));
