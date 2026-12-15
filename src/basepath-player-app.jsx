@@ -5515,7 +5515,7 @@ export default function App() {
         </div>
         <div className="flex items-center gap-4 mt-6">
           <button
-            onClick={() => signOut(auth)}
+            onClick={() => { window.location.href = "./index.html"; }}
             style={{ color: C.chalkDim, fontFamily: "Inter" }}
             className="text-base underline py-3 px-2"
           >
