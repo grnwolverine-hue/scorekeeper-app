@@ -19,6 +19,16 @@ const C = {
   foul: "#A32020",
   advance: "#3DAA5C",
   other: "#3B82F6",
+  // Theme surfaces: cards, inputs, buttons, borders and panels.
+  card: "#15171B",
+  border: "#2A2D34",
+  field: "#1B1E23",
+  fieldAlt: "#23272E",
+  control: "#1A1C21",
+  controlAlt: "#23262C",
+  panel: "#12151A",
+  well: "#0F1115",
+  goldCard: "#241F14",
   // See-through shades: the colour plus a two-digit alpha (name = colour + alpha hex).
   gold14: "#D4AF3714",
   gold22: "#D4AF3722",
@@ -33,7 +43,7 @@ const C = {
   chalkDim88: "#9C989188",
   chalkDim99: "#9C989199",
 };
-const SCREEN_CARD = { background: "#15171B", border: "1px solid #2A2D34" };
+const SCREEN_CARD = { background: C.card, border: "1px solid " + C.border };
 
 const DISPLAY_FONT = "'Barlow Condensed', sans-serif";
 const INK_ON_GOLD = "#141210";
@@ -44,7 +54,7 @@ const FONT_IMPORT = `
 @media print {
   .no-print { display: none !important; }
   .print-only { display: block !important; }
-  body, html { background: #0A0A0A !important; }
+  body, html { background: ${C.bg} !important; }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .print-page { page-break-after: always; break-after: page; }
   .print-page:last-child { page-break-after: auto; break-after: auto; }
@@ -322,7 +332,7 @@ function Eyebrow({ children }) {
 function Card({ children, style, className = "" }) {
   return (
     <div
-      style={{ background: "#15171B", border: "1px solid #2A2D34", ...style }}
+      style={{ background: C.card, border: "1px solid " + C.border, ...style }}
       className={`rounded-2xl p-4 ${className}`}
     >
       {children}
@@ -362,8 +372,8 @@ function SegButtons({ options, value, onChange }) {
               flex: 1,
               minHeight: 56,
               borderRadius: 16,
-              background: on ? BOARD_ACCENT : "#15171B",
-              border: `1px solid ${on ? BOARD_ACCENT : "#2A2D34"}`,
+              background: on ? BOARD_ACCENT : C.card,
+              border: `1px solid ${on ? BOARD_ACCENT : C.border}`,
               color: on ? INK_ON_GOLD : "#C9CED6",
               fontFamily: "Inter",
               fontWeight: 600,
@@ -439,7 +449,7 @@ function ScrimmageInner({ onExit }) {
               const on = setup.mySpot === n;
               return (
                 <button key={n} onClick={() => setSetup((s) => ({ ...s, mySpot: n }))}
-                  style={{ minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : "#15171B", border: `1px solid ${on ? BOARD_ACCENT : "#2A2D34"}`, color: on ? INK_ON_GOLD : "#C9CED6", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>
+                  style={{ minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : C.card, border: `1px solid ${on ? BOARD_ACCENT : C.border}`, color: on ? INK_ON_GOLD : "#C9CED6", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>
                   {n}
                 </button>
               );
@@ -541,7 +551,7 @@ function ScrimmageInner({ onExit }) {
         onBallDrag={setBallPos}
       />
       {myTurn && (
-        <div style={{ background: "#241F14", border: "1px solid #6B5A2A", color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em" }} className="rounded-2xl px-4 py-2 text-center uppercase">
+        <div style={{ background: C.goldCard, border: "1px solid " + C.goldEdge, color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em" }} className="rounded-2xl px-4 py-2 text-center uppercase">
           You're up
         </div>
       )}
@@ -553,7 +563,7 @@ function ScrimmageInner({ onExit }) {
           <div className="grid grid-cols-1 gap-2">
             {fcOptions(g.bases).map((base) => (
               <button key={base} onClick={() => setFcChoice(base)}
-                style={{ background: "#15171B", border: "1px solid #2A2D34", color: "#F2F3F5", fontFamily: "Inter", minHeight: 56, borderRadius: 16, fontSize: 17, fontWeight: 600 }} className="capitalize">
+                style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56, borderRadius: 16, fontSize: 17, fontWeight: 600 }} className="capitalize">
                 {base} base — {nameOf(g.bases[base])}
               </button>
             ))}
@@ -575,7 +585,7 @@ function ScrimmageInner({ onExit }) {
       <button
         onClick={() => { clearPending(); setG((cur) => SCR.undo(cur)); }}
         disabled={!SCR.canUndo(g)}
-        style={{ height: 56, borderRadius: 14, background: "#1A1C21", border: "1px solid #2A2D34", color: !SCR.canUndo(g) ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600, gap: 10 }}
+        style={{ height: 56, borderRadius: 14, background: C.control, border: "1px solid " + C.border, color: !SCR.canUndo(g) ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600, gap: 10 }}
         className="flex items-center justify-center"
       >
         <RotateCcw size={20} />
@@ -967,7 +977,7 @@ function BaseDiamond({
     overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%",
   };
   const logoThumb = (url) => (
-    <img src={url} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: "contain", background: "#0F1115", border: "1px solid #2A2D34", flexShrink: 0 }} />
+    <img src={url} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: "contain", background: C.well, border: "1px solid " + C.border, flexShrink: 0 }} />
   );
   const bigScore = (batting) => ({
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 46, lineHeight: 1,
@@ -976,7 +986,7 @@ function BaseDiamond({
 
   return (
     <div
-      style={{ position: "relative", background: "#12151A", border: "1px solid #2A2D34", borderRadius: 16, overflow: "hidden" }}
+      style={{ position: "relative", background: C.panel, border: "1px solid " + C.border, borderRadius: 16, overflow: "hidden" }}
       className="w-full"
     >
       <svg
@@ -1157,7 +1167,7 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect }) {
                   key={p.id}
                   onClick={onSelect ? () => onSelect(p, i) : undefined}
                   style={{
-                    borderTop: i > 0 ? "1px solid #2A2D34" : "none",
+                    borderTop: i > 0 ? "1px solid " + C.border : "none",
                     background: isCurrent ? "rgba(36,31,20,0.9)" : "transparent",
                   }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left"

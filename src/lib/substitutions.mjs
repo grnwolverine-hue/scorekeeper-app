@@ -86,7 +86,7 @@ export function makeSubPanel(deps) {
     const label = (p) => `${p.number !== "" && p.number != null ? "#" + p.number + " " : ""}${p.name}`;
     const runners = (lineup || []).filter((p) => BASES.some((b) => bases && bases[b] === p.id));
     const canCourtesy = !!onCourtesy && runners.length > 0;
-    const btn = { height: 56, borderRadius: 14, background: "#1A1C21", border: "1px solid #2A2D34", color: disabled ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600 };
+    const btn = { height: 56, borderRadius: 14, background: C.control || "#1A1C21", border: "1px solid " + (C.border || "#2A2D34"), color: disabled ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600 };
     if (!open) {
       return J("button", { onClick: () => setOpen(true), disabled: !!disabled, style: btn, className: "flex items-center justify-center", "data-testid": "sub-open" }, canCourtesy ? "Substitute / courtesy runner" : "Substitute player");
     }
