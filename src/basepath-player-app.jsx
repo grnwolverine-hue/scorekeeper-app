@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { isOwnerUser } from "./lib/owner-access.mjs";
 import { C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
@@ -2671,7 +2672,8 @@ function TeamCheckIn({ authUser }) {
           getDoc(doc(db, "config", "appSettings")),
         ]);
         if (cancelled) return;
-        setEnforcementEnabled(configSnap.exists() && configSnap.data().subscriptionEnforcementEnabled === true);
+        const cfg = configSnap.exists() ? configSnap.data() : {};
+        setEnforcementEnabled(cfg.subscriptionEnforcementEnabled === true && !isOwnerUser(authUser, cfg.ownerEmails));
         const tId = userSnap.exists() ? userSnap.data().teamId : null;
         if (!tId) {
           setLoading(false);
@@ -5270,15 +5272,21 @@ export default function App() {
   // "YYYY-MM-DD" string on users/{uid} to give someone free access through
   // that date without them ever going through Stripe.
   const [playerPromoExpiresAt, setPlayerPromoExpiresAt] = useState(null);
+  // Re-read when the sign-in changes (config/ is only readable when signed in). Owner emails skip
+  // the Player Core paywall (lib/owner-access.mjs); everyone else keeps the default: ON unless the
+  // doc says false.
   useEffect(() => {
+    if (isOwnerUser(authUser)) setPlayerCoreEnforcementEnabled(false);
+    if (!authUser) return;
+    let cancelled = false;
     getDoc(doc(db, "config", "appSettings"))
       .then((snap) => {
-        if (snap.exists() && snap.data().playerCoreEnforcementEnabled === false) {
-          setPlayerCoreEnforcementEnabled(false);
-        }
+        const cfg = snap.exists() ? snap.data() : {};
+        if (!cancelled) setPlayerCoreEnforcementEnabled(!(cfg.playerCoreEnforcementEnabled === false) && !isOwnerUser(authUser, cfg.ownerEmails));
       })
       .catch((err) => console.error("Loading Player Core enforcement flag failed:", err));
-  }, []);
+    return () => { cancelled = true; };
+  }, [authUser]);
 
   function hasActiveCoreAccess() {
     if (!playerCoreEnforcementEnabled) return true;

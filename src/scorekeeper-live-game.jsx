@@ -31,6 +31,7 @@ import { getMessaging, getToken, onMessage, isSupported } from "firebase/messagi
 import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, inkFor } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
+import { isOwnerUser } from "./lib/owner-access.mjs";
 import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -9065,7 +9066,9 @@ export default function App() {
     let cancelled = false;
     getDoc(doc(db, "config", "appSettings"))
       .then((snap) => {
-        if (!cancelled) setEnforcementEnabled(snap.exists() && snap.data().subscriptionEnforcementEnabled === true);
+        const cfg = snap.exists() ? snap.data() : {};
+        // Owner pass: owner emails skip the coach paywall (lib/owner-access.mjs).
+        if (!cancelled) setEnforcementEnabled(cfg.subscriptionEnforcementEnabled === true && !isOwnerUser(auth.currentUser, cfg.ownerEmails));
       })
       .catch((err) => console.error("Loading enforcement flag failed:", err));
     return () => { cancelled = true; };
