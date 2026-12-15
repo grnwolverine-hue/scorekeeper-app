@@ -9056,15 +9056,20 @@ export default function App() {
   // Missing entirely, or set to anything other than true, means enforcement
   // stays off — every hasActiveSubscription() check across the app passes
   // regardless of what's actually on a team's subscription fields.
+  // Read again whenever the sign-in changes: config/ is only readable when signed in, so a read made
+  // while signed out failed and left enforcement off for the whole visit (signing in fresh skipped the
+  // coach paywall). Fixed Dec 15.
+  const authUid = authUser ? authUser.uid : null;
   useEffect(() => {
+    if (!authUid) return;
+    let cancelled = false;
     getDoc(doc(db, "config", "appSettings"))
       .then((snap) => {
-        if (snap.exists() && snap.data().subscriptionEnforcementEnabled === true) {
-          setEnforcementEnabled(true);
-        }
+        if (!cancelled) setEnforcementEnabled(snap.exists() && snap.data().subscriptionEnforcementEnabled === true);
       })
       .catch((err) => console.error("Loading enforcement flag failed:", err));
-  }, []);
+    return () => { cancelled = true; };
+  }, [authUid]);
 
   // A shared, growing reference list of cities and leagues/tournaments for
   // the My Schedule location picker — fetched once, since it's meant to be
