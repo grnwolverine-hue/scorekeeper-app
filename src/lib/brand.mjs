@@ -23,6 +23,7 @@ export const BRAND_PLAN_ALIASES = Object.freeze({
 
 // Every paid plan key in the code (after aliasing).
 export const PAID_PLANS = Object.freeze([
+  "coach_active", // derived by brandPlansForTeam: the team has an active or unexpired promo subscription
   "coach_monthly",
   "coach_yearly",
   "coach_tourny_pass",
@@ -84,3 +85,20 @@ export function normalizeBrand(raw) {
   if (BRAND_MODES.includes(raw.mode)) out.mode = raw.mode;
   return Object.keys(out).length ? out : null;
 }
+
+// Teams don't store which plan they bought, only subscriptionStatus / promoExpiresAt, so the plan keys
+// are worked out (Jamie's call, Dec 15):
+//   - status "active", or "promo" with promoExpiresAt today or later -> a coach plan ("coach_active")
+//   - the team's league has licensed: true                             -> League Core ("league_full_core")
+// today: "YYYY-MM-DD" (defaults to now), the same format the app stores promoExpiresAt in.
+export function brandPlansForTeam({ subscriptionStatus, promoExpiresAt, leagueLicensed } = {}, today) {
+  const day = today || new Date().toISOString().slice(0, 10);
+  const plans = [];
+  const promoOk = subscriptionStatus === "promo" && typeof promoExpiresAt === "string" && !!promoExpiresAt && promoExpiresAt >= day;
+  if (subscriptionStatus === "active" || promoOk) plans.push("coach_active");
+  if (leagueLicensed === true) plans.push("league_full_core");
+  return plans;
+}
+
+// The logo (and later features) is only locked while subscription enforcement is on, like every other paid check.
+export const brandFeatureOpen = (feature, plans, enforcementEnabled) => !enforcementEnabled || canUseBrand(feature, plans);

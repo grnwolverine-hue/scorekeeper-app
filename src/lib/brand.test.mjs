@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
+import { BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -80,6 +80,37 @@ t("normalizeBrand", () => {
   assert.deepEqual(normalizeBrand({ primary: "#1e40af", secondary: "#ffffff", mode: "sun" }), { primary: "#1E40AF", secondary: "#FFFFFF", mode: "sun" });
   assert.deepEqual(normalizeBrand({ primary: "#1e40af", secondary: "blue", mode: "neon" }), { primary: "#1E40AF" });
   assert.equal(normalizeBrand({ primary: "#12", mode: "x" }), null);
+});
+
+t("brandPlansForTeam", () => {
+  const D = "2026-12-15";
+  assert.deepEqual(brandPlansForTeam({}, D), []);
+  assert.deepEqual(brandPlansForTeam(undefined, D), []);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "inactive" }, D), []);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "active" }, D), ["coach_active"]);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "promo", promoExpiresAt: "2026-12-15" }, D), ["coach_active"]);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "promo", promoExpiresAt: "2026-12-14" }, D), []);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "promo" }, D), []);
+  assert.deepEqual(brandPlansForTeam({ leagueLicensed: true }, D), ["league_full_core"]);
+  assert.deepEqual(brandPlansForTeam({ leagueLicensed: "yes" }, D), []);
+  assert.deepEqual(brandPlansForTeam({ subscriptionStatus: "active", leagueLicensed: true }, D), ["coach_active", "league_full_core"]);
+});
+
+t("team logo access from team data", () => {
+  const D = "2026-12-15";
+  assert.equal(canUseBrand("teamLogo", brandPlansForTeam({ subscriptionStatus: "active" }, D)), true);
+  assert.equal(canUseBrand("teamLogo", brandPlansForTeam({ leagueLicensed: true }, D)), true);
+  assert.equal(canUseBrand("teamLogo", brandPlansForTeam({ subscriptionStatus: "inactive" }, D)), false);
+  // a coach subscription alone doesn't unlock league-only features
+  assert.equal(canUseBrand("leagueBranding", brandPlansForTeam({ subscriptionStatus: "active" }, D)), false);
+});
+
+t("brandFeatureOpen: everything open while enforcement is off", () => {
+  assert.equal(brandFeatureOpen("teamLogo", [], false), true);
+  assert.equal(brandFeatureOpen("teamLogo", [], undefined), true);
+  assert.equal(brandFeatureOpen("teamLogo", [], true), false);
+  assert.equal(brandFeatureOpen("teamLogo", ["coach_active"], true), true);
+  assert.equal(brandFeatureOpen("teamColours", [], true), true);
 });
 
 console.log(`${n} tests passed`);

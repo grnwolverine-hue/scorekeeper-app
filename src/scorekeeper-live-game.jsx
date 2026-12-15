@@ -29,6 +29,7 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
+import { brandPlansForTeam, brandFeatureOpen } from "./lib/brand.mjs";
 import { C, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -3897,6 +3898,7 @@ function TeamLeaguePanel({
   onRequestWithdrawn,
   onJoined,
   onLeft,
+  logoOpen = true,
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -3955,7 +3957,7 @@ function TeamLeaguePanel({
   }, [teamLeagueId, teamId]);
 
   async function submitLogoToLeague(file) {
-    if (!file) return;
+    if (!file || !logoOpen) return;
     setLogoBusy(true);
     setLogoError(null);
     try {
@@ -4115,6 +4117,7 @@ function TeamLeaguePanel({
                 {leagueLogoUrl ? "Logo on file with the league" : "No logo submitted yet"}
               </span>
             </div>
+            {logoOpen && (
             <label
               style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
               className="rounded-xl px-4 py-3 text-sm font-medium shrink-0 cursor-pointer"
@@ -4128,7 +4131,13 @@ function TeamLeaguePanel({
                 className="hidden"
               />
             </label>
+            )}
           </div>
+          {!logoOpen && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+              Team logos come with a coach plan, or a League or Tournament Core or Pro plan.
+            </div>
+          )}
           {logoError && (
             <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
               {logoError}
@@ -9095,6 +9104,7 @@ export default function App() {
   const [myScheduleLinkId, setMyScheduleLinkId] = useState(null); // My Calendar entry this game was started from
   const [teamDivisionId, setTeamDivisionId] = useState(null);
   const [teamLeagueName, setTeamLeagueName] = useState("");
+  const [teamLeagueLicensed, setTeamLeagueLicensed] = useState(false); // leagues/{id}.licensed, used for brand features
   const [teamPendingLeagueId, setTeamPendingLeagueId] = useState(null);
   const [teamPendingDivisionId, setTeamPendingDivisionId] = useState(null);
   const [teamPendingLeagueName, setTeamPendingLeagueName] = useState("");
@@ -9805,6 +9815,22 @@ export default function App() {
 
   const [logoSaveState, setLogoSaveState] = useState(null); // null | "saving" | "saved" | "error"
   const [logoSaveError, setLogoSaveError] = useState("");
+  // Whether the team's league is licensed (counts as League Core for brand features). Re-read on join/leave.
+  useEffect(() => {
+    if (!teamLeagueId) { setTeamLeagueLicensed(false); return; }
+    let cancelled = false;
+    getDoc(doc(db, "leagues", teamLeagueId))
+      .then((snap) => { if (!cancelled) setTeamLeagueLicensed(snap.exists() && snap.data().licensed === true); })
+      .catch((err) => { console.error("League licence lookup failed:", err); if (!cancelled) setTeamLeagueLicensed(false); });
+    return () => { cancelled = true; };
+  }, [teamLeagueId]);
+  // Team logo upload: coach plans, League/Tourn Core and Pro (lib/brand.mjs). Locked only while
+  // subscription enforcement is on. A logo already saved stays and keeps showing either way.
+  const teamLogoOpen = brandFeatureOpen(
+    "teamLogo",
+    brandPlansForTeam({ subscriptionStatus: mySubscriptionStatus, promoExpiresAt: myPromoExpiresAt, leagueLicensed: teamLeagueLicensed }),
+    enforcementEnabled
+  );
   // Saves (or clears, with null) the team logo on the team doc so it persists and everyone on
   // the team sees it. If the team is in a league, the small league copy is kept in step too.
   async function persistTeamLogo(dataUrl) {
@@ -9831,7 +9857,7 @@ export default function App() {
   async function handleLogoSelect(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || !teamLogoOpen) return;
     try {
       const dataUrl = await resizeLogoToDataUrl(file);
       setTeamLogo({ name: file.name, url: dataUrl });
@@ -9842,6 +9868,7 @@ export default function App() {
     }
   }
   function removeLogo() {
+    if (!teamLogoOpen) return; // keep a saved logo when the plan doesn't include logos
     setTeamLogo(null);
     persistTeamLogo(null);
   }
@@ -11194,9 +11221,15 @@ export default function App() {
                         {teamLogo.name}
                       </span>
                     </div>
+                    {teamLogoOpen && (
                     <button onClick={removeLogo} className="shrink-0">
                       <IconHit><X size={18} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
+                    )}
+                  </div>
+                ) : !teamLogoOpen ? (
+                  <div style={{ background: C.surfaceAlt, color: C.chalkDim, fontFamily: "Inter" }} className="w-full rounded-2xl px-4 py-4 text-sm">
+                    Team logos come with a coach plan, or a League or Tournament Core or Pro plan.
                   </div>
                 ) : (
                   <label
@@ -11225,6 +11258,7 @@ export default function App() {
                   teamPendingLeagueId={teamPendingLeagueId}
                   teamPendingDivisionId={teamPendingDivisionId}
                   teamPendingLeagueName={teamPendingLeagueName}
+                  logoOpen={teamLogoOpen}
                   onRequested={(leagueId, divisionId, leagueName) => {
                     setTeamPendingLeagueId(leagueId);
                     setTeamPendingDivisionId(divisionId);
