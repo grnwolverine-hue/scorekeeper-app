@@ -26,6 +26,7 @@ import {
   serverTimestamp,
   arrayUnion,
   arrayRemove,
+  onSnapshot,
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
@@ -41,6 +42,7 @@ import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
+import { BracketImageViewer } from "./bracket-image-viewer.jsx";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -8257,9 +8259,48 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
           )}
         </Card>
 
+        {tournament.bracketData && <BracketImageButton tournament={tournament} />}
         {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
       </div>
     </div>
+  );
+}
+
+// "Bracket image" button (Dec 15, 2026): opens the bracket as a picture, full screen, with live results
+// from tournaments/{id}/gameResults while it's open. Save or share it as a PNG from there.
+function BracketImageButton({ tournament }) {
+  const [open, setOpen] = useState(false);
+  const [results, setResults] = useState({});
+  useEffect(() => {
+    if (!open || !tournament || !tournament.id) return undefined;
+    let unsub = () => {};
+    try {
+      unsub = onSnapshot(
+        collection(db, "tournaments", tournament.id, "gameResults"),
+        (snap) => {
+          const next = {};
+          snap.docs.forEach((d) => (next[d.id] = d.data()));
+          setResults(next);
+        },
+        (err) => console.error("Bracket results load failed:", err)
+      );
+    } catch (err) {
+      console.error("Bracket results load failed:", err);
+    }
+    return () => unsub();
+  }, [open, tournament && tournament.id]);
+  if (!tournament || !tournament.bracketData) return null;
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        style={{ background: C.surfaceAlt, color: C.gold, border: "1px solid " + C.goldEdge, fontFamily: "Inter" }}
+        className="w-full rounded-xl py-3.5 text-sm font-semibold mb-3"
+      >
+        Bracket image
+      </button>
+      {open && <BracketImageViewer tournament={tournament} results={results} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

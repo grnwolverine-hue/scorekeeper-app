@@ -1,0 +1,141 @@
+/* Tournament bracket image: full-screen view + save/share as PNG (Dec 15, 2026).
+   Shared by Scorekeeper (organizer and coaches) and Basepath (players). The caller passes the
+   tournament doc and the live results; this file never talks to Firestore. */
+import React, { useState, useMemo } from "react";
+import { X, Plus, Minus } from "lucide-react";
+import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
+import { buildBracketSVG } from "./lib/bracket-image.mjs";
+
+const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
+
+export function bracketImage(tournament, results) {
+  const today = new Date().toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+  return buildBracketSVG({
+    type: tournament.bracketType,
+    data: tournament.bracketData,
+    results: results || {},
+    title: tournament.name || "Tournament",
+    subtitle: `Updated ${today}`,
+    colors: getThemeHex(),
+    logoDataUrl: DIAMOND_HQ_PLATE_LOGO,
+  });
+}
+
+// SVG → PNG at 2x (sharp on phones). Kept under ~16M pixels so older phones can draw it.
+export function svgToPngBlob({ svg, width, height }) {
+  return new Promise((resolve, reject) => {
+    const scale = Math.max(1, Math.min(2, Math.sqrt(16e6 / (width * height))));
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make the picture."))), "image/png");
+    };
+    img.onerror = () => reject(new Error("Couldn't draw the bracket."));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+export function BracketImageViewer({ tournament, results, onClose }) {
+  const [zoom, setZoom] = useState(1);
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const built = useMemo(() => {
+    try {
+      return { ...bracketImage(tournament, results), error: null };
+    } catch (err) {
+      return { error: err.message || "Couldn't draw the bracket." };
+    }
+  }, [tournament, results]);
+  const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
+  const count = Object.keys(results || {}).length;
+
+  async function saveOrShare() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const blob = await svgToPngBlob(built);
+      const name = `${fileSafe(tournament.name)}-bracket.png`;
+      const file = typeof File === "function" ? new File([blob], name, { type: "image/png" }) : null;
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: `${tournament.name || "Tournament"} bracket` });
+          setStatus("Shared.");
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return; // they closed the share sheet
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus("Saved to your downloads.");
+    } catch (err) {
+      setStatus(err.message || "Couldn't save the picture.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const btn = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
+  return (
+    <div style={{ background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
+      <div style={{ borderBottom: "1px solid " + C.border }} className="flex items-center gap-2 px-3 py-2">
+        <button onClick={onClose} style={btn} className="rounded-lg p-2" aria-label="Close">
+          <X size={18} />
+        </button>
+        <div className="flex-1 min-w-0">
+          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold truncate">
+            {tournament.name || "Tournament"} bracket
+          </div>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+            {count ? `${count} result${count === 1 ? "" : "s"} in · updates live` : "No results yet · updates live"}
+          </div>
+        </div>
+        <button onClick={() => setZoom((z) => Math.max(0.25, +(z / 1.25).toFixed(2)))} style={btn} className="rounded-lg p-2" aria-label="Zoom out">
+          <Minus size={18} />
+        </button>
+        <button onClick={() => setZoom((z) => Math.min(4, +(z * 1.25).toFixed(2)))} style={btn} className="rounded-lg p-2" aria-label="Zoom in">
+          <Plus size={18} />
+        </button>
+      </div>
+      <div className="flex-1 overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
+        {built.error ? (
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="p-6 text-sm text-center">
+            {built.error}
+          </div>
+        ) : (
+          <img
+            src={src}
+            alt={`${tournament.name || "Tournament"} bracket`}
+            // zoom 1 = fit the screen width; zoom in to read, then scroll around
+            style={{ width: `calc(${zoom * 100}% )`, maxWidth: "none", height: "auto", display: "block" }}
+          />
+        )}
+      </div>
+      <div style={{ borderTop: "1px solid " + C.border }} className="px-3 py-3">
+        {status && (
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2 text-center">
+            {status}
+          </div>
+        )}
+        <button
+          onClick={saveOrShare}
+          disabled={busy || !!built.error}
+          style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
+          className="w-full rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50"
+        >
+          {busy ? "Making picture…" : "Save or share picture"}
+        </button>
+      </div>
+    </div>
+  );
+}

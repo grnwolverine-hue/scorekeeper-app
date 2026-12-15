@@ -1,0 +1,312 @@
+// Tournament bracket image (Dec 15, 2026). Pure: builds an SVG string from the stored bracket + results.
+// The app shows it full screen and turns it into a PNG to save or share (see BracketImageViewer).
+//
+// Results: tournaments/{id}/gameResults/{key}
+//   elimination (key = game id "G3"):   { winner: "A" | "B", scoreA?, scoreB? }   (A/B = the game's teamA/teamB)
+//   round robin (key = rrGameKey(...)):  { scoreHome, scoreAway }
+// Round-robin games have no ids, so their key comes from where they sit: "R1-2", "Pool A:R1-2", "X:R1-1".
+
+export const rrGameKey = (prefix, round, index) => `${prefix || ""}R${round}-${index + 1}`;
+export const poolPrefix = (poolName) => `${poolName}:`;
+export const CROSS_POOL_PREFIX = "X:";
+
+const esc = (s) =>
+  String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const clip = (s, n) => {
+  const t = String(s == null ? "" : s);
+  return t.length > n ? t.slice(0, n - 1) + "…" : t;
+};
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+
+// ---------- elimination: who is in each slot, given results so far ----------
+
+function gameIndex(type, data) {
+  const games = {};
+  const add = (g) => g && g.id && (games[g.id] = g);
+  if (type === "singleElim") (data.rounds || []).forEach((r) => (r.games || []).forEach(add));
+  if (type === "doubleElim") {
+    (data.wbRounds || []).forEach((r) => (r.games || []).forEach(add));
+    (data.lbRounds || []).forEach((r) => (r.games || []).forEach(add));
+    add(data.grandFinal);
+  }
+  return games;
+}
+
+// The team name in a slot, or null if not decided yet.
+export function resolveTeam(slot, games, results, depth = 0) {
+  if (typeof slot === "string") return slot;
+  if (!slot || depth > 50) return null;
+  const pick = (id, wantWinner) => {
+    const g = games[id];
+    const r = results && results[id];
+    if (!g || !r || (r.winner !== "A" && r.winner !== "B")) return null;
+    const side = wantWinner ? r.winner : r.winner === "A" ? "B" : "A";
+    return resolveTeam(side === "A" ? g.teamA : g.teamB, games, results, depth + 1);
+  };
+  if (slot.winnerOf) return pick(slot.winnerOf, true);
+  if (slot.from) {
+    const m = /^L\((.+)\)$/.exec(slot.from);
+    return m ? pick(m[1], false) : null;
+  }
+  return null;
+}
+
+export function slotLabel(slot, games, results) {
+  const t = resolveTeam(slot, games, results);
+  if (t) return t;
+  if (slot && slot.winnerOf) return `Winner of ${slot.winnerOf}`;
+  if (slot && slot.from) {
+    const m = /^L\((.+)\)$/.exec(slot.from);
+    return m ? `Loser of ${m[1]}` : String(slot.from);
+  }
+  return "TBD";
+}
+
+// ---------- elimination layout: columns by round, each game centred on the games that feed it ----------
+
+export function layoutSection(rounds) {
+  const list = [];
+  (rounds || []).forEach((r, col) => (r.games || []).forEach((g) => list.push({ g, col })));
+  const ids = new Set(list.map((x) => x.g.id));
+  const feeders = (g) => [g.teamA, g.teamB].filter((s) => s && s.winnerOf && ids.has(s.winnerOf)).map((s) => s.winnerOf);
+  const fed = new Set(list.flatMap((x) => feeders(x.g)));
+  const byId = Object.fromEntries(list.map((x) => [x.g.id, x]));
+  const y = {};
+  let leaf = 0;
+  const place = (id, seen = new Set()) => {
+    if (y[id] != null || seen.has(id)) return y[id];
+    seen.add(id);
+    const f = feeders(byId[id].g);
+    if (!f.length) y[id] = leaf++;
+    else {
+      const ys = f.map((fid) => place(fid, seen));
+      y[id] = ys.reduce((a, b) => a + b, 0) / ys.length;
+    }
+    return y[id];
+  };
+  list.filter((x) => !fed.has(x.g.id)).forEach((x) => place(x.g.id));
+  list.forEach((x) => place(x.g.id)); // anything not reached from a root
+  // Column = after every game that feeds it, and never before its stored round. (The 9- and 10-team
+  // double-elim brackets are hand-built and store every game in "round 1", so the feeds decide.)
+  const colOf = {};
+  const col = (id, seen = new Set()) => {
+    if (colOf[id] != null) return colOf[id];
+    if (seen.has(id)) return byId[id].col;
+    seen.add(id);
+    const f = feeders(byId[id].g);
+    colOf[id] = Math.max(byId[id].col, ...f.map((fid) => col(fid, seen) + 1));
+    return colOf[id];
+  };
+  list.forEach((x) => (x.col = col(x.g.id)));
+  // keep games in one column at least one row apart
+  const byCol = {};
+  list.forEach((x) => (byCol[x.col] = byCol[x.col] || []).push(x.g.id));
+  Object.values(byCol).forEach((colIds) => {
+    colIds.sort((a, b) => y[a] - y[b]);
+    for (let i = 1; i < colIds.length; i++) if (y[colIds[i]] < y[colIds[i - 1]] + 1) y[colIds[i]] = y[colIds[i - 1]] + 1;
+  });
+  const rows = Math.max(0, ...Object.values(y)) + 1;
+  const cols = list.length ? Math.max(...list.map((x) => x.col)) + 1 : 0;
+  return { items: list.map((x) => ({ game: x.g, col: x.col, y: y[x.g.id] })), cols, rows };
+}
+
+// ---------- round robin standings ----------
+
+export function rrGamesWithKeys(type, data) {
+  const out = [];
+  if (type === "roundRobin") {
+    (data.rounds || []).forEach((r) => (r.games || []).forEach((g, i) => out.push({ ...g, round: r.round, key: rrGameKey("", r.round, i), group: "" })));
+  } else if (type === "roundRobinPools") {
+    (data.pools || []).forEach((p) =>
+      (p.rounds || []).forEach((r) => (r.games || []).forEach((g, i) => out.push({ ...g, round: r.round, key: rrGameKey(poolPrefix(p.name), r.round, i), group: p.name })))
+    );
+    Object.keys(data.crossPoolGamesByRound || {}).forEach((round) =>
+      (data.crossPoolGamesByRound[round] || []).forEach((g, i) => out.push({ ...g, round: Number(round), key: rrGameKey(CROSS_POOL_PREFIX, Number(round), i), group: "Cross-pool" }))
+    );
+  }
+  return out;
+}
+
+export function standings(teams, games, results) {
+  const t = {};
+  (teams || []).forEach((n) => (t[n] = { team: n, gp: 0, w: 0, l: 0, tie: 0, rf: 0, ra: 0 }));
+  games.forEach((g) => {
+    const r = results && results[g.key];
+    const h = num(r && r.scoreHome), a = num(r && r.scoreAway);
+    if (h == null || a == null) return;
+    [g.home, g.away].forEach((n) => (t[n] = t[n] || { team: n, gp: 0, w: 0, l: 0, tie: 0, rf: 0, ra: 0 }));
+    const H = t[g.home], A = t[g.away];
+    H.gp++; A.gp++;
+    H.rf += h; H.ra += a; A.rf += a; A.ra += h;
+    if (h > a) { H.w++; A.l++; } else if (a > h) { A.w++; H.l++; } else { H.tie++; A.tie++; }
+  });
+  return Object.values(t).sort((x, y) => y.w - x.w || x.l - y.l || (y.rf - y.ra) - (x.rf - x.ra) || x.team.localeCompare(y.team));
+}
+
+// ---------- SVG ----------
+
+const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
+const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
+const BOX_W = 196, ROW_H = 24, BOX_H = ROW_H * 2, COL_GAP = 44, ROW_UNIT = 78, PAD = 28;
+
+const elimRoundName = (i, total) => (total - i === 1 ? "Final" : total - i === 2 ? "Semifinals" : total - i === 3 ? "Quarterfinals" : `Round ${i + 1}`);
+
+function gameBox(x, y, game, games, results, C) {
+  const r = results && results[game.id];
+  const done = r && (r.winner === "A" || r.winner === "B");
+  const rows = [["A", game.teamA, r && r.scoreA], ["B", game.teamB, r && r.scoreB]];
+  let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(game.id)}</text>`;
+  s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
+  s += `<line x1="${x}" y1="${y + ROW_H}" x2="${x + BOX_W}" y2="${y + ROW_H}" stroke="${C.border}"/>`;
+  rows.forEach(([side, slot, score], i) => {
+    const decided = !!resolveTeam(slot, games, results);
+    const won = done && r.winner === side;
+    const lost = done && r.winner !== side;
+    const nameColor = won ? C.chalk : lost ? C.chalkDim : decided ? C.chalk : C.chalkDim;
+    const ty = y + ROW_H * i + 16;
+    s += `<text x="${x + 10}" y="${ty}" font-family="${FONT}" font-size="13" font-weight="${won ? 700 : 500}" fill="${nameColor}"${decided ? "" : ' font-style="italic"'}>${esc(clip(slotLabel(slot, games, results), 22))}</text>`;
+    if (num(score) != null) s += `<text x="${x + BOX_W - 10}" y="${ty}" text-anchor="end" font-family="${MONO}" font-size="13" font-weight="700" fill="${won ? C.gold : C.chalkDim}">${num(score)}</text>`;
+    else if (won) s += `<text x="${x + BOX_W - 10}" y="${ty}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${C.gold}">W</text>`;
+  });
+  return s + "</g>";
+}
+
+function elimSection(title, rounds, roundName, games, results, C, x0, y0) {
+  const lay = layoutSection(rounds);
+  const pos = {};
+  lay.items.forEach((it) => (pos[it.game.id] = { x: x0 + it.col * (BOX_W + COL_GAP), y: y0 + 50 + it.y * ROW_UNIT }));
+  let s = title ? `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(title)}</text>` : "";
+  for (let i = 0; i < lay.cols; i++)
+    s += `<text x="${x0 + i * (BOX_W + COL_GAP)}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${esc(roundName(i, lay.cols))}</text>`;
+  // connectors from each feeder to the slot it fills
+  lay.items.forEach((it) =>
+    [it.game.teamA, it.game.teamB].forEach((slot, si) => {
+      if (!slot || !slot.winnerOf || !pos[slot.winnerOf]) return;
+      const a = pos[slot.winnerOf], b = pos[it.game.id];
+      const x1 = a.x + BOX_W, y1 = a.y + BOX_H / 2, x2 = b.x, y2 = b.y + ROW_H * si + ROW_H / 2, mx = x1 + COL_GAP / 2;
+      s += `<path d="M${x1} ${y1} H${mx} V${y2} H${x2}" fill="none" stroke="${C.border}" stroke-width="2"/>`;
+    })
+  );
+  lay.items.forEach((it) => (s += gameBox(pos[it.game.id].x, pos[it.game.id].y, it.game, games, results, C)));
+  const width = lay.cols * (BOX_W + COL_GAP) - COL_GAP;
+  const height = 50 + (lay.rows - 1) * ROW_UNIT + BOX_H;
+  return { svg: s, width: Math.max(width, 0), height, pos };
+}
+
+function rrBlock(title, teams, games, results, C, x0, y0, width) {
+  let s = `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(title)}</text>`;
+  let y = y0 + 22;
+  if (teams && teams.length) {
+    const table = standings(teams, games, results);
+    const cols = [["GP", "gp"], ["W", "w"], ["L", "l"], ["T", "tie"], ["RF", "rf"], ["RA", "ra"]];
+    s += `<rect x="${x0}" y="${y}" width="${width}" height="${24 + table.length * 22 + 8}" rx="10" fill="${C.card}" stroke="${C.border}"/>`;
+    s += `<text x="${x0 + 12}" y="${y + 17}" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">TEAM</text>`;
+    cols.forEach(([h], i) => (s += `<text x="${x0 + width - 12 - (cols.length - 1 - i) * 38}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">${h}</text>`));
+    table.forEach((row, ri) => {
+      const ry = y + 24 + ri * 22 + 15;
+      s += `<text x="${x0 + 12}" y="${ry}" font-family="${FONT}" font-size="13" font-weight="${ri === 0 && row.gp ? 700 : 500}" fill="${C.chalk}">${esc(clip(row.team, 26))}</text>`;
+      cols.forEach(([, k], i) => (s += `<text x="${x0 + width - 12 - (cols.length - 1 - i) * 38}" y="${ry}" text-anchor="end" font-family="${MONO}" font-size="13" fill="${k === "w" ? C.gold : C.chalk}">${row[k]}</text>`));
+    });
+    y += 24 + table.length * 22 + 8 + 18;
+  }
+  const byRound = {};
+  games.forEach((g) => (byRound[g.round] = byRound[g.round] || []).push(g));
+  Object.keys(byRound).sort((a, b) => a - b).forEach((round) => {
+    s += `<text x="${x0}" y="${y + 12}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">Round ${esc(round)}</text>`;
+    y += 18;
+    byRound[round].forEach((g) => {
+      const r = results && results[g.key];
+      const h = num(r && r.scoreHome), a = num(r && r.scoreAway);
+      const done = h != null && a != null;
+      s += `<rect x="${x0}" y="${y}" width="${width}" height="26" rx="6" fill="${C.card}" stroke="${C.border}"/>`;
+      const awayWon = done && a > h, homeWon = done && h > a;
+      s += `<text x="${x0 + 10}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 18))}</text>`;
+      s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
+      s += `<text x="${x0 + width - 10}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 18))}</text>`;
+      y += 30;
+    });
+    y += 8;
+  });
+  return { svg: s, height: y - y0 };
+}
+
+const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double elimination", roundRobin: "Round robin", roundRobinPools: "Round robin (pools)" };
+
+/**
+ * Build the bracket image.
+ * @param {object} p
+ * @param {string} p.type      tournaments/{id}.bracketType
+ * @param {object} p.data      tournaments/{id}.bracketData
+ * @param {object} p.results   { [key]: result } from tournaments/{id}/gameResults
+ * @param {string} p.title     tournament name
+ * @param {object} p.colors    real hex colours (getThemeHex() or THEME_DEFAULTS)
+ * @param {string} [p.subtitle] e.g. "Updated Dec 15, 2026"
+ * @param {string} [p.logoDataUrl] small logo for the footer
+ * @returns {{ svg: string, width: number, height: number }}
+ */
+export function buildBracketSVG({ type, data, results = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+  if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
+  const games = gameIndex(type, data);
+  const headerH = 78;
+  let body = "", w = 0, h = 0;
+  if (type === "singleElim") {
+    const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
+    body = sec.svg; w = sec.width; h = sec.height;
+  } else if (type === "doubleElim") {
+    const wb = elimSection("WINNERS BRACKET", data.wbRounds, (i) => `Round ${i + 1}`, games, results, C, PAD, PAD + headerH);
+    const lbY = PAD + headerH + wb.height + 46;
+    const lb = elimSection("LOSERS BRACKET", data.lbRounds, (i) => `Round ${i + 1}`, games, results, C, PAD, lbY);
+    const gfX = PAD + Math.max(wb.width, lb.width) + COL_GAP;
+    const gfY = PAD + headerH + Math.max(50, (wb.height + 46 + lb.height) / 2 - BOX_H);
+    body = wb.svg + lb.svg;
+    body += `<text x="${gfX}" y="${gfY - 24}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">CHAMPIONSHIP</text>`;
+    if (data.grandFinal) {
+      body += gameBox(gfX, gfY, data.grandFinal, games, results, C);
+      const gfR = results[data.grandFinal.id];
+      const lbChampWon = gfR && gfR.winner === "B";
+      if (data.bracketReset) {
+        const reset = { id: data.bracketReset.id, teamA: data.grandFinal.teamA, teamB: data.grandFinal.teamB };
+        const ry = gfY + BOX_H + 44;
+        body += `<text x="${gfX}" y="${ry - 22}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">${lbChampWon ? "Bracket reset" : "If needed (LB champion wins " + esc(data.grandFinal.id) + ")"}</text>`;
+        body += gameBox(gfX, ry, reset, { ...games, [reset.id]: reset }, results, C);
+      }
+    }
+    w = gfX + BOX_W - PAD; h = wb.height + 46 + lb.height;
+  } else if (type === "roundRobin") {
+    const all = rrGamesWithKeys(type, data);
+    const teams = data.seeds || [...new Set(all.flatMap((g) => [g.home, g.away]))];
+    const blk = rrBlock("STANDINGS", teams, all, results, C, PAD, PAD + headerH, 420);
+    body = blk.svg; w = 420; h = blk.height;
+  } else {
+    const all = rrGamesWithKeys(type, data);
+    const colW = 400, gap = 36;
+    let x = PAD, maxH = 0;
+    (data.pools || []).forEach((p) => {
+      const blk = rrBlock(String(p.name).toUpperCase(), p.teams, all.filter((g) => g.group === p.name), results, C, x, PAD + headerH, colW);
+      body += blk.svg; maxH = Math.max(maxH, blk.height); x += colW + gap;
+    });
+    const cross = all.filter((g) => g.group === "Cross-pool");
+    if (cross.length) {
+      const blk = rrBlock("CROSS-POOL GAMES", null, cross, results, C, x, PAD + headerH, colW);
+      body += blk.svg; maxH = Math.max(maxH, blk.height); x += colW + gap;
+    }
+    w = x - gap - PAD; h = maxH;
+  }
+  const width = Math.max(Math.ceil(w + PAD * 2), 460);
+  const footerH = 46;
+  const height = Math.ceil(PAD + headerH + h + 30 + footerH);
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+  svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
+  svg += `<text x="${PAD}" y="${PAD + 26}" font-family="${FONT}" font-size="26" font-weight="800" fill="${C.chalk}">${esc(clip(title, 48))}</text>`;
+  const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
+  svg += `<text x="${PAD}" y="${PAD + 50}" font-family="${FONT}" font-size="13" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, rrNote].filter(Boolean).join(" · "))}</text>`;
+  svg += `<line x1="${PAD}" y1="${PAD + 64}" x2="${width - PAD}" y2="${PAD + 64}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  svg += body;
+  const fy = height - footerH + 8;
+  svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
+  if (logoDataUrl) svg += `<image x="${PAD}" y="${fy}" width="30" height="30" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/>`;
+  svg += `<text x="${PAD + (logoDataUrl ? 40 : 0)}" y="${fy + 20}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.gold}">DiamondHQ</text>`;
+  svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
+  svg += "</svg>";
+  return { svg, width, height };
+}
