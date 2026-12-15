@@ -2,6 +2,30 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ADDED Dec 2026 (brand step 7): optional brand { primary, secondary, mode } on
+    // teams, leagues and leagues/{id}/teams. Colours must be 7-character hex
+    // ("#" + 6 hex digits); mode is dark, light or sun; brand may be removed (null).
+    // Who may write it is unchanged: the same people who can save logoDataUrl.
+    function isBrandHex(v) {
+      return v is string && v.matches('^#[0-9A-Fa-f]{6}$');
+    }
+    function validBrand(b) {
+      return b == null || (
+        b is map &&
+        b.keys().hasOnly(["primary", "secondary", "mode"]) &&
+        (!("primary" in b) || isBrandHex(b.primary)) &&
+        (!("secondary" in b) || isBrandHex(b.secondary)) &&
+        (!("mode" in b) || b.mode in ["dark", "light", "sun"])
+      );
+    }
+    function brandCreateOk() {
+      return validBrand(request.resource.data.get("brand", null));
+    }
+    function brandUpdateOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(["brand"]) ||
+        validBrand(request.resource.data.get("brand", null));
+    }
+
     // CHANGED Nov 29: owners can no longer write their own Player Core
     // subscription fields. Those are set only by the Stripe webhook (admin
     // SDK, bypasses rules) or by hand in the Firebase Console.
@@ -79,13 +103,15 @@ service cloud.firestore {
         request.resource.data.get("subscriptionStatus", "inactive") == "inactive" &&
         request.resource.data.get("subscriptionTier", "basic") == "basic" &&
         request.resource.data.get("promoExpiresAt", null) == null &&
-        !("subscriptionExpiresAt" in request.resource.data);
+        !("subscriptionExpiresAt" in request.resource.data) &&
+        brandCreateOk();
 
       // CHANGED Nov 29: coaches can edit their team but not its subscription
       // fields or createdBy. Those are set by the webhook or in the Console.
       allow update: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy"]);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy"]) &&
+        brandUpdateOk();
       allow delete: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
 
@@ -250,7 +276,8 @@ service cloud.firestore {
       allow create: if request.auth != null &&
         exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email)) &&
         request.resource.data.createdBy == request.auth.uid &&
-        request.resource.data.get("licensed", false) == false;
+        request.resource.data.get("licensed", false) == false &&
+        brandCreateOk();
       // Managers can update anything about their league EXCEPT "licensed" —
       // that field controls whether real-game stat import into Basepath is
       // unlocked for this league's players, which is a paid licensing deal
@@ -259,7 +286,8 @@ service cloud.firestore {
       // outright, so there's no client path to self-grant it.
       allow update: if request.auth != null &&
         exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["licensed"]);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["licensed"]) &&
+        brandUpdateOk();
       allow delete: if request.auth != null &&
         exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
 
@@ -316,14 +344,15 @@ service cloud.firestore {
         allow create: if request.auth != null &&
           get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
           exists(/databases/$(database)/documents/leagues/$(leagueId)/teamRequests/$(teamId)) &&
-          get(/databases/$(database)/documents/leagues/$(leagueId)/teamRequests/$(teamId)).data.status == "approved";
+          get(/databases/$(database)/documents/leagues/$(leagueId)/teamRequests/$(teamId)).data.status == "approved" &&
+          brandCreateOk();
         allow update: if request.auth != null && (
           exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
           (
             exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
           )
-        );
+        ) && brandUpdateOk();
         allow delete: if request.auth != null && (
           exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
           (
