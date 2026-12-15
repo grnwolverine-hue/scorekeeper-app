@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
+import { UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -171,6 +171,40 @@ t("pickBrandLayer: highest priority, then newest; empty = defaults", () => {
   assert.equal(pickBrandLayer([league, team]).gold, "#222222");
   assert.deepEqual(pickBrandLayer([team, leagueNoBrand]), {}); // league screen without a brand = today's colours
   assert.equal(pickBrandLayer([team, { priority: 1, seq: 9, overrides: { gold: "#333333" } }]).gold, "#333333");
+});
+
+t("uniform colours: 12, unique, valid hex", () => {
+  assert.equal(UNIFORM_COLOURS.length, 12);
+  assert.equal(new Set(UNIFORM_COLOURS.map((c) => c.hex)).size, 12);
+  for (const c of UNIFORM_COLOURS) assert.ok(isBrandHex(c.hex), c.name);
+});
+
+t("every preset gives a readable accent with readable ink", () => {
+  for (const c of UNIFORM_COLOURS) {
+    const o = brandThemeOverrides({ primary: c.hex });
+    assert.ok(contrast(o.accent, PAGE_BG) >= MIN_ACCENT_CONTRAST, c.name);
+    assert.ok(contrast(o.accent, o.inkOnAccent) >= 4.4, c.name);
+  }
+});
+
+t("cleanHexInput", () => {
+  assert.equal(cleanHexInput("1e3a8a"), "#1E3A8A");
+  assert.equal(cleanHexInput(" #1e3a8a "), "#1E3A8A");
+  assert.equal(cleanHexInput("#fc0"), "#FFCC00");
+  for (const bad of ["", "#", "#1e3a8", "1e3a8a1", "#zzzzzz", null, undefined]) assert.equal(cleanHexInput(bad), null, String(bad));
+});
+
+t("brandWithColour keeps the rest", () => {
+  assert.deepEqual(brandWithColour(null, "primary", "#1d4ed8"), { primary: "#1D4ED8" });
+  assert.deepEqual(brandWithColour({ primary: "#1D4ED8", mode: "sun" }, "secondary", "ffffff"), { primary: "#1D4ED8", secondary: "#FFFFFF", mode: "sun" });
+  assert.deepEqual(brandWithColour({ primary: "#1D4ED8" }, "primary", "nope"), { primary: "#1D4ED8" });
+  assert.equal(brandWithColour(null, "tertiary", "#111111"), null);
+});
+
+t("brandResetPrimary", () => {
+  assert.equal(brandResetPrimary({ primary: "#1D4ED8" }), null);
+  assert.deepEqual(brandResetPrimary({ primary: "#1D4ED8", secondary: "#FFFFFF" }), { secondary: "#FFFFFF" });
+  assert.equal(brandResetPrimary(null), null);
 });
 
 console.log(`${n} tests passed`);

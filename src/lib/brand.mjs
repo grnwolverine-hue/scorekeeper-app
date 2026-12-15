@@ -172,3 +172,43 @@ export function pickBrandLayer(layers) {
   for (const l of layers) if (!top || l.priority > top.priority || (l.priority === top.priority && l.seq > top.seq)) top = l;
   return top ? top.overrides : {};
 }
+
+// ---------- Brand step 7: team colour picker ----------
+// 12 common uniform colours, in the order shown (4 across, 3 rows).
+export const UNIFORM_COLOURS = Object.freeze([
+  { name: "Black", hex: "#111111" },
+  { name: "White", hex: "#FFFFFF" },
+  { name: "Grey", hex: "#8A8D8F" },
+  { name: "Navy", hex: "#1F2A44" },
+  { name: "Royal", hex: "#1D4ED8" },
+  { name: "Sky", hex: "#7FB2E5" },
+  { name: "Red", hex: "#C8102E" },
+  { name: "Maroon", hex: "#7A1F2B" },
+  { name: "Orange", hex: "#F26B1D" },
+  { name: "Gold", hex: "#D4AF37" },
+  { name: "Green", hex: "#18794E" },
+  { name: "Purple", hex: "#5B2C83" },
+]);
+
+// What a person types in the hex box -> "#RRGGBB", or null if it isn't a full colour yet.
+// Accepts "1e3a8a", "#1e3a8a", " #1E3A8A " and the 3-digit short form "#fc0".
+export function cleanHexInput(text) {
+  let t = String(text == null ? "" : text).trim().replace(/^#/, "");
+  if (/^[0-9A-Fa-f]{3}$/.test(t)) t = t.split("").map((c) => c + c).join("");
+  return /^[0-9A-Fa-f]{6}$/.test(t) ? "#" + t.toUpperCase() : null;
+}
+
+// The brand after picking a colour. which: "primary" | "secondary". mode and the other colour are kept.
+export function brandWithColour(brand, which, hex) {
+  const b = normalizeBrand(brand) || {};
+  const h = cleanHexInput(hex);
+  if (!h || (which !== "primary" && which !== "secondary")) return Object.keys(b).length ? b : null;
+  return { ...b, [which]: h };
+}
+
+// "Reset to gold": the accent goes back to gold; the second colour and mode are kept.
+export function brandResetPrimary(brand) {
+  const b = { ...(normalizeBrand(brand) || {}) };
+  delete b.primary;
+  return Object.keys(b).length ? b : null;
+}

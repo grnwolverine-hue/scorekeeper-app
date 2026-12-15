@@ -29,7 +29,7 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
-import { brandPlansForTeam, brandFeatureOpen, normalizeBrand } from "./lib/brand.mjs";
+import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, inkFor } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
@@ -8874,6 +8874,101 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
   return <LeagueDashboard leagueId={myLeagueId} myUid={authUser.uid} onExit={exit} />;
 }
 
+/* ---------- Team colours (brand step 7): under Team logo in the lineup "Us" tab ---------- */
+// Big preset swatches for the main and second colour, plus a hex box. The main colour becomes the
+// app's accent right away; "Reset to gold" puts the accent back. Saving is done by the parent.
+export function TeamColoursPicker({ brand, onPick, onReset, saveState, error }) {
+  const [which, setWhich] = useState("primary");
+  const current = (brand && brand[which]) || null;
+  const [hexText, setHexText] = useState(current || "");
+  useEffect(() => { setHexText(current || ""); }, [current, which]);
+  const typed = cleanHexInput(hexText);
+  const label = { primary: "Main colour", secondary: "Second colour" };
+  return (
+    <div className="mt-5">
+      <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team colours</div>
+      <div className="flex gap-2 mb-3" role="group" aria-label="Which colour">
+        {["primary", "secondary"].map((w) => {
+          const on = which === w;
+          const sw = brand && brand[w];
+          return (
+            <button
+              key={w}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setWhich(w)}
+              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : C.card, color: on ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (on ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
+              className="flex items-center justify-center gap-2 px-3"
+            >
+              <span style={{ width: 22, height: 22, borderRadius: 6, background: sw || "transparent", border: sw ? "1px solid rgba(255,255,255,0.35)" : "1.5px dashed " + (on ? INK_ON_GOLD : C.chalkDim) }} />
+              {label[w]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-4 gap-2" role="group" aria-label={label[which] + " presets"}>
+        {UNIFORM_COLOURS.map((c) => {
+          const on = current === c.hex;
+          return (
+            <button
+              key={c.hex}
+              type="button"
+              aria-pressed={on}
+              aria-label={c.name}
+              onClick={() => onPick(which, c.hex)}
+              style={{ minHeight: 64, borderRadius: 16, background: c.hex, color: inkFor(c.hex), border: on ? "3px solid #F2F3F5" : "1px solid rgba(255,255,255,0.22)", boxShadow: on ? "0 0 0 2px " + C.bg + " inset" : "none", fontFamily: "Inter", fontWeight: 600, fontSize: 13 }}
+              className="flex items-end justify-center pb-1.5"
+            >
+              {c.name}
+            </button>
+          );
+        })}
+      </div>
+      <form
+        className="flex gap-2 mt-3"
+        onSubmit={(e) => { e.preventDefault(); if (typed) onPick(which, typed); }}
+      >
+        <div style={{ ...SCREEN_CARD, borderRadius: 14, minHeight: 56 }} className="flex-1 flex items-center gap-2 px-3">
+          <span style={{ width: 28, height: 28, borderRadius: 8, background: typed || "transparent", border: typed ? "1px solid rgba(255,255,255,0.35)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
+          <input
+            value={hexText}
+            onChange={(e) => setHexText(e.target.value)}
+            placeholder="#1E3A8A"
+            inputMode="text"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={7}
+            aria-label={label[which] + " hex code"}
+            style={{ background: "transparent", color: "#F2F3F5", fontFamily: "IBM Plex Mono", fontSize: 17, outline: "none" }}
+            className="w-full min-w-0"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={!typed || typed === current}
+          style={{ minHeight: 56, minWidth: 88, borderRadius: 14, background: typed && typed !== current ? BOARD_ACCENT : C.control, color: typed && typed !== current ? INK_ON_GOLD : C.chalkDim, border: "1px solid " + (typed && typed !== current ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
+        >
+          Use
+        </button>
+      </form>
+      {brand && brand.primary && (
+        <button
+          type="button"
+          onClick={onReset}
+          style={{ ...SCREEN_CARD, width: "100%", minHeight: 56, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
+          className="mt-3"
+        >
+          Reset to gold
+        </button>
+      )}
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
+        {saveState === "saving" ? "Saving…" : saveState === "error" ? <span style={{ color: "#FF7B7B" }}>{error}</span> : saveState === "saved" ? "Saved to your team." : "The main colour is used across the app for your team."}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [teamBrand, setTeamBrand] = useState(null); // teams/{teamId}.brand (brand step 6)
@@ -9829,6 +9924,33 @@ export default function App() {
   const [exportCode, setExportCode] = useState(null);
   const [publishError, setPublishError] = useState(null);
 
+  // Team colours (brand step 7). Same people as the logo: a coach on the team (enforced by Firestore rules).
+  const [brandSaveState, setBrandSaveState] = useState(null); // null | "saving" | "saved" | "error"
+  const [brandSaveError, setBrandSaveError] = useState("");
+  async function persistTeamBrand(next) {
+    const prev = teamBrand;
+    setTeamBrand(next); // the accent changes right away
+    if (!teamId) return; // no team yet: on screen only, like the logo
+    setBrandSaveState("saving");
+    setBrandSaveError("");
+    try {
+      await setDoc(doc(db, "teams", teamId), { brand: next || null }, { mergeFields: ["brand"] });
+      setBrandSaveState("saved");
+    } catch (err) {
+      console.error("Saving team colours failed:", err);
+      setTeamBrand(prev);
+      setBrandSaveState("error");
+      setBrandSaveError(err?.code === "permission-denied" ? "Only a coach on this team can change team colours." : "Couldn't save the colours — try again.");
+      return;
+    }
+    if (teamLeagueId) {
+      try {
+        await setDoc(doc(db, "leagues", teamLeagueId, "teams", teamId), { brand: next || null }, { mergeFields: ["brand"] });
+      } catch (err) {
+        console.error("League colour sync failed:", err);
+      }
+    }
+  }
   const [leagueLogoVersion, setLeagueLogoVersion] = useState(0); // bumps after the league copy is saved
   const [logoSaveState, setLogoSaveState] = useState(null); // null | "saving" | "saved" | "error"
   const [logoSaveError, setLogoSaveError] = useState("");
@@ -11276,6 +11398,15 @@ export default function App() {
                 <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
                   {logoSaveState === "saving" ? "Saving…" : logoSaveState === "error" ? <span style={{ color: "#FF7B7B" }}>{logoSaveError}</span> : teamId ? "Saved to your team — it stays after you close the app and shows for everyone on the team." : "Join or create a team to save this logo."}
                 </div>
+                {(!teamId || myTeamRole === "coach") && (
+                  <TeamColoursPicker
+                    brand={teamBrand}
+                    onPick={(which, hex) => persistTeamBrand(brandWithColour(teamBrand, which, hex))}
+                    onReset={() => persistTeamBrand(brandResetPrimary(teamBrand))}
+                    saveState={brandSaveState}
+                    error={brandSaveError}
+                  />
+                )}
               </div>
 
               ) : null}
