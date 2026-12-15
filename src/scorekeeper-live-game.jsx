@@ -43,7 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer } from "./bracket-image-viewer.jsx";
-import { allBracketGames, computeSchedule, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR } from "./lib/bracket-image.mjs";
+import { allBracketGames, computeSchedule, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -8328,6 +8328,8 @@ const addMinutes = (when, n) => {
 export function TournamentGameTimes({ tournament, onLength }) {
   const [open, setOpen] = useState(false);
   const entries = useTournamentMap(tournament.id, "schedule", true);
+  const results = useTournamentMap(tournament.id, "gameResults", true);
+  const [scoreEdit, setScoreEdit] = useState(null); // { key, first, second }
   const [savingKey, setSavingKey] = useState(null);
   const [lateKey, setLateKey] = useState(null);
   const [lateWhen, setLateWhen] = useState("");
@@ -8367,6 +8369,43 @@ export function TournamentGameTimes({ tournament, onLength }) {
     }
   }
 
+  // Organizer enters or fixes any result (Dec 15). Coaches report theirs from Scorekeeper at game end.
+  async function saveResult(key, kind, first, second) {
+    setErr(null);
+    const r = resultFromScore(kind, first, second);
+    if (!r) {
+      setErr(kind === "elim" ? "Enter both scores. Bracket games need a winner (no ties)." : "Enter both scores.");
+      return;
+    }
+    setSavingKey(key);
+    try {
+      await setDoc(doc(db, "tournaments", tournament.id, "gameResults", key), {
+        ...r,
+        reportedBy: "organizer",
+        reportedByUid: (auth.currentUser && auth.currentUser.uid) || null,
+        reportedAt: serverTimestamp(),
+      });
+      setScoreEdit(null);
+    } catch (e) {
+      console.error("Result save failed:", e);
+      setErr("Couldn't save that score. Try again.");
+    } finally {
+      setSavingKey(null);
+    }
+  }
+  async function clearResult(key) {
+    setErr(null);
+    setSavingKey(key);
+    try {
+      await deleteDoc(doc(db, "tournaments", tournament.id, "gameResults", key));
+    } catch (e) {
+      console.error("Result clear failed:", e);
+      setErr("Couldn't clear that score. Try again.");
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
   async function saveLength(n) {
     setErr(null);
     try {
@@ -8387,10 +8426,10 @@ export function TournamentGameTimes({ tournament, onLength }) {
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between" style={{ fontFamily: "Inter" }}>
         <div className="text-left">
           <div style={{ color: C.chalk }} className="text-sm font-semibold">
-            Game times
+            Game times &amp; scores
           </div>
           <div style={{ color: lateCount ? LATE_COLOUR : C.chalkDim }} className="text-xs">
-            {timed} of {games.length} games timed{lateCount ? ` · ${lateCount} moved` : ""} · {length}-min games
+            {timed} of {games.length} timed · {games.filter((g) => results[g.key]).length} final{lateCount ? ` · ${lateCount} moved` : ""} · {length}-min games
           </div>
         </div>
         {open ? <ChevronUp size={18} style={{ color: C.chalkDim }} /> : <ChevronDown size={18} style={{ color: C.chalkDim }} />}
@@ -8438,7 +8477,10 @@ export function TournamentGameTimes({ tournament, onLength }) {
                       <span style={{ color: C.gold }} className="font-semibold mr-1.5">
                         {/^G\d+$/.test(g.key) ? g.key : g.sub}
                       </span>
-                      {g.label}
+                      {(() => {
+                        const sd = gameSides(tournament.bracketType, tournament.bracketData, g.key, results);
+                        return sd ? `${sd.firstLabel} ${sd.kind === "rr" ? "@" : "vs"} ${sd.secondLabel}` : g.label;
+                      })()}
                     </span>
                     {savingKey === g.key && <span style={{ color: C.chalkDim }}>Saving…</span>}
                   </div>
@@ -8517,6 +8559,53 @@ export function TournamentGameTimes({ tournament, onLength }) {
                       )
                     )}
                   </div>
+                  {(() => {
+                    const sides = gameSides(tournament.bracketType, tournament.bracketData, g.key, results);
+                    if (!sides) return null;
+                    const r = results[g.key];
+                    const editing = scoreEdit && scoreEdit.key === g.key;
+                    const scoreIn = { ...input, width: 56, textAlign: "center" };
+                    if (r && !editing) {
+                      const fs = sides.kind === "rr" ? r.scoreAway : r.scoreA;
+                      const ss = sides.kind === "rr" ? r.scoreHome : r.scoreB;
+                      return (
+                        <div className="flex items-center gap-2 mt-2 text-xs" style={{ fontFamily: "Inter" }}>
+                          <span style={{ color: C.gold }} className="font-semibold">
+                            Final
+                          </span>
+                          <span style={{ color: C.chalk }} className="flex-1 truncate">
+                            {sides.firstLabel} {fs ?? (r.winner === "A" ? "W" : "L")} – {ss ?? (r.winner === "B" ? "W" : "L")} {sides.secondLabel}
+                            {r.reportedBy !== "organizer" && <span style={{ color: C.chalkDim }}> · coach</span>}
+                          </span>
+                          <button onClick={() => setScoreEdit({ key: g.key, first: fs ?? "", second: ss ?? "" })} style={{ color: C.chalkDim }} className="underline">
+                            Fix
+                          </button>
+                          <button onClick={() => clearResult(g.key)} style={{ color: C.chalkDim }} className="underline">
+                            Clear
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (!sides.ready) return null;
+                    const v = editing ? scoreEdit : { first: "", second: "" };
+                    const setV = (patch) => setScoreEdit({ key: g.key, first: v.first, second: v.second, ...patch });
+                    return (
+                      <div className="flex items-center gap-2 mt-2 text-xs" style={{ fontFamily: "Inter" }}>
+                        <span style={{ color: C.chalk }} className="flex-1 truncate text-right">
+                          {sides.firstLabel}
+                        </span>
+                        <input type="number" inputMode="numeric" min="0" value={v.first} onChange={(e) => setV({ first: e.target.value })} style={scoreIn} className="rounded-lg py-1.5 text-sm outline-none" aria-label={`${g.key} score for ${sides.firstLabel}`} />
+                        <span style={{ color: C.chalkDim }}>–</span>
+                        <input type="number" inputMode="numeric" min="0" value={v.second} onChange={(e) => setV({ second: e.target.value })} style={scoreIn} className="rounded-lg py-1.5 text-sm outline-none" aria-label={`${g.key} score for ${sides.secondLabel}`} />
+                        <span style={{ color: C.chalk }} className="flex-1 truncate">
+                          {sides.secondLabel}
+                        </span>
+                        <button onClick={() => saveResult(g.key, sides.kind, v.first, v.second)} style={{ background: C.gold, color: INK_ON_GOLD }} className="rounded-lg px-2.5 py-1.5 font-semibold">
+                          Save
+                        </button>
+                      </div>
+                    );
+                  })()}
                   {lateKey === g.key && (
                     <div className="mt-2 p-2 rounded-lg" style={{ border: "1px solid " + LATE_COLOUR, fontFamily: "Inter" }}>
                       <div style={{ color: C.chalk }} className="text-xs mb-1.5">
@@ -9497,7 +9586,9 @@ export default function App() {
   const [showAddTeam, setShowAddTeam] = useState(false); // reuses TeamSetupScreen outside the first-run gate
   const [teamLeagueId, setTeamLeagueId] = useState(null);
   const [registeredTournaments, setRegisteredTournaments] = useState([]); // [{id,name}] this team joined by code
-  const [ratingTournament, setRatingTournament] = useState(null); // {id,name,level} when this game counts toward a tournament pool
+  const [ratingTournament, setRatingTournament] = useState(null); // {id,name,level,bracketGame?} when this game counts toward a tournament pool
+  // Bracket of the tagged tournament, for picking which bracket game this is (Dec 15). Not saved with the game.
+  const [tourBracket, setTourBracket] = useState(null); // {type, data, results}
   const [leagueTeamsList, setLeagueTeamsList] = useState([]);
   const [myScheduledGames, setMyScheduledGames] = useState([]);
   const [mySchedule, setMySchedule] = useState([]);
@@ -10894,6 +10985,21 @@ export default function App() {
       (async () => {
         setLeagueSyncStatus("syncing");
         try {
+          // Bracket score (Dec 15): the coach's result goes on the bracket unless the organizer already set it.
+          const bg = ratingTournament.bracketGame;
+          if (bg && bg.key) {
+            try {
+              const ref = doc(db, "tournaments", ratingTournament.id, "gameResults", bg.key);
+              const existing = await getDoc(ref);
+              const ours = bg.ourSide === "second" ? [themRuns, usRuns] : [usRuns, themRuns];
+              const r = resultFromScore(bg.kind, ours[0], ours[1]);
+              if (r && !(existing.exists() && existing.data().reportedBy === "organizer")) {
+                await setDoc(ref, { ...r, reportedBy: "coach", reportedByTeamId: teamId, reportedByUid: (auth.currentUser && auth.currentUser.uid) || null, reportedAt: serverTimestamp() });
+              }
+            } catch (err) {
+              console.error("Bracket result send failed:", err);
+            }
+          }
           await addDoc(collection(db, "tournaments", ratingTournament.id, "ratingGames"), {
             teamId,
             teamName: ourTeamName,
@@ -12211,9 +12317,17 @@ export default function App() {
                       }
                       const reg = registeredTournaments.find((t) => t.id === id);
                       let level = null;
+                      setTourBracket(null);
                       try {
                         const tSnap = await getDoc(doc(db, "tournaments", id));
-                        level = tSnap.exists() ? tSnap.data().level || null : null;
+                        const td = tSnap.exists() ? tSnap.data() : {};
+                        level = td.level || null;
+                        if (td.bracketData && td.bracketType) {
+                          const rs = await getDocs(collection(db, "tournaments", id, "gameResults"));
+                          const results = {};
+                          rs.docs.forEach((d) => (results[d.id] = d.data()));
+                          setTourBracket({ type: td.bracketType, data: td.bracketData, results });
+                        }
                       } catch (err) {
                         console.error("Tournament level lookup failed:", err);
                       }
@@ -12228,6 +12342,60 @@ export default function App() {
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
                   </select>
+                  {ratingTournament && tourBracket && (() => {
+                    // Which bracket game is this? The score is sent to the bracket when the game ends.
+                    const mine = openGamesFor(tourBracket.type, tourBracket.data, tourBracket.results, ourTeamName);
+                    const list = mine.length ? mine : openGamesFor(tourBracket.type, tourBracket.data, tourBracket.results, "");
+                    const bg = ratingTournament.bracketGame || null;
+                    const pick = (key, ourSide) => {
+                      if (!key) return setRatingTournament({ ...ratingTournament, bracketGame: null });
+                      const sides = gameSides(tourBracket.type, tourBracket.data, key, tourBracket.results);
+                      const nm = (ourTeamName || "").trim().toLowerCase();
+                      const auto = String(sides.first).trim().toLowerCase() === nm ? "first" : String(sides.second).trim().toLowerCase() === nm ? "second" : null;
+                      setRatingTournament({
+                        ...ratingTournament,
+                        bracketGame: { key, kind: sides.kind, ourSide: ourSide || auto || "first", matched: !!auto, first: sides.firstLabel, second: sides.secondLabel },
+                      });
+                    };
+                    return (
+                      <>
+                        <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base">
+                          Bracket game
+                        </div>
+                        <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
+                          Pick the game and the final score goes on the tournament bracket when you end the game.
+                        </div>
+                        <select
+                          value={bg ? bg.key : ""}
+                          onChange={(e) => pick(e.target.value)}
+                          aria-label="Bracket game"
+                          style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                          className="w-full rounded-xl px-4 text-base outline-none mb-2"
+                        >
+                          <option value="">Don't send the score</option>
+                          {list.map((g) => (
+                            <option key={g.key} value={g.key}>
+                              {/^G\d+$/.test(g.key) ? g.key + ": " : ""}
+                              {g.label}
+                            </option>
+                          ))}
+                        </select>
+                        {bg && !bg.matched && (
+                          <select
+                            value={bg.ourSide}
+                            onChange={(e) => pick(bg.key, e.target.value)}
+                            aria-label="Which team are you in this bracket game"
+                            style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                            className="w-full rounded-xl px-4 text-base outline-none mb-2"
+                          >
+                            <option value="first">We are {bg.first}</option>
+                            <option value="second">We are {bg.second}</option>
+                          </select>
+                        )}
+                        <div className="mb-4" />
+                      </>
+                    );
+                  })()}
                   {ratingTournament && !ratingTournament.level && (
                     <div style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className="text-sm -mt-2 mb-4">
                       The organizer hasn't set a level for this tournament yet. The game will be rated once they do.

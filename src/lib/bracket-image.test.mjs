@@ -204,3 +204,19 @@ test("no team plays back to back on a different field; winners keep their field"
     }
   }
 });
+
+import { gameSides, resultFromScore, openGamesFor } from "./bracket-image.mjs";
+test("result entry helpers", () => {
+  const de = generateDoubleElim(T(8));
+  assert.equal(gameSides("doubleElim", de, "G5", {}).ready, false);
+  const res = { G1: { winner: "B" }, G4: { winner: "A" } };
+  const s = gameSides("doubleElim", de, "G5", res);
+  assert.deepEqual([s.first, s.second, s.ready], ["Team 8", "Team 4", true]);
+  assert.deepEqual(resultFromScore("elim", 9, 4), { scoreA: 9, scoreB: 4, winner: "A" });
+  assert.equal(resultFromScore("elim", 5, 5), null);
+  assert.deepEqual(resultFromScore("rr", 5, 5), { scoreAway: 5, scoreHome: 5 });
+  assert.equal(resultFromScore("elim", "", 3), null);
+  assert.deepEqual(openGamesFor("doubleElim", de, res, "team 8").map((g) => g.key), ["G5"]);
+  assert.deepEqual(openGamesFor("doubleElim", de, res, "Team 1").map((g) => g.key), ["G7"]); // losers of G1 and G4
+  assert.ok(gameSides("doubleElim", de, "G15", {}));
+});

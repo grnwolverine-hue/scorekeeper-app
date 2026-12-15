@@ -183,6 +183,43 @@ export function allBracketGames(type, data) {
   return out.sort((a, b) => n(a.key) - n(b.key));
 }
 
+// ---------- result entry helpers ----------
+// The two sides of one game as they stand now. Elimination: side A/B (teamA/teamB). Round robin: away/home.
+export function gameSides(type, data, key, results = {}) {
+  if (!data) return null;
+  if (type === "roundRobin" || type === "roundRobinPools") {
+    const g = rrGamesWithKeys(type, data).find((x) => x.key === key);
+    return g ? { kind: "rr", first: g.away, second: g.home, firstLabel: g.away, secondLabel: g.home, ready: true } : null;
+  }
+  const games = gameIndex(type, data);
+  let g = games[key];
+  if (!g && data.bracketReset && data.bracketReset.id === key && data.grandFinal) g = { id: key, teamA: data.grandFinal.teamA, teamB: data.grandFinal.teamB };
+  if (!g) return null;
+  const a = resolveTeam(g.teamA, games, results), b = resolveTeam(g.teamB, games, results);
+  return { kind: "elim", first: a, second: b, firstLabel: slotLabel(g.teamA, games, results), secondLabel: slotLabel(g.teamB, games, results), ready: !!(a && b) };
+}
+
+// Score → stored result doc (without who reported it). Elimination needs a winner, so a tie returns null.
+export function resultFromScore(kind, firstScore, secondScore) {
+  if ([firstScore, secondScore].some((v) => v === "" || v == null)) return null;
+  const x = Number(firstScore), y = Number(secondScore);
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) return null;
+  if (kind === "rr") return { scoreAway: x, scoreHome: y };
+  if (x === y) return null;
+  return { scoreA: x, scoreB: y, winner: x > y ? "A" : "B" };
+}
+
+// Games a team could be playing next: both sides known, no result yet, and the team is in it (by name).
+export function openGamesFor(type, data, results, teamName) {
+  const name = String(teamName || "").trim().toLowerCase();
+  return allBracketGames(type, data).filter((g) => {
+    if (results[g.key]) return false;
+    const s = gameSides(type, data, g.key, results);
+    if (!s || !s.ready) return false;
+    return !name || [s.first, s.second].some((t) => String(t).trim().toLowerCase() === name);
+  });
+}
+
 // ---------- auto schedule ----------
 // The organizer types times/fields on some games (usually round 1) and a game length. Every other game gets the
 // next free field after the games that feed it (and, in round robin, after both teams' previous games), in
