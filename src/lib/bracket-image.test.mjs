@@ -110,3 +110,55 @@ test("game list covers every game once, in game-number order", () => {
   const pp = generatePooledRoundRobin(T(8), 2);
   assert.equal(allBracketGames("roundRobinPools", pp).length, 12);
 });
+
+import { computeSchedule } from "./bracket-image.mjs";
+test("round 1 times fill the rest of the bracket by game number, field by field", () => {
+  const de = generateDoubleElim(T(8));
+  const e = {
+    G1: { when: "2026-12-19T09:00", field: "1" }, G2: { when: "2026-12-19T09:00", field: "2" },
+    G3: { when: "2026-12-19T10:15", field: "1" }, G4: { when: "2026-12-19T10:15", field: "2" },
+  };
+  const s = computeSchedule("doubleElim", de, e, 75);
+  // G5 = winner G1 vs winner G4: G4 ends 11:30; G6 (G2 v G3) also 11:30; G7 (losers of G1,G4) 11:30 too
+  assert.equal(s.G5.when, "2026-12-19T11:30");
+  assert.equal(s.G6.when, "2026-12-19T11:30");
+  assert.deepEqual([s.G5.field, s.G6.field], ["1", "2"]);
+  assert.equal(s.G7.when, "2026-12-19T12:45"); // both fields busy until 12:45
+  for (let i = 1; i <= 15; i++) assert.ok(s[`G${i}`] && s[`G${i}`].when, `G${i} has a time`);
+  // every game starts after the games that feed it end
+  assert.ok(s.G14.when > s.G13.when && s.G15.when > s.G14.when);
+  assert.ok(Object.values(s).every((x) => !x.changed));
+});
+
+test("a game running long pushes later games on its field and down the bracket, never earlier", () => {
+  const de = generateDoubleElim(T(8));
+  const e = {
+    G1: { when: "2026-12-19T09:00", field: "1" }, G2: { when: "2026-12-19T09:00", field: "2" },
+    G3: { when: "2026-12-19T10:00", field: "1" }, G4: { when: "2026-12-19T10:00", field: "2" },
+  };
+  const before = computeSchedule("doubleElim", de, e, 60);
+  const late = computeSchedule("doubleElim", de, { ...e, G3: { ...e.G3, actualWhen: "2026-12-19T10:40" } }, 60);
+  assert.equal(late.G3.when, "2026-12-19T10:40");
+  assert.ok(late.G3.changed && late.G3.late);
+  assert.equal(late.G4.when, before.G4.when); // other field unaffected
+  assert.ok(!late.G4.changed);
+  assert.equal(late.G6.when, "2026-12-19T11:40"); // G6 waits for G3 (winner of G3)
+  assert.ok(late.G6.changed);
+  assert.equal(late.G6.planWhen, before.G6.when);
+  for (const k of Object.keys(before)) assert.ok(late[k].when >= before[k].when, `${k} moved earlier`);
+});
+
+test("round robin: a team never plays two games at once", () => {
+  const pp = generatePooledRoundRobin(T(8), 2);
+  const list = allBracketGames("roundRobinPools", pp);
+  const e = { [list[0].key]: { when: "2026-12-19T09:00", field: "1" }, [list[1].key]: { when: "2026-12-19T09:00", field: "2" } };
+  const s = computeSchedule("roundRobinPools", pp, e, 60);
+  const busy = {};
+  for (const g of list) {
+    const t = s[g.key].when;
+    for (const team of [g.home, g.away]) {
+      assert.ok(!(busy[team] || []).some((u) => Math.abs(new Date(u + "Z") - new Date(t + "Z")) < 3600e3), `${team} double-booked`);
+      (busy[team] = busy[team] || []).push(t);
+    }
+  }
+});

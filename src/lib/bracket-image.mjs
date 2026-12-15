@@ -165,7 +165,10 @@ export function fmtSchedule(entry) {
 export function allBracketGames(type, data) {
   if (!data) return [];
   if (type === "roundRobin" || type === "roundRobinPools")
-    return rrGamesWithKeys(type, data).map((g) => ({ key: g.key, label: `${g.away} @ ${g.home}`, section: g.group ? `${g.group} · Round ${g.round}` : `Round ${g.round}` }));
+    return rrGamesWithKeys(type, data)
+      .map((g, i) => ({ g, i }))
+      .sort((a, b) => a.g.round - b.g.round || a.i - b.i) // round by round, pools interleaved
+      .map(({ g }) => ({ key: g.key, label: `${g.away} @ ${g.home}`, section: `Round ${g.round}`, sub: g.group || "", home: g.home, away: g.away }));
   const games = gameIndex(type, data);
   const out = [];
   const push = (g, section) => g && g.id && out.push({ key: g.id, section, label: `${slotLabel(g.teamA, games, {})} vs ${slotLabel(g.teamB, games, {})}` });
@@ -180,11 +183,116 @@ export function allBracketGames(type, data) {
   return out.sort((a, b) => n(a.key) - n(b.key));
 }
 
+// ---------- auto schedule ----------
+// The organizer types times/fields on some games (usually round 1) and a game length. Every other game gets the
+// next free field after the games that feed it (and, in round robin, after both teams' previous games), in
+// game-number order. "Running late" updates (actualWhen) push everything after them back on that field and
+// down the bracket; nothing is ever pulled earlier than planned.
+// Stored per game at tournaments/{id}/schedule/{key}: { when?, field?, actualWhen? }.
+
+export const DEFAULT_GAME_LENGTH = 60;
+const toMin = (w) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(w || ""));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : null;
+};
+const fromMin = (n) => new Date(n * 60000).toISOString().slice(0, 16);
+const fieldSort = (a, b) => {
+  const na = Number(a), nb = Number(b);
+  return !isNaN(na) && !isNaN(nb) ? na - nb : String(a).localeCompare(String(b));
+};
+
+function feedersOf(type, data, list) {
+  const dep = {};
+  if (type === "roundRobin" || type === "roundRobinPools") {
+    const lastFor = {};
+    list.forEach((g) => {
+      dep[g.key] = [g.home, g.away].map((t) => lastFor[t]).filter(Boolean);
+      lastFor[g.home] = g.key;
+      lastFor[g.away] = g.key;
+    });
+    return dep;
+  }
+  const games = gameIndex(type, data);
+  list.forEach((x) => {
+    const g = games[x.key];
+    const src = [];
+    if (g) [g.teamA, g.teamB].forEach((s) => {
+      if (s && s.winnerOf) src.push(s.winnerOf);
+      const m = s && s.from && /^L\((.+)\)$/.exec(s.from);
+      if (m) src.push(m[1]);
+    });
+    dep[x.key] = src;
+  });
+  if (data.bracketReset && data.grandFinal) dep[data.bracketReset.id] = [data.grandFinal.id];
+  return dep;
+}
+
+/**
+ * @returns {{ [key]: { when, field, planWhen, changed, auto, late } }}  when = expected start now;
+ *   planWhen = start in the original plan; changed = pushed or updated since the plan; auto = not typed in.
+ */
+export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GAME_LENGTH) {
+  const list = allBracketGames(type, data);
+  if (!list.length) return {};
+  const len = Math.max(15, Number(lengthMin) || DEFAULT_GAME_LENGTH);
+  const dep = feedersOf(type, data, list);
+  const fields = [...new Set(list.map((g) => entries[g.key] && entries[g.key].field).filter(Boolean))].sort(fieldSort);
+  const lanes = fields.length ? fields : [""];
+  const anyTime = list.some((g) => entries[g.key] && toMin(entries[g.key].when) != null);
+
+  const run = (useActual, fieldFor) => {
+    const out = {};
+    const free = Object.fromEntries(lanes.map((f) => [f, -Infinity]));
+    list.forEach((g) => {
+      const e = entries[g.key] || {};
+      const after = Math.max(-Infinity, ...(dep[g.key] || []).map((k) => (out[k] ? out[k].start + len : -Infinity)));
+      const typed = toMin(e.when);
+      const actual = useActual ? toMin(e.actualWhen) : null;
+      let field = e.field || (fieldFor && fieldFor[g.key]) || "";
+      if (!field) field = lanes.reduce((best, f) => (free[f] < free[best] ? f : best), lanes[0]);
+      if (!(field in free)) free[field] = -Infinity;
+      let start;
+      if (actual != null) start = actual;
+      else if (typed != null) start = useActual ? Math.max(typed, after, free[field]) : typed;
+      else start = Math.max(after, free[field]);
+      if (!isFinite(start)) {
+        out[g.key] = { start: null, field };
+        return;
+      }
+      out[g.key] = { start, field };
+      free[field] = Math.max(free[field], start + len);
+    });
+    return out;
+  };
+  if (!anyTime) {
+    // fields only, no times yet: just show the typed fields
+    return Object.fromEntries(list.filter((g) => entries[g.key] && entries[g.key].field).map((g) => [g.key, { when: "", field: entries[g.key].field, planWhen: "", changed: false, auto: false, late: false }]));
+  }
+  const plan = run(false, null);
+  const fieldFor = Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.field]));
+  const now = run(true, fieldFor);
+  const res = {};
+  list.forEach((g) => {
+    const p = plan[g.key], a = now[g.key], e = entries[g.key] || {};
+    if (!a || a.start == null) return;
+    res[g.key] = {
+      when: fromMin(a.start),
+      field: a.field,
+      planWhen: p && p.start != null ? fromMin(p.start) : "",
+      changed: !!(p && p.start != null && a.start !== p.start),
+      auto: !e.when,
+      late: toMin(e.actualWhen) != null,
+    };
+  });
+  return res;
+}
+
 // ---------- SVG ----------
 
 // Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
 let SEED = {};
 let SCHED = {};
+export const LATE_COLOUR = "#FF8A3D"; // times moved since the plan (games running long)
 const seedOf = (team) => (team && SEED[team]) || null;
 const seedMark = (x, y, team, C, anchor = "start") => {
   const n = seedOf(team);
@@ -202,8 +310,10 @@ function gameBox(x, y, game, games, results, C) {
   const done = r && (r.winner === "A" || r.winner === "B");
   const rows = [["A", game.teamA, r && r.scoreA], ["B", game.teamB, r && r.scoreB]];
   let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(game.id)}</text>`;
-  const when = fmtSchedule(SCHED[game.id]);
-  if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalk}">${esc(clip(when, 30))}</text>`;
+  const sc = SCHED[game.id];
+  const when = fmtSchedule(sc);
+  if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 30))}</text>`;
+  if (sc && sc.changed) s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${LATE_COLOUR}" stroke-width="1.5"/>`;
   s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
   s += `<line x1="${x}" y1="${y + ROW_H}" x2="${x + BOX_W}" y2="${y + ROW_H}" stroke="${C.border}"/>`;
   rows.forEach(([side, slot, score], i) => {
@@ -276,7 +386,8 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       s += seedMark(x0 + 16, y + 17, g.away, C, "middle");
       s += `<text x="${x0 + 30}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 16))}</text>`;
       s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
-      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalk}">${esc(clip(when, 34))}</text>`;
+      const sc = SCHED[g.key];
+      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when + (sc.changed ? ` (was ${fmtWhen(sc.planWhen)})` : ""), 46))}</text>`;
       s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
       s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
@@ -300,8 +411,13 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, schedule = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
-  SCHED = schedule || {};
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+  SCHED = {};
+  try {
+    SCHED = computeSchedule(type, data, schedule || {}, gameLengthMin);
+  } catch (e) {
+    SCHED = {};
+  }
   if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
   const games = gameIndex(type, data);
   SEED = {};
@@ -360,6 +476,8 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, title
   const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
   svg += `<text x="${PAD}" y="${PAD + 50}" font-family="${FONT}" font-size="13" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, Object.keys(SEED).length ? "Gold number = seed" : "", rrNote].filter(Boolean).join(" · "))}</text>`;
   svg += `<line x1="${PAD}" y1="${PAD + 64}" x2="${width - PAD}" y2="${PAD + 64}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  if (Object.values(SCHED).some((x) => x.changed))
+    svg += `<text x="${width - PAD}" y="${PAD + 50}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
   svg += body;
   const fy = height - footerH + 8;
   svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;

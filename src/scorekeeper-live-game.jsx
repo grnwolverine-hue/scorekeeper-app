@@ -43,7 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer } from "./bracket-image-viewer.jsx";
-import { allBracketGames } from "./lib/bracket-image.mjs";
+import { allBracketGames, computeSchedule, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -8263,7 +8263,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         {tournament.bracketData && <BracketImageButton tournament={tournament} />}
-        {tournament.bracketData && <TournamentGameTimes tournament={tournament} />}
+        {tournament.bracketData && <TournamentGameTimes tournament={tournament} onLength={(n) => setTournament((t) => ({ ...t, gameLengthMin: n }))} />}
         {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
       </div>
     </div>
@@ -8315,31 +8315,50 @@ function BracketImageButton({ tournament }) {
   );
 }
 
-// Game times (Dec 15, 2026): the organizer sets a day/time and field for each bracket game.
-// Saved to tournaments/{id}/schedule/{game key} as { when: "YYYY-MM-DDTHH:MM", field } (owner-only writes,
-// already in the published rules). Shown on the bracket image.
-function TournamentGameTimes({ tournament }) {
+// Game times (Dec 15, 2026). The organizer types round 1 (or any games) and a game length; every other game
+// fills in by game number on the next free field (computeSchedule). "Running late" sets a game's real start
+// (actualWhen); every game after it moves back and shows in orange on the bracket image.
+// Saved to tournaments/{id}/schedule/{game key} as { when, field, actualWhen } (owner-only writes, published).
+const GAME_LENGTHS = [45, 50, 55, 60, 65, 70, 75, 80, 90, 105, 120];
+const addMinutes = (when, n) => {
+  const d = new Date(when + ":00Z");
+  return isNaN(d) ? "" : new Date(d.getTime() + n * 60000).toISOString().slice(0, 16);
+};
+
+export function TournamentGameTimes({ tournament, onLength }) {
   const [open, setOpen] = useState(false);
-  const schedule = useTournamentMap(tournament.id, "schedule", true);
+  const entries = useTournamentMap(tournament.id, "schedule", true);
   const [savingKey, setSavingKey] = useState(null);
+  const [lateKey, setLateKey] = useState(null);
+  const [lateWhen, setLateWhen] = useState("");
   const [err, setErr] = useState(null);
+  const length = Number(tournament.gameLengthMin) || DEFAULT_GAME_LENGTH;
   const games = allBracketGames(tournament.bracketType, tournament.bracketData);
+  let computed = {};
+  try {
+    computed = computeSchedule(tournament.bracketType, tournament.bracketData, entries, length);
+  } catch (e) {
+    computed = {};
+  }
   let fields = [];
   try {
     fields = LOC.fieldsFor(tournament.homeCity, tournament.homeBallpark, tournament.homeFields) || [];
   } catch (e) {
     fields = [];
   }
-  const setCount = games.filter((g) => schedule[g.key] && (schedule[g.key].when || schedule[g.key].field)).length;
+  const timed = games.filter((g) => computed[g.key] && computed[g.key].when).length;
+  const lateCount = games.filter((g) => computed[g.key] && computed[g.key].changed).length;
 
   async function save(key, patch) {
     setErr(null);
     setSavingKey(key);
-    const next = { ...(schedule[key] || {}), ...patch };
+    const next = { ...(entries[key] || {}), ...patch };
+    const clean = {};
+    ["when", "field", "actualWhen"].forEach((k) => next[k] && (clean[k] = next[k]));
     try {
       const ref = doc(db, "tournaments", tournament.id, "schedule", key);
-      if (!next.when && !next.field) await deleteDoc(ref);
-      else await setDoc(ref, { when: next.when || "", field: next.field || "", updatedAt: serverTimestamp() });
+      if (!Object.keys(clean).length) await deleteDoc(ref);
+      else await setDoc(ref, { ...clean, updatedAt: serverTimestamp() });
     } catch (e) {
       console.error("Game time save failed:", e);
       setErr("Couldn't save that game time. Check your connection and try again.");
@@ -8348,7 +8367,20 @@ function TournamentGameTimes({ tournament }) {
     }
   }
 
+  async function saveLength(n) {
+    setErr(null);
+    try {
+      await setDoc(doc(db, "tournaments", tournament.id), { gameLengthMin: n }, { merge: true });
+      onLength && onLength(n);
+    } catch (e) {
+      console.error("Game length save failed:", e);
+      setErr("Couldn't save the game length. Try again.");
+    }
+  }
+
   const input = { background: C.surface, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter", colorScheme: "dark" };
+  const autoInput = { ...input, color: C.chalkDim, border: "1px dashed " + C.border };
+  const smallBtn = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
   let lastSection = null;
   return (
     <Card className="mb-3">
@@ -8357,23 +8389,42 @@ function TournamentGameTimes({ tournament }) {
           <div style={{ color: C.chalk }} className="text-sm font-semibold">
             Game times
           </div>
-          <div style={{ color: C.chalkDim }} className="text-xs">
-            {setCount} of {games.length} games set · shows on the bracket image
+          <div style={{ color: lateCount ? LATE_COLOUR : C.chalkDim }} className="text-xs">
+            {timed} of {games.length} games timed{lateCount ? ` · ${lateCount} moved` : ""} · {length}-min games
           </div>
         </div>
         {open ? <ChevronUp size={18} style={{ color: C.chalkDim }} /> : <ChevronDown size={18} style={{ color: C.chalkDim }} />}
       </button>
       {open && (
         <div className="mt-3">
+          <div className="flex items-center gap-2 mb-2" style={{ fontFamily: "Inter" }}>
+            <span style={{ color: C.chalk }} className="text-sm flex-1">
+              Game length
+            </span>
+            <select value={length} onChange={(e) => saveLength(Number(e.target.value))} style={input} className="rounded-lg px-2 py-2 text-sm outline-none" aria-label="Game length">
+              {(GAME_LENGTHS.includes(length) ? GAME_LENGTHS : [...GAME_LENGTHS, length].sort((a, b) => a - b)).map((n) => (
+                <option key={n} value={n}>
+                  {n} min
+                </option>
+              ))}
+            </select>
+          </div>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+            Set the time and field for the first games. The rest fill in by game number on the next free field (dashed = filled in for you; type over one to fix it). On game day, tap Running late on a game and every game after it moves back.
+          </div>
           {err && (
             <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
               {err}
             </div>
           )}
           {games.map((g) => {
-            const entry = schedule[g.key] || {};
+            const entry = entries[g.key] || {};
+            const cs = computed[g.key] || {};
             const header = g.section !== lastSection ? g.section : null;
             lastSection = g.section;
+            const timeAuto = !entry.when;
+            const fieldAuto = !entry.field;
+            const showWhen = entry.when || (cs.late ? "" : cs.when) || "";
             return (
               <div key={g.key}>
                 {header && (
@@ -8385,7 +8436,7 @@ function TournamentGameTimes({ tournament }) {
                   <div style={{ fontFamily: "Inter" }} className="text-xs mb-1.5 flex justify-between gap-2">
                     <span style={{ color: C.chalk }} className="truncate">
                       <span style={{ color: C.gold }} className="font-semibold mr-1.5">
-                        {/^G\d+$/.test(g.key) ? g.key : ""}
+                        {/^G\d+$/.test(g.key) ? g.key : g.sub}
                       </span>
                       {g.label}
                     </span>
@@ -8394,22 +8445,22 @@ function TournamentGameTimes({ tournament }) {
                   <div className="flex gap-2">
                     <input
                       type="datetime-local"
-                      value={entry.when || ""}
+                      value={entry.when || (timeAuto ? cs.planWhen || "" : "")}
                       onChange={(e) => save(g.key, { when: e.target.value })}
-                      style={input}
+                      style={timeAuto ? autoInput : input}
                       className="flex-1 min-w-0 rounded-lg px-2 py-2 text-sm outline-none"
                       aria-label={`Day and time for ${g.key}`}
                     />
                     {fields.length ? (
                       <select
-                        value={entry.field || ""}
+                        value={entry.field || (fieldAuto ? cs.field || "" : "")}
                         onChange={(e) => save(g.key, { field: e.target.value })}
-                        style={input}
-                        className="w-28 rounded-lg px-2 py-2 text-sm outline-none"
+                        style={fieldAuto ? autoInput : input}
+                        className="w-24 rounded-lg px-2 py-2 text-sm outline-none"
                         aria-label={`Field for ${g.key}`}
                       >
                         <option value="">Field</option>
-                        {fields.map((f) => (
+                        {[...new Set([...fields, ...(cs.field && !fields.includes(cs.field) ? [cs.field] : [])])].map((f) => (
                           <option key={f} value={f}>
                             Field {f}
                           </option>
@@ -8418,16 +8469,79 @@ function TournamentGameTimes({ tournament }) {
                     ) : (
                       <input
                         type="text"
-                        defaultValue={entry.field || ""}
-                        key={`${g.key}:${entry.field || ""}`}
-                        onBlur={(e) => e.target.value.trim() !== (entry.field || "") && save(g.key, { field: e.target.value.trim() })}
+                        defaultValue={entry.field || (fieldAuto ? cs.field || "" : "")}
+                        key={`${g.key}:${entry.field || ""}:${cs.field || ""}`}
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v !== (entry.field || "") && !(fieldAuto && v === (cs.field || ""))) save(g.key, { field: v });
+                        }}
                         placeholder="Field"
-                        style={input}
-                        className="w-24 rounded-lg px-2 py-2 text-sm outline-none"
+                        style={fieldAuto ? autoInput : input}
+                        className="w-20 rounded-lg px-2 py-2 text-sm outline-none"
                         aria-label={`Field for ${g.key}`}
                       />
                     )}
                   </div>
+                  <div className="flex items-center gap-2 mt-1.5" style={{ fontFamily: "Inter" }}>
+                    {cs.changed ? (
+                      <span style={{ color: LATE_COLOUR }} className="text-xs font-semibold flex-1">
+                        Now {fmtWhen(cs.when)} (was {fmtWhen(cs.planWhen)})
+                      </span>
+                    ) : (
+                      <span className="flex-1" />
+                    )}
+                    {(entry.when || entry.field) && (
+                      <button onClick={() => save(g.key, { when: "", field: "" })} style={{ color: C.chalkDim }} className="text-xs underline">
+                        Auto
+                      </button>
+                    )}
+                    {entry.actualWhen ? (
+                      <button onClick={() => save(g.key, { actualWhen: "" })} style={{ color: LATE_COLOUR }} className="text-xs underline">
+                        Undo late
+                      </button>
+                    ) : (
+                      cs.when && (
+                        <button
+                          onClick={() => {
+                            setLateKey(lateKey === g.key ? null : g.key);
+                            setLateWhen(addMinutes(cs.when, 15));
+                          }}
+                          style={smallBtn}
+                          className="text-xs rounded-lg px-2 py-1"
+                        >
+                          Running late
+                        </button>
+                      )
+                    )}
+                  </div>
+                  {lateKey === g.key && (
+                    <div className="mt-2 p-2 rounded-lg" style={{ border: "1px solid " + LATE_COLOUR, fontFamily: "Inter" }}>
+                      <div style={{ color: C.chalk }} className="text-xs mb-1.5">
+                        New start for {/^G\d+$/.test(g.key) ? g.key : "this game"} (was {fmtWhen(cs.when)}):
+                      </div>
+                      <div className="flex gap-2 mb-2">
+                        {[10, 15, 20, 30].map((n) => (
+                          <button key={n} onClick={() => setLateWhen(addMinutes(cs.when, n))} style={smallBtn} className="text-xs rounded-lg px-2 py-1 flex-1">
+                            +{n}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <input type="datetime-local" value={lateWhen} onChange={(e) => setLateWhen(e.target.value)} style={input} className="flex-1 min-w-0 rounded-lg px-2 py-2 text-sm outline-none" aria-label="New start time" />
+                        <button
+                          onClick={async () => {
+                            if (!lateWhen) return;
+                            await save(g.key, { actualWhen: lateWhen });
+                            setLateKey(null);
+                          }}
+                          style={{ background: LATE_COLOUR, color: "#141210" }}
+                          className="text-sm font-semibold rounded-lg px-3"
+                        >
+                          Move
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
