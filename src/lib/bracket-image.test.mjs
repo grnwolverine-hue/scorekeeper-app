@@ -86,3 +86,27 @@ test("every team shows its seed number, and winners carry their seed forward", (
   for (let n = 1; n <= 8; n++) assert.ok(seeds.includes(n), `seed ${n} missing`);
   assert.equal(seeds.filter((n) => n === 8).length, 2);
 });
+
+import { fmtWhen, fmtSchedule, allBracketGames } from "./bracket-image.mjs";
+test("game times read as written and show on the image", () => {
+  assert.equal(fmtWhen("2026-12-19T09:30"), "Sat 9:30 AM");
+  assert.equal(fmtWhen("2026-12-20T00:05"), "Sun 12:05 AM");
+  assert.equal(fmtWhen("2026-12-20T13:00"), "Sun 1:00 PM");
+  assert.equal(fmtWhen(""), "");
+  assert.equal(fmtSchedule({ when: "2026-12-19T09:30", field: "2" }), "Sat 9:30 AM · Field 2");
+  assert.equal(fmtSchedule({ field: "Diamond A" }), "Diamond A");
+  const de = generateDoubleElim(T(8));
+  const { svg } = buildBracketSVG({ type: "doubleElim", data: de, colors: C, schedule: { G1: { when: "2026-12-19T09:30", field: "2" } } });
+  assert.ok(svg.includes("Sat 9:30 AM · Field 2"));
+  const pp = generatePooledRoundRobin(T(8), 2);
+  const key = rrGamesWithKeys("roundRobinPools", pp)[0].key;
+  assert.ok(buildBracketSVG({ type: "roundRobinPools", data: pp, colors: C, schedule: { [key]: { when: "2026-12-19T10:00" } } }).svg.includes("Sat 10:00 AM"));
+});
+test("game list covers every game once, in game-number order", () => {
+  const de = generateDoubleElim(T(8));
+  const list = allBracketGames("doubleElim", de);
+  assert.deepEqual(list.map((g) => g.key), Array.from({ length: 15 }, (_, i) => `G${i + 1}`));
+  assert.equal(list[0].label, "Team 1 vs Team 8");
+  const pp = generatePooledRoundRobin(T(8), 2);
+  assert.equal(allBracketGames("roundRobinPools", pp).length, 12);
+});

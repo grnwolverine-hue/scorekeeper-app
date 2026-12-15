@@ -143,10 +143,48 @@ export function standings(teams, games, results) {
   return Object.values(t).sort((x, y) => y.w - x.w || x.l - y.l || (y.rf - y.ra) - (x.rf - x.ra) || x.team.localeCompare(y.team));
 }
 
+// ---------- game times (tournaments/{id}/schedule/{key}: { when: "YYYY-MM-DDTHH:MM" local, field: "2" }) ----------
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// "2026-12-19T09:30" → "Sat 9:30 AM". Read as written (local ballpark time), never shifted by time zone.
+export function fmtWhen(when) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(when || ""));
+  if (!m) return "";
+  const day = DAYS[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()];
+  const h = +m[4], ap = h < 12 ? "AM" : "PM", h12 = h % 12 || 12;
+  return `${day} ${h12}:${m[5]} ${ap}`;
+}
+export function fmtSchedule(entry) {
+  if (!entry) return "";
+  const parts = [fmtWhen(entry.when)];
+  if (entry.field) parts.push(/^\d+$/.test(String(entry.field)) ? `Field ${entry.field}` : String(entry.field));
+  return parts.filter(Boolean).join(" · ");
+}
+
+// Every game in the bracket with its key, in play order, for the organizer's game-times list.
+export function allBracketGames(type, data) {
+  if (!data) return [];
+  if (type === "roundRobin" || type === "roundRobinPools")
+    return rrGamesWithKeys(type, data).map((g) => ({ key: g.key, label: `${g.away} @ ${g.home}`, section: g.group ? `${g.group} · Round ${g.round}` : `Round ${g.round}` }));
+  const games = gameIndex(type, data);
+  const out = [];
+  const push = (g, section) => g && g.id && out.push({ key: g.id, section, label: `${slotLabel(g.teamA, games, {})} vs ${slotLabel(g.teamB, games, {})}` });
+  if (type === "singleElim") (data.rounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `Round ${r.round}`)));
+  if (type === "doubleElim") {
+    (data.wbRounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `Winners round ${r.round}`)));
+    (data.lbRounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `Losers round ${r.round}`)));
+    push(data.grandFinal, "Championship");
+    if (data.bracketReset) out.push({ key: data.bracketReset.id, section: "Championship", label: "If needed" });
+  }
+  const n = (k) => Number(String(k).replace(/\D/g, "")) || 0;
+  return out.sort((a, b) => n(a.key) - n(b.key));
+}
+
 // ---------- SVG ----------
 
 // Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
 let SEED = {};
+let SCHED = {};
 const seedOf = (team) => (team && SEED[team]) || null;
 const seedMark = (x, y, team, C, anchor = "start") => {
   const n = seedOf(team);
@@ -164,6 +202,8 @@ function gameBox(x, y, game, games, results, C) {
   const done = r && (r.winner === "A" || r.winner === "B");
   const rows = [["A", game.teamA, r && r.scoreA], ["B", game.teamB, r && r.scoreB]];
   let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(game.id)}</text>`;
+  const when = fmtSchedule(SCHED[game.id]);
+  if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalk}">${esc(clip(when, 30))}</text>`;
   s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
   s += `<line x1="${x}" y1="${y + ROW_H}" x2="${x + BOX_W}" y2="${y + ROW_H}" stroke="${C.border}"/>`;
   rows.forEach(([side, slot, score], i) => {
@@ -226,6 +266,8 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
     s += `<text x="${x0}" y="${y + 12}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">Round ${esc(round)}</text>`;
     y += 18;
     byRound[round].forEach((g) => {
+      const when = fmtSchedule(SCHED[g.key]);
+      if (when) y += 14; // room for the time line above the row
       const r = results && results[g.key];
       const h = num(r && r.scoreHome), a = num(r && r.scoreAway);
       const done = h != null && a != null;
@@ -234,6 +276,7 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       s += seedMark(x0 + 16, y + 17, g.away, C, "middle");
       s += `<text x="${x0 + 30}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 16))}</text>`;
       s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
+      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalk}">${esc(clip(when, 34))}</text>`;
       s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
       s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
@@ -257,7 +300,8 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+  SCHED = schedule || {};
   if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
   const games = gameIndex(type, data);
   SEED = {};

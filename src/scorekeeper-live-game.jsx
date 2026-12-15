@@ -43,6 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer } from "./bracket-image-viewer.jsx";
+import { allBracketGames } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -8262,6 +8263,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         {tournament.bracketData && <BracketImageButton tournament={tournament} />}
+        {tournament.bracketData && <TournamentGameTimes tournament={tournament} />}
         {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
       </div>
     </div>
@@ -8270,27 +8272,34 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
 
 // "Bracket image" button (Dec 15, 2026): opens the bracket as a picture, full screen, with live results
 // from tournaments/{id}/gameResults while it's open. Save or share it as a PNG from there.
-function BracketImageButton({ tournament }) {
-  const [open, setOpen] = useState(false);
-  const [results, setResults] = useState({});
+// Live map of a tournament subcollection (gameResults or schedule), keyed by doc id. Best effort.
+function useTournamentMap(tournamentId, sub, enabled = true) {
+  const [map, setMap] = useState({});
   useEffect(() => {
-    if (!open || !tournament || !tournament.id) return undefined;
+    if (!enabled || !tournamentId) return undefined;
     let unsub = () => {};
     try {
       unsub = onSnapshot(
-        collection(db, "tournaments", tournament.id, "gameResults"),
+        collection(db, "tournaments", tournamentId, sub),
         (snap) => {
           const next = {};
           snap.docs.forEach((d) => (next[d.id] = d.data()));
-          setResults(next);
+          setMap(next);
         },
-        (err) => console.error("Bracket results load failed:", err)
+        (err) => console.error(`Tournament ${sub} load failed:`, err)
       );
     } catch (err) {
-      console.error("Bracket results load failed:", err);
+      console.error(`Tournament ${sub} load failed:`, err);
     }
     return () => unsub();
-  }, [open, tournament && tournament.id]);
+  }, [tournamentId, sub, enabled]);
+  return map;
+}
+
+function BracketImageButton({ tournament }) {
+  const [open, setOpen] = useState(false);
+  const results = useTournamentMap(tournament && tournament.id, "gameResults", open);
+  const schedule = useTournamentMap(tournament && tournament.id, "schedule", open);
   if (!tournament || !tournament.bracketData) return null;
   return (
     <>
@@ -8301,8 +8310,131 @@ function BracketImageButton({ tournament }) {
       >
         Bracket image
       </button>
-      {open && <BracketImageViewer tournament={tournament} results={results} onClose={() => setOpen(false)} />}
+      {open && <BracketImageViewer tournament={tournament} results={results} schedule={schedule} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+// Game times (Dec 15, 2026): the organizer sets a day/time and field for each bracket game.
+// Saved to tournaments/{id}/schedule/{game key} as { when: "YYYY-MM-DDTHH:MM", field } (owner-only writes,
+// already in the published rules). Shown on the bracket image.
+function TournamentGameTimes({ tournament }) {
+  const [open, setOpen] = useState(false);
+  const schedule = useTournamentMap(tournament.id, "schedule", true);
+  const [savingKey, setSavingKey] = useState(null);
+  const [err, setErr] = useState(null);
+  const games = allBracketGames(tournament.bracketType, tournament.bracketData);
+  let fields = [];
+  try {
+    fields = LOC.fieldsFor(tournament.homeCity, tournament.homeBallpark, tournament.homeFields) || [];
+  } catch (e) {
+    fields = [];
+  }
+  const setCount = games.filter((g) => schedule[g.key] && (schedule[g.key].when || schedule[g.key].field)).length;
+
+  async function save(key, patch) {
+    setErr(null);
+    setSavingKey(key);
+    const next = { ...(schedule[key] || {}), ...patch };
+    try {
+      const ref = doc(db, "tournaments", tournament.id, "schedule", key);
+      if (!next.when && !next.field) await deleteDoc(ref);
+      else await setDoc(ref, { when: next.when || "", field: next.field || "", updatedAt: serverTimestamp() });
+    } catch (e) {
+      console.error("Game time save failed:", e);
+      setErr("Couldn't save that game time. Check your connection and try again.");
+    } finally {
+      setSavingKey(null);
+    }
+  }
+
+  const input = { background: C.surface, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter", colorScheme: "dark" };
+  let lastSection = null;
+  return (
+    <Card className="mb-3">
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between" style={{ fontFamily: "Inter" }}>
+        <div className="text-left">
+          <div style={{ color: C.chalk }} className="text-sm font-semibold">
+            Game times
+          </div>
+          <div style={{ color: C.chalkDim }} className="text-xs">
+            {setCount} of {games.length} games set · shows on the bracket image
+          </div>
+        </div>
+        {open ? <ChevronUp size={18} style={{ color: C.chalkDim }} /> : <ChevronDown size={18} style={{ color: C.chalkDim }} />}
+      </button>
+      {open && (
+        <div className="mt-3">
+          {err && (
+            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
+              {err}
+            </div>
+          )}
+          {games.map((g) => {
+            const entry = schedule[g.key] || {};
+            const header = g.section !== lastSection ? g.section : null;
+            lastSection = g.section;
+            return (
+              <div key={g.key}>
+                {header && (
+                  <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs font-semibold mt-3 mb-1">
+                    {header}
+                  </div>
+                )}
+                <div style={{ borderTop: "1px solid " + C.border }} className="py-2">
+                  <div style={{ fontFamily: "Inter" }} className="text-xs mb-1.5 flex justify-between gap-2">
+                    <span style={{ color: C.chalk }} className="truncate">
+                      <span style={{ color: C.gold }} className="font-semibold mr-1.5">
+                        {/^G\d+$/.test(g.key) ? g.key : ""}
+                      </span>
+                      {g.label}
+                    </span>
+                    {savingKey === g.key && <span style={{ color: C.chalkDim }}>Saving…</span>}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="datetime-local"
+                      value={entry.when || ""}
+                      onChange={(e) => save(g.key, { when: e.target.value })}
+                      style={input}
+                      className="flex-1 min-w-0 rounded-lg px-2 py-2 text-sm outline-none"
+                      aria-label={`Day and time for ${g.key}`}
+                    />
+                    {fields.length ? (
+                      <select
+                        value={entry.field || ""}
+                        onChange={(e) => save(g.key, { field: e.target.value })}
+                        style={input}
+                        className="w-28 rounded-lg px-2 py-2 text-sm outline-none"
+                        aria-label={`Field for ${g.key}`}
+                      >
+                        <option value="">Field</option>
+                        {fields.map((f) => (
+                          <option key={f} value={f}>
+                            Field {f}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        defaultValue={entry.field || ""}
+                        key={`${g.key}:${entry.field || ""}`}
+                        onBlur={(e) => e.target.value.trim() !== (entry.field || "") && save(g.key, { field: e.target.value.trim() })}
+                        placeholder="Field"
+                        style={input}
+                        className="w-24 rounded-lg px-2 py-2 text-sm outline-none"
+                        aria-label={`Field for ${g.key}`}
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
 

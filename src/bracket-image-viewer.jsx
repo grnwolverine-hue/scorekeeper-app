@@ -8,12 +8,13 @@ import { buildBracketSVG } from "./lib/bracket-image.mjs";
 
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
-export function bracketImage(tournament, results) {
+export function bracketImage(tournament, results, schedule) {
   const today = new Date().toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
   return buildBracketSVG({
     type: tournament.bracketType,
     data: tournament.bracketData,
     results: results || {},
+    schedule: schedule || {},
     title: tournament.name || "Tournament",
     subtitle: `Updated ${today}`,
     colors: getThemeHex(),
@@ -39,17 +40,17 @@ export function svgToPngBlob({ svg, width, height }) {
   });
 }
 
-export function BracketImageViewer({ tournament, results, onClose }) {
+export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [zoom, setZoom] = useState(1);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const built = useMemo(() => {
     try {
-      return { ...bracketImage(tournament, results), error: null };
+      return { ...bracketImage(tournament, results, schedule), error: null };
     } catch (err) {
       return { error: err.message || "Couldn't draw the bracket." };
     }
-  }, [tournament, results]);
+  }, [tournament, results, schedule]);
   const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
   const count = Object.keys(results || {}).length;
 
