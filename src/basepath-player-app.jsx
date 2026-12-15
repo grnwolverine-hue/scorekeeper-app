@@ -21,7 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { C, getThemeHex, useBrand, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -5146,26 +5146,6 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => setAuthUser(user));
     return unsub;
   }, []);
-  // Brand step 6: the player's team brand colours the app (no brand = today's gold on black).
-  const [teamBrand, setTeamBrand] = useState(null);
-  useBrand(teamBrand, 1);
-  useEffect(() => {
-    if (!authUser) { setTeamBrand(null); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const userSnap = await getDoc(doc(db, "users", authUser.uid));
-        const u = userSnap.exists() ? userSnap.data() : {};
-        const tid = u.activeTeamId || u.teamId || null;
-        if (!tid) { if (!cancelled) setTeamBrand(null); return; }
-        const teamSnap = await getDoc(doc(db, "teams", tid));
-        if (!cancelled) setTeamBrand(teamSnap.exists() ? teamSnap.data().brand || null : null);
-      } catch (err) {
-        console.error("Team brand lookup failed:", err);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [authUser]);
   const [cardRating, setCardRating] = useState(null); // league rating summary for the card, null = none/not loaded
   useEffect(() => {
     if (!authUser) {
