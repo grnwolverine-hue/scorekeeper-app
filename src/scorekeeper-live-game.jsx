@@ -30,6 +30,7 @@ import {
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen } from "./lib/brand.mjs";
+import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { C, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -8874,6 +8875,32 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
+  // Pull down on the "Who's opening the app?" screen to reload (the phone's own pull-to-refresh is off app-wide).
+  const [splashPull, setSplashPull] = useState(0);
+  const [splashRefreshing, setSplashRefreshing] = useState(false);
+  const splashPullStart = React.useRef(null);
+  const splashTouch = {
+    onTouchStart: (e) => {
+      splashPullStart.current = e.currentTarget.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    },
+    onTouchMove: (e) => {
+      if (splashPullStart.current == null || splashRefreshing) return;
+      setSplashPull(pullOffset(e.touches[0].clientY - splashPullStart.current));
+    },
+    onTouchEnd: () => {
+      splashPullStart.current = null;
+      if (pullReady(splashPull) && !splashRefreshing) {
+        setSplashRefreshing(true);
+        window.location.reload();
+      } else {
+        setSplashPull(0);
+      }
+    },
+    onTouchCancel: () => {
+      splashPullStart.current = null;
+      setSplashPull(0);
+    },
+  };
   const [authUser, setAuthUser] = useState(undefined); // undefined = not checked yet, null = logged out, object = logged in
   const [showAuthScreen, setShowAuthScreen] = useState(false);
   useEffect(() => {
@@ -10651,8 +10678,22 @@ export default function App() {
         <div
           style={{ background: C.bg }}
           className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto no-print"
+          {...splashTouch}
         >
           <style>{FONT_IMPORT}</style>
+          <div
+            aria-live="polite"
+            style={{
+              height: splashRefreshing ? 56 : splashPull,
+              transition: splashPullStart.current == null ? "height 180ms ease-out" : "none",
+              color: pullReady(splashPull) || splashRefreshing ? C.gold : C.chalkDim,
+              fontFamily: "Inter",
+              fontSize: 14,
+            }}
+            className="w-full flex items-end justify-center overflow-hidden shrink-0"
+          >
+            {(splashPull > 0 || splashRefreshing) && <span className="pb-3">{pullLabel(splashPull, splashRefreshing)}</span>}
+          </div>
           <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 150, height: "auto" }} className="object-contain mb-3" />
           <div style={{ color: "#A9AFBA", fontFamily: "Inter", fontSize: 13, letterSpacing: "0.22em" }} className="uppercase text-center mb-6">
             Who's opening the app?
