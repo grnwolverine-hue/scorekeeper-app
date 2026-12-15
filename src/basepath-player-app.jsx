@@ -21,7 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { C, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -80,21 +80,7 @@ async function startPlayerCoreCheckout(lookupKey, promoCode) {
   window.location.href = data.url;
 }
 
-/* ---------- Design tokens (Diamond Athletics: gold / silver / black) ---------- */
-const C = {
-  bg: "#0A0A0A",
-  surface: "#161616",
-  surfaceAlt: "#212121",
-  line: "rgba(212,175,55,0.16)",
-  chalk: "#F5F1E6",
-  chalkDim: "#9C9891",
-  silver: "#C7CCD1",
-  silverDim: "#7D8388",
-  gold: "#D4AF37",
-  goldDim: "#8C6E1E",
-  foul: "#A32020",
-  advance: "#3DAA5C",
-};
+/* ---------- Design tokens: C is the shared colour list from scrimmage-shared.jsx ---------- */
 const MANAGE_PLAN_URL = "https://billing.stripe.com/p/login/4gM14m1T12hI3Ca5E483C00";
 const PLAYER_RENEWAL_NOTE_BASE =
   "Player Core Annual renews every year at $20 until you cancel. Cancel any time before your renewal date to avoid the next charge, and keep access until the end of the period you paid for. We may delete your data 90 days after your service ends.";
