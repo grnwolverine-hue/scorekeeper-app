@@ -7949,7 +7949,9 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
       } else {
         bracketData = generateDoubleElim(allSlotNames);
       }
-      await setDoc(doc(db, "tournaments", tournamentId), { bracketType, bracketData }, { merge: true });
+      // mergeFields (Dec 15): replace bracketData whole. A plain merge kept the old format's pieces inside it
+      // (e.g. pools left behind after switching to double elimination).
+      await setDoc(doc(db, "tournaments", tournamentId), { bracketType, bracketData }, { mergeFields: ["bracketType", "bracketData"] });
       await load();
     } catch (err) {
       console.error("Bracket generation failed:", err);

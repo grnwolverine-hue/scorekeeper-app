@@ -77,3 +77,12 @@ test("team names are escaped", () => {
 test("no bracket yet throws a clear message", () => {
   assert.throws(() => buildBracketSVG({ type: "singleElim", data: null, colors: C }), /No bracket/);
 });
+
+test("every team shows its seed number, and winners carry their seed forward", () => {
+  const de = generateDoubleElim(T(8));
+  const { svg } = buildBracketSVG({ type: "doubleElim", data: de, colors: C, results: { G1: { winner: "B" } } });
+  // Team 8 (seed 8) beat Team 1, so seed 8 now also appears in G5
+  const seeds = [...svg.matchAll(/font-weight="700" fill="[^"]+">(\d+)<\/text>/g)].map((m) => Number(m[1]));
+  for (let n = 1; n <= 8; n++) assert.ok(seeds.includes(n), `seed ${n} missing`);
+  assert.equal(seeds.filter((n) => n === 8).length, 2);
+});

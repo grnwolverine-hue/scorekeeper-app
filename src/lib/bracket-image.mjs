@@ -145,6 +145,14 @@ export function standings(teams, games, results) {
 
 // ---------- SVG ----------
 
+// Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
+let SEED = {};
+const seedOf = (team) => (team && SEED[team]) || null;
+const seedMark = (x, y, team, C, anchor = "start") => {
+  const n = seedOf(team);
+  return n ? `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${MONO}" font-size="11" font-weight="700" fill="${C.gold}">${n}</text>` : "";
+};
+
 const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
 const BOX_W = 196, ROW_H = 24, BOX_H = ROW_H * 2, COL_GAP = 44, ROW_UNIT = 78, PAD = 28;
@@ -164,7 +172,9 @@ function gameBox(x, y, game, games, results, C) {
     const lost = done && r.winner !== side;
     const nameColor = won ? C.chalk : lost ? C.chalkDim : decided ? C.chalk : C.chalkDim;
     const ty = y + ROW_H * i + 16;
-    s += `<text x="${x + 10}" y="${ty}" font-family="${FONT}" font-size="13" font-weight="${won ? 700 : 500}" fill="${nameColor}"${decided ? "" : ' font-style="italic"'}>${esc(clip(slotLabel(slot, games, results), 22))}</text>`;
+    const team = resolveTeam(slot, games, results);
+    s += seedMark(x + 18, ty, team, C, "middle");
+    s += `<text x="${x + 32}" y="${ty}" font-family="${FONT}" font-size="13" font-weight="${won ? 700 : 500}" fill="${nameColor}"${decided ? "" : ' font-style="italic"'}>${esc(clip(slotLabel(slot, games, results), 20))}</text>`;
     if (num(score) != null) s += `<text x="${x + BOX_W - 10}" y="${ty}" text-anchor="end" font-family="${MONO}" font-size="13" font-weight="700" fill="${won ? C.gold : C.chalkDim}">${num(score)}</text>`;
     else if (won) s += `<text x="${x + BOX_W - 10}" y="${ty}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${C.gold}">W</text>`;
   });
@@ -200,11 +210,12 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
     const table = standings(teams, games, results);
     const cols = [["GP", "gp"], ["W", "w"], ["L", "l"], ["T", "tie"], ["RF", "rf"], ["RA", "ra"]];
     s += `<rect x="${x0}" y="${y}" width="${width}" height="${24 + table.length * 22 + 8}" rx="10" fill="${C.card}" stroke="${C.border}"/>`;
-    s += `<text x="${x0 + 12}" y="${y + 17}" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">TEAM</text>`;
+    s += `<text x="${x0 + 12}" y="${y + 17}" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">SEED / TEAM</text>`;
     cols.forEach(([h], i) => (s += `<text x="${x0 + width - 12 - (cols.length - 1 - i) * 38}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">${h}</text>`));
     table.forEach((row, ri) => {
       const ry = y + 24 + ri * 22 + 15;
-      s += `<text x="${x0 + 12}" y="${ry}" font-family="${FONT}" font-size="13" font-weight="${ri === 0 && row.gp ? 700 : 500}" fill="${C.chalk}">${esc(clip(row.team, 26))}</text>`;
+      s += seedMark(x0 + 20, ry, row.team, C, "middle");
+      s += `<text x="${x0 + 34}" y="${ry}" font-family="${FONT}" font-size="13" font-weight="${ri === 0 && row.gp ? 700 : 500}" fill="${C.chalk}">${esc(clip(row.team, 24))}</text>`;
       cols.forEach(([, k], i) => (s += `<text x="${x0 + width - 12 - (cols.length - 1 - i) * 38}" y="${ry}" text-anchor="end" font-family="${MONO}" font-size="13" fill="${k === "w" ? C.gold : C.chalk}">${row[k]}</text>`));
     });
     y += 24 + table.length * 22 + 8 + 18;
@@ -220,9 +231,11 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       const done = h != null && a != null;
       s += `<rect x="${x0}" y="${y}" width="${width}" height="26" rx="6" fill="${C.card}" stroke="${C.border}"/>`;
       const awayWon = done && a > h, homeWon = done && h > a;
-      s += `<text x="${x0 + 10}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 18))}</text>`;
+      s += seedMark(x0 + 16, y + 17, g.away, C, "middle");
+      s += `<text x="${x0 + 30}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 16))}</text>`;
       s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
-      s += `<text x="${x0 + width - 10}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 18))}</text>`;
+      s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
+      s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
     });
     y += 8;
@@ -247,6 +260,8 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
 export function buildBracketSVG({ type, data, results = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
   if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
   const games = gameIndex(type, data);
+  SEED = {};
+  (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
   const headerH = 78;
   let body = "", w = 0, h = 0;
   if (type === "singleElim") {
@@ -299,7 +314,7 @@ export function buildBracketSVG({ type, data, results = {}, title = "Tournament"
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
   svg += `<text x="${PAD}" y="${PAD + 26}" font-family="${FONT}" font-size="26" font-weight="800" fill="${C.chalk}">${esc(clip(title, 48))}</text>`;
   const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
-  svg += `<text x="${PAD}" y="${PAD + 50}" font-family="${FONT}" font-size="13" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, rrNote].filter(Boolean).join(" · "))}</text>`;
+  svg += `<text x="${PAD}" y="${PAD + 50}" font-family="${FONT}" font-size="13" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, Object.keys(SEED).length ? "Gold number = seed" : "", rrNote].filter(Boolean).join(" · "))}</text>`;
   svg += `<line x1="${PAD}" y1="${PAD + 64}" x2="${width - PAD}" y2="${PAD + 64}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
   svg += body;
   const fy = height - footerH + 8;
