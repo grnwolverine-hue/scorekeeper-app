@@ -9965,7 +9965,7 @@ export default function App() {
   }, [teamLeagueId]);
   // Team logo upload: coach plans, League/Tourn Core and Pro (lib/brand.mjs). Locked only while
   // subscription enforcement is on. A logo already saved stays and keeps showing either way.
-  const teamLogoOpen = brandFeatureOpen(
+  const teamLogoOpen = !teamDataLoaded || brandFeatureOpen(
     "teamLogo",
     brandPlansForTeam({ subscriptionStatus: mySubscriptionStatus, promoExpiresAt: myPromoExpiresAt, leagueLicensed: teamLeagueLicensed }),
     enforcementEnabled
@@ -11124,6 +11124,7 @@ export default function App() {
       {authUser &&
         !showSplash &&
         teamId &&
+        teamDataLoaded && // wait for the team's plan to load; before that it reads as "inactive"
         !needsTeamSetup &&
         !showAddTeam &&
         !hasActiveSubscription(
