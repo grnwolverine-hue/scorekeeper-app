@@ -43,7 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
-import { allBracketGames, computeSchedule, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
+import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -8357,6 +8357,14 @@ export function TournamentGameTimes({ tournament, onLength, onDay }) {
   } catch (e) {
     computed = {};
   }
+  const umpSet = tournament.umps || {};
+  let umpMap = {};
+  try {
+    umpMap = computeUmps(tournament.bracketType, tournament.bracketData, computed, results, umpSet, entries, length);
+  } catch (e) {
+    umpMap = {};
+  }
+  const [umpNamesText, setUmpNamesText] = useState((umpSet.names || []).join("\n"));
   let fields = [];
   try {
     fields = LOC.fieldsFor(tournament.homeCity, tournament.homeBallpark, tournament.homeFields) || [];
@@ -8371,7 +8379,7 @@ export function TournamentGameTimes({ tournament, onLength, onDay }) {
     setSavingKey(key);
     const next = { ...(entries[key] || {}), ...patch };
     const clean = {};
-    ["when", "field", "actualWhen"].forEach((k) => next[k] && (clean[k] = next[k]));
+    ["when", "field", "actualWhen", "ump"].forEach((k) => next[k] && (clean[k] = next[k]));
     try {
       const ref = doc(db, "tournaments", tournament.id, "schedule", key);
       if (!Object.keys(clean).length) await deleteDoc(ref);
@@ -8486,6 +8494,54 @@ export function TournamentGameTimes({ tournament, onLength, onDay }) {
             </span>
             <input type="time" value={tournament.dayFirstStart || ""} onChange={(e) => saveDay({ dayFirstStart: e.target.value })} style={input} className="rounded-lg px-2 py-2 text-sm outline-none" aria-label="Next day first game" />
           </div>
+          <div className="flex items-center gap-2 mb-2" style={{ fontFamily: "Inter" }}>
+            <span style={{ color: C.chalk }} className="text-sm flex-1">
+              Umpires
+            </span>
+            <select value={umpSet.mode || ""} onChange={(e) => saveDay({ umps: { ...umpSet, mode: e.target.value } })} style={input} className="rounded-lg px-2 py-2 text-sm outline-none" aria-label="Umpires">
+              <option value="">Not shown</option>
+              <option value="self">Self umps</option>
+              <option value="paid">Paid umps</option>
+            </select>
+          </div>
+          {umpSet.mode === "self" && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+              The team that just finished on a field umps the next game there: the loser, or the winner if the loser plays right away. Type a name on any game to change it.
+            </div>
+          )}
+          {umpSet.mode === "paid" && (
+            <div className="mb-2" style={{ fontFamily: "Inter" }}>
+              <div style={{ color: C.chalkDim }} className="text-xs mb-1">
+                One ump or crew per line. Each stays on its field for the games in a row below, then gets a break before it can move.
+              </div>
+              <textarea
+                value={umpNamesText}
+                onChange={(e) => setUmpNamesText(e.target.value)}
+                onBlur={() => saveDay({ umps: { ...umpSet, names: umpNamesText.split("\n").map((x) => x.trim()).filter(Boolean) } })}
+                rows={3}
+                placeholder={"Dave & Kim\nRob\nSue & Al"}
+                style={input}
+                className="w-full rounded-lg px-2 py-2 text-sm outline-none mb-2"
+                aria-label="Umpire names"
+              />
+              <div className="flex gap-2">
+                <select value={umpSet.run || 3} onChange={(e) => saveDay({ umps: { ...umpSet, run: Number(e.target.value) } })} style={input} className="flex-1 rounded-lg px-2 py-2 text-sm outline-none" aria-label="Games in a row">
+                  {[2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n} games in a row
+                    </option>
+                  ))}
+                </select>
+                <select value={umpSet.breakGames || 1} onChange={(e) => saveDay({ umps: { ...umpSet, breakGames: Number(e.target.value) } })} style={input} className="flex-1 rounded-lg px-2 py-2 text-sm outline-none" aria-label="Break length">
+                  {[1, 2].map((n) => (
+                    <option key={n} value={n}>
+                      {n} game break
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
             Set the time and field for the first games. The rest fill in by game number on the next free field (dashed = filled in for you; type over one to fix it). On game day, tap Running late on a game and every game after it moves back.
           </div>
@@ -8562,6 +8618,21 @@ export function TournamentGameTimes({ tournament, onLength, onDay }) {
                       />
                     )}
                   </div>
+                  {umpSet.mode && (
+                    <input
+                      type="text"
+                      defaultValue={entry.ump || ""}
+                      key={`ump:${g.key}:${entry.ump || ""}`}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v !== (entry.ump || "")) save(g.key, { ump: v });
+                      }}
+                      placeholder={umpMap[g.key] && umpMap[g.key].ump ? `Ump: ${umpMap[g.key].ump}` : "Ump"}
+                      style={{ ...(entry.ump ? input : autoInput), ...(umpMap[g.key] && umpMap[g.key].needs && !entry.ump ? { border: "1px dashed #E5484D" } : {}) }}
+                      className="w-full mt-2 rounded-lg px-2 py-1.5 text-sm outline-none"
+                      aria-label={`Ump for ${g.key}`}
+                    />
+                  )}
                   <div className="flex items-center gap-2 mt-1.5" style={{ fontFamily: "Inter" }}>
                     {cs.changed ? (
                       <span className="text-xs flex-1">

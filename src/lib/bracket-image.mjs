@@ -444,6 +444,9 @@ export function placings(data, games, results) {
 // Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
 let SEED = {};
 let SCHED = {};
+let UMPS = {};
+const NEEDS_COLOUR = "#E5484D";
+const umpText = (key) => (UMPS[key] && UMPS[key].ump ? `Ump: ${UMPS[key].ump}` : "");
 export const LATE_COLOUR = "#FF8A3D"; // times moved since the plan (games running long)
 const seedOf = (team) => (team && SEED[team]) || null;
 const seedMark = (x, y, team, C, anchor = "start") => {
@@ -473,6 +476,8 @@ function gameBox(x, y, game, games, results, C) {
   let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(game.id)}</text>`;
   const sc = SCHED[game.id];
   const when = fmtSchedule(sc);
+  const ut = umpText(game.id);
+  if (ut) s += `<text x="${x + 2}" y="${y + BOX_H + 13}" font-family="${FONT}" font-size="10.5" fill="${UMPS[game.id].needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(ut, sc && sc.changed ? 18 : 34))}</text>`;
   if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 30))}</text>`;
   if (sc && sc.changed) {
     s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${LATE_COLOUR}" stroke-width="1.5"/>`;
@@ -553,6 +558,8 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       const sc = SCHED[g.key];
       if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 34))}</text>`;
       if (sc && sc.changed) s += greyWas(x0 + width, y - 3, sc.planWhen, C, "end");
+      const ut = umpText(g.key);
+      if (ut) s += `<text x="${x0 + 2}" y="${y - 3}" font-family="${FONT}" font-size="10.5" fill="${UMPS[g.key].needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(ut, 20))}</text>`;
       s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
       s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
@@ -576,12 +583,14 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
   SCHED = {};
+  UMPS = {};
   try {
     SCHED = computeSchedule(type, data, schedule || {}, gameLengthMin, day);
+    UMPS = computeUmps(type, data, SCHED, results, umps, schedule || {}, gameLengthMin);
   } catch (e) {
-    SCHED = {};
+    SCHED = SCHED || {};
   }
   if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
   const games = gameIndex(type, data);
@@ -702,17 +711,19 @@ const fmtClock = (when) => {
   return s ? s.slice(4) : "";
 };
 
-export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, title = "Tournament", colors: C, subtitle = "" }) {
+export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "" }) {
   if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
   const games = gameIndex(type, data);
   SEED = {};
   (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
   const sched = computeSchedule(type, data, schedule || {}, gameLengthMin, day);
+  const umpMap = computeUmps(type, data, sched, results, umps, schedule || {}, gameLengthMin);
   const list = allBracketGames(type, data).filter((g) => sched[g.key] && sched[g.key].when);
   if (!list.length) throw new Error("No game times yet. Set the first games' times in Game times & scores.");
   const fields = [...new Set(list.map((g) => sched[g.key].field || ""))].sort(fieldSort);
   const days = [...new Set(list.map((g) => sched[g.key].when.slice(0, 10)))].sort();
-  const COL = 300, ROW = 46, headerH = 48;
+  const anyUmp = !!(umps && umps.mode) || Object.values(schedule || {}).some((e) => e && e.ump);
+  const COL = 300, ROW = anyUmp ? 60 : 46, headerH = 48;
   let y = PAD + headerH;
   let body = "";
   let anyChanged = false;
@@ -743,6 +754,8 @@ export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {},
         if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">if needed</text>`;
         body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
         if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;
+        const um = umpMap[g.key];
+        if (um && um.ump) body += `<text x="${x + 100}" y="${ry + 48}" font-family="${FONT}" font-size="11" fill="${um.needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(`Ump: ${um.ump}`, 30))}</text>`;
       });
       colMax = Math.max(colMax, rows.length);
     });
@@ -765,4 +778,108 @@ export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {},
   svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
   svg += "</svg>";
   return { svg, width, height };
+}
+
+// ---------- umpires (Dec 15) ----------
+// umps = { mode: "self" | "paid" | "", names: ["Crew A", ...], run: 3, breakGames: 1 }
+// Self umps: the team that just finished on a field umps the next game on that field - the loser, unless the
+//   loser plays right away (back to back), then the winner. First game on a field (or both teams busy): TBD.
+// Paid umps: a crew stays on its field for `run` games in a row, then takes `breakGames` games off; only then
+//   can it move to another field. A gap of that length on its own field counts as the break.
+// entries[key].ump typed by the organizer always wins.
+export function computeUmps(type, data, sched, results = {}, umps = {}, entries = {}, lengthMin = DEFAULT_GAME_LENGTH) {
+  const out = {};
+  const mode = umps && umps.mode;
+  const len = Math.max(15, Number(lengthMin) || DEFAULT_GAME_LENGTH);
+  const toM = (w) => toMin(w);
+  const list = allBracketGames(type, data)
+    .filter((g) => sched[g.key] && sched[g.key].when)
+    .map((g) => ({ ...g, start: toM(sched[g.key].when), field: sched[g.key].field || "" }))
+    .sort((a, b) => a.start - b.start || fieldSort(a.field, b.field));
+  list.forEach((g) => {
+    const typed = entries[g.key] && entries[g.key].ump;
+    if (typed) out[g.key] = { ump: typed, auto: false };
+  });
+  if (mode === "self") {
+    const games = gameIndex(type, data);
+    const rr = type === "roundRobin" || type === "roundRobinPools";
+    const prevOnField = {};
+    list.forEach((g) => {
+      const prev = prevOnField[g.field];
+      prevOnField[g.field] = g;
+      if (out[g.key]) return;
+      if (!prev || g.start - (prev.start + len) > len) return (out[g.key] = { ump: "TBD", auto: true, needs: true });
+      // who is busy right when prev ends: every game starting within a game length of it
+      const soon = list.filter((x) => x.key !== prev.key && x.start >= prev.start + len - 1 && x.start < prev.start + len + len);
+      const r = results[prev.key];
+      const sides = gameSides(type, data, prev.key, results) || {};
+      let loser, winner, loserLabel, winnerLabel;
+      if (rr) {
+        const h = r && Number(r.scoreHome), a = r && Number(r.scoreAway);
+        const decided = r && isFinite(h) && isFinite(a) && h !== a;
+        loser = decided ? (h > a ? sides.first : sides.second) : null;
+        winner = decided ? (h > a ? sides.second : sides.first) : null;
+        loserLabel = loser || `Loser of ${prev.sub ? prev.sub + " " : ""}game`;
+        winnerLabel = winner || "Winner";
+      } else {
+        const pg = games[prev.key] || {};
+        const done = r && (r.winner === "A" || r.winner === "B");
+        winner = done ? (r.winner === "A" ? sides.first : sides.second) : null;
+        loser = done ? (r.winner === "A" ? sides.second : sides.first) : null;
+        loserLabel = loser || `Loser of ${prev.key}`;
+        winnerLabel = winner || `Winner of ${prev.key}`;
+      }
+      const plays = (team, slotKind) =>
+        soon.some((x) => {
+          if (rr) return team && [x.home, x.away].includes(team);
+          const xg = games[x.key] || (data.bracketReset && data.bracketReset.id === x.key ? data.grandFinal : null);
+          if (!xg) return false;
+          return [xg.teamA, xg.teamB].some((s) => {
+            if (!s) return false;
+            if (typeof s === "string") return team && s === team;
+            if (slotKind === "win" && s.winnerOf === prev.key) return true;
+            if (slotKind === "lose" && s.from === `L(${prev.key})`) return true;
+            const t = resolveTeam(s, games, results);
+            return team && t === team;
+          });
+        });
+      const loserBusy = plays(loser, "lose");
+      const winnerBusy = plays(winner, "win");
+      if (!loserBusy) out[g.key] = { ump: loserLabel, auto: true };
+      else if (!winnerBusy) out[g.key] = { ump: winnerLabel, auto: true };
+      else out[g.key] = { ump: "TBD", auto: true, needs: true };
+    });
+    return out;
+  }
+  if (mode === "paid") {
+    const run = Math.max(1, Number(umps.run) || 3);
+    const brk = Math.max(1, Number(umps.breakGames) || 1) * len;
+    const crews = (umps.names || []).map((n) => String(n).trim()).filter(Boolean).map((name) => ({ name, field: null, streak: 0, busyUntil: -Infinity, breakUntil: -Infinity }));
+    list.forEach((g) => {
+      if (out[g.key]) {
+        const c = crews.find((x) => x.name === out[g.key].ump);
+        if (c) Object.assign(c, { field: g.field, streak: c.field === g.field ? c.streak + 1 : 1, busyUntil: g.start + len });
+        return;
+      }
+      // a crew idle long enough on its own field has had its break
+      crews.forEach((c) => {
+        if (c.field != null && g.start - c.busyUntil >= brk) Object.assign(c, { field: null, streak: 0, breakUntil: c.busyUntil + brk });
+      });
+      let c = crews.find((x) => x.field === g.field && x.busyUntil <= g.start && x.streak < run);
+      if (!c) {
+        const done = crews.find((x) => x.field === g.field && x.streak >= run);
+        if (done) Object.assign(done, { field: null, streak: 0, breakUntil: done.busyUntil + brk });
+        c = crews
+          .filter((x) => x.field == null && x.busyUntil <= g.start && x.breakUntil <= g.start)
+          .sort((a, b) => a.busyUntil - b.busyUntil)[0];
+      }
+      if (!c) return (out[g.key] = { ump: "Needed", auto: true, needs: true });
+      c.streak = c.field === g.field ? c.streak + 1 : 1;
+      c.field = g.field;
+      c.busyUntil = g.start + len;
+      out[g.key] = { ump: c.name, auto: true };
+    });
+    return out;
+  }
+  return out;
 }

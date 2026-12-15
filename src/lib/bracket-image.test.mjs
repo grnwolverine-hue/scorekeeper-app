@@ -258,3 +258,46 @@ test("schedule by field lists every timed game once", () => {
   assert.ok(svg.includes("Orange = time moved"));
   assert.throws(() => buildFieldScheduleSVG({ type: "doubleElim", data: de, schedule: {}, colors: C }), /No game times/);
 });
+
+import { computeUmps } from "./bracket-image.mjs";
+test("self umps: the loser of the last game on that field umps the next one, unless they play right away", () => {
+  const de = generateDoubleElim(T(8));
+  const e = { G1: { when: "2026-12-19T09:00", field: "1" }, G2: { when: "2026-12-19T09:00", field: "2" } };
+  const sched = computeSchedule("doubleElim", de, e, 60);
+  const u = computeUmps("doubleElim", de, sched, {}, { mode: "self" }, e, 60);
+  assert.equal(u.G1.ump, "TBD");
+  // G3 follows G1 on Field 1 at 10:00; nobody from G1 plays at 10:00 (G5/G7 wait for G3/G4) -> loser of G1
+  assert.equal(sched.G3.field, "1");
+  assert.equal(u.G3.ump, "Loser of G1");
+  const res = { G1: { winner: "B" } };
+  assert.equal(computeUmps("doubleElim", de, sched, res, { mode: "self" }, e, 60).G3.ump, "Team 1");
+  assert.equal(computeUmps("doubleElim", de, sched, res, { mode: "self" }, { ...e, G3: { ump: "Bob" } }, 60).G3.ump, "Bob");
+});
+
+test("paid umps: a crew does `run` games on its field, then takes a break before moving", () => {
+  const de = generateDoubleElim(T(8));
+  const e = { G1: { when: "2026-12-19T09:00", field: "1" }, G2: { when: "2026-12-19T09:00", field: "2" } };
+  const sched = computeSchedule("doubleElim", de, e, 60);
+  const u = computeUmps("doubleElim", de, sched, {}, { mode: "paid", names: ["A", "B", "C"], run: 3, breakGames: 1 }, e, 60);
+  const byCrew = {};
+  allBracketGames("doubleElim", de).forEach((g) => {
+    if (!u[g.key] || u[g.key].needs) return;
+    (byCrew[u[g.key].ump] = byCrew[u[g.key].ump] || []).push({ start: sched[g.key].when, field: sched[g.key].field });
+  });
+  for (const [crew, gs] of Object.entries(byCrew)) {
+    gs.sort((a, b) => (a.start < b.start ? -1 : 1));
+    let streak = 1;
+    for (let i = 1; i < gs.length; i++) {
+      const gap = (new Date(gs[i].start + ":00Z") - new Date(gs[i - 1].start + ":00Z")) / 60000 - 60;
+      assert.ok(gap >= 0, `${crew} double-booked`);
+      if (gap < 60) {
+        assert.equal(gs[i].field, gs[i - 1].field, `${crew} changed fields without a break`);
+        streak++;
+        assert.ok(streak <= 3, `${crew} worked more than 3 in a row`);
+      } else streak = 1;
+    }
+  }
+  assert.ok(Object.keys(byCrew).length >= 2);
+  const short = computeUmps("doubleElim", de, sched, {}, { mode: "paid", names: ["A"], run: 2, breakGames: 1 }, e, 60);
+  assert.ok(Object.values(short).some((x) => x.needs), "one crew can't cover two fields");
+});
