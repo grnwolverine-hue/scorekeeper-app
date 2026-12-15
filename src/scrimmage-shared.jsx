@@ -29,6 +29,7 @@ const C = {
   panel: "#12151A",
   well: "#0F1115",
   goldCard: "#241F14",
+  goldEdge: "#6B5A2A",
   // See-through shades: the colour plus a two-digit alpha (name = colour + alpha hex).
   gold14: "#D4AF3714",
   gold22: "#D4AF3722",
