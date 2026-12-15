@@ -162,3 +162,21 @@ test("round robin: a team never plays two games at once", () => {
     }
   }
 });
+
+import { placings } from "./bracket-image.mjs";
+test("double-elim placings: one row per team, filled in as teams are knocked out", () => {
+  const de = generateDoubleElim(T(8));
+  const g = index(de);
+  const empty = placings(de, g, {});
+  assert.equal(empty.length, 8);
+  assert.deepEqual(empty.map((r) => r.place), ["1st", "2nd", "3rd", "4th", "5th–6th", "5th–6th", "7th–8th", "7th–8th"]);
+  assert.equal(empty[2].pending, "Loser of G13");
+  // G1: Team 8 beats Team 1, G4: Team 4 wins; G7 = L(G1) Team 1 vs L(G4) Team 5, Team 1 wins → Team 5 is 7th–8th
+  const res = { G1: { winner: "B" }, G4: { winner: "A" }, G7: { winner: "A" } };
+  const p = placings(de, g, res);
+  assert.equal(p.find((r) => r.pending === "Loser of G7").team, "Team 5");
+  for (const n of [4, 5, 6, 7, 9, 10, 12, 16]) {
+    const d = generateDoubleElim(T(n));
+    assert.equal(placings(d, index(d), {}).length, n, `${n} teams`);
+  }
+});

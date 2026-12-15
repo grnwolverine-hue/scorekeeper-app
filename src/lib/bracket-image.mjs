@@ -287,6 +287,44 @@ export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GA
   return res;
 }
 
+// ---------- double-elim placings ----------
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+
+// One row per place, champion first. Teams knocked out in the same losers round share a place (5th–6th).
+// Each row shows the team once it's known, otherwise what decides it ("Loser of G12").
+export function placings(data, games, results) {
+  const rows = [];
+  const gf = data.grandFinal;
+  if (!gf) return rows;
+  const r14 = results[gf.id];
+  const reset = data.bracketReset && results[data.bracketReset.id];
+  const teamA = resolveTeam(gf.teamA, games, results), teamB = resolveTeam(gf.teamB, games, results);
+  let champ = null, second = null;
+  if (r14 && r14.winner === "A") { champ = teamA; second = teamB; }
+  else if (r14 && r14.winner === "B" && reset && (reset.winner === "A" || reset.winner === "B")) {
+    champ = reset.winner === "A" ? teamA : teamB; second = reset.winner === "A" ? teamB : teamA;
+  }
+  const decider = r14 && r14.winner === "B" && data.bracketReset ? data.bracketReset.id : gf.id;
+  rows.push({ place: "1st", team: champ, pending: `Winner of ${decider}` });
+  rows.push({ place: "2nd", team: second, pending: `Loser of ${decider}` });
+  // losers-bracket rounds, last to first (columns from the drawn layout, so hand-built brackets work too)
+  const lay = layoutSection(data.lbRounds || []);
+  const byCol = {};
+  lay.items.forEach((it) => (byCol[it.col] = byCol[it.col] || []).push(it.game));
+  let next = 3;
+  Object.keys(byCol).map(Number).sort((a, b) => b - a).forEach((c) => {
+    const list = byCol[c].slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    const place = list.length > 1 ? `${ordinal(next)}–${ordinal(next + list.length - 1)}` : ordinal(next);
+    list.forEach((g) => {
+      const r = results[g.id];
+      const loser = r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null;
+      rows.push({ place, team: loser, pending: `Loser of ${g.id}` });
+    });
+    next += list.length;
+  });
+  return rows;
+}
+
 // ---------- SVG ----------
 
 // Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
@@ -435,7 +473,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   const games = gameIndex(type, data);
   SEED = {};
   (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
-  const headerH = 78;
+  const headerH = 48; // tightened Dec 15: title and details on one line
   let body = "", w = 0, h = 0;
   if (type === "singleElim") {
     const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
@@ -468,7 +506,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       }
       // losers final → championship (bottom slot)
       if (lbFinal) {
-        if (Math.abs(lbFinal.x - gfX) < 1) body += line(`M${gfX + BOX_W / 2} ${lbFinal.y} V${gfY + BOX_H}`);
+        if (Math.abs(lbFinal.x - gfX) < 1) body += line(`M${gfX + 50} ${lbFinal.y} V${gfY + BOX_H}`); // left of the time label
         else {
           const x1 = lbFinal.x + BOX_W, y1 = lbFinal.y + BOX_H / 2, mx = gfX - COL_GAP / 2;
           body += line(`M${x1} ${y1} H${mx} V${gfY + ROW_H * 1.5} H${gfX}`);
@@ -486,6 +524,19 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
         body += gameBox(rX, gfY, reset, { ...games, [reset.id]: reset }, results, C);
         if (!lbChampWon) body += `<text x="${rX}" y="${gfY + BOX_H + 28}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">Only if the LB champion wins ${esc(gf.id)}</text>`;
         w = Math.max(w, rX + BOX_W + 40 - PAD);
+        // Final placings, filled in as teams are knocked out (Jamie, Dec 15)
+        const pl = placings(data, games, results);
+        let py = gfY + BOX_H + 62;
+        body += `<text x="${rX}" y="${py}" font-family="${FONT}" font-size="12" font-weight="700" letter-spacing="1" fill="${C.gold}">FINAL PLACINGS</text>`;
+        py += 8;
+        body += `<rect x="${rX}" y="${py}" width="${BOX_W}" height="${pl.length * 22 + 8}" rx="8" fill="${C.card}" stroke="${C.border}"/>`;
+        pl.forEach((row, i) => {
+          const ty = py + 20 + i * 22;
+          body += `<text x="${rX + 10}" y="${ty}" font-family="${MONO}" font-size="11" font-weight="700" fill="${C.gold}">${esc(row.place)}</text>`;
+          body += seedMark(rX + 74, ty, row.team, C, "middle");
+          body += `<text x="${rX + 86}" y="${ty}" font-family="${FONT}" font-size="12" font-weight="${row.team ? 600 : 400}" fill="${row.team ? C.chalk : C.chalkDim}"${row.team ? "" : ' font-style="italic"'}>${esc(clip(row.team || row.pending, 16))}</text>`;
+        });
+        h = Math.max(h, py + pl.length * 22 + 8 - (PAD + headerH));
       }
     }
 
@@ -514,12 +565,14 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   const height = Math.ceil(PAD + headerH + h + 30 + footerH);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
-  svg += `<text x="${PAD}" y="${PAD + 26}" font-family="${FONT}" font-size="26" font-weight="800" fill="${C.chalk}">${esc(clip(title, 48))}</text>`;
+  const shownTitle = clip(title, 48);
+  svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
+  const detailX = PAD + Math.ceil(shownTitle.length * 11.5) + 16;
   const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
-  svg += `<text x="${PAD}" y="${PAD + 50}" font-family="${FONT}" font-size="13" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, Object.keys(SEED).length ? "Gold number = seed" : "", rrNote].filter(Boolean).join(" · "))}</text>`;
-  svg += `<line x1="${PAD}" y1="${PAD + 64}" x2="${width - PAD}" y2="${PAD + 64}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  svg += `<text x="${detailX}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, Object.keys(SEED).length ? "Gold number = seed" : "", rrNote].filter(Boolean).join(" · "))}</text>`;
+  svg += `<line x1="${PAD}" y1="${PAD + 30}" x2="${width - PAD}" y2="${PAD + 30}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
   if (Object.values(SCHED).some((x) => x.changed))
-    svg += `<text x="${width - PAD}" y="${PAD + 50}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+    svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
   svg += body;
   const fy = height - footerH + 8;
   svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
