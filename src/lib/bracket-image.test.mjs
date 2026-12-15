@@ -235,3 +235,26 @@ test("two-day tournaments: games past the last start roll to the next morning", 
   assert.ok(times.some((w) => w.startsWith("2026-12-20")), "some games roll to Sunday");
   assert.ok(times.every((w) => { const h = +w.slice(11, 13), m = +w.slice(14, 16); return h * 60 + m <= 21 * 60 && h >= 8; }));
 });
+
+import { placingsSingle } from "./bracket-image.mjs";
+test("single-elim placings have one row per team", () => {
+  for (const n of [2, 3, 4, 5, 6, 8, 9, 12, 16]) {
+    const se = generateSingleElim(T(n));
+    const p = placingsSingle(se, index(se), {});
+    assert.equal(p.length, n, `${n} teams`);
+  }
+  const se = generateSingleElim(T(4));
+  const p = placingsSingle(se, index(se), { G1: { winner: "A" }, G2: { winner: "A" }, G3: { winner: "B" } });
+  assert.deepEqual(p.map((r) => r.team), ["Team 2", "Team 1", "Team 4", "Team 3"]);
+});
+
+import { buildFieldScheduleSVG } from "./bracket-image.mjs";
+test("schedule by field lists every timed game once", () => {
+  const de = generateDoubleElim(T(8));
+  const e = { G1: { when: "2026-12-19T17:00", field: "1" }, G2: { when: "2026-12-19T17:00", field: "2", actualWhen: "2026-12-19T17:20" } };
+  const { svg } = buildFieldScheduleSVG({ type: "doubleElim", data: de, schedule: e, gameLengthMin: 75, day: { lastStart: "21:00", firstStart: "08:00" }, colors: C, title: "W" });
+  for (let i = 1; i <= 15; i++) assert.equal((svg.match(new RegExp(`>G${i}<`, "g")) || []).length, 1, `G${i}`);
+  assert.ok(svg.includes("SATURDAY") && svg.includes("SUNDAY"));
+  assert.ok(svg.includes("Orange = time moved"));
+  assert.throws(() => buildFieldScheduleSVG({ type: "doubleElim", data: de, schedule: {}, colors: C }), /No game times/);
+});

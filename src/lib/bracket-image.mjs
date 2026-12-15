@@ -367,6 +367,45 @@ const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st",
 
 // One row per place, champion first. Teams knocked out in the same losers round share a place (5th–6th).
 // Each row shows the team once it's known, otherwise what decides it ("Loser of G12").
+// Single elimination: champion and runner-up from the final, then each earlier round's losers share a place.
+export function placingsSingle(data, games, results) {
+  const lay = layoutSection(data.rounds || []);
+  const byCol = {};
+  lay.items.forEach((it) => (byCol[it.col] = byCol[it.col] || []).push(it.game));
+  const cols = Object.keys(byCol).map(Number).sort((a, b) => b - a);
+  if (!cols.length) return [];
+  const rows = [];
+  const loserOf = (g) => {
+    const r = results[g.id];
+    return r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null;
+  };
+  const final = byCol[cols[0]][0];
+  const fr = results[final.id];
+  rows.push({ place: "1st", team: fr && (fr.winner === "A" || fr.winner === "B") ? resolveTeam(fr.winner === "A" ? final.teamA : final.teamB, games, results) : null, pending: `Winner of ${final.id}` });
+  rows.push({ place: "2nd", team: loserOf(final), pending: `Loser of ${final.id}` });
+  let next = 3;
+  cols.slice(1).forEach((c) => {
+    const list = byCol[c].slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    const place = list.length > 1 ? `${ordinal(next)}–${ordinal(next + list.length - 1)}` : ordinal(next);
+    list.forEach((g) => rows.push({ place, team: loserOf(g), pending: `Loser of ${g.id}` }));
+    next += list.length;
+  });
+  return rows;
+}
+
+function placingsBox(pl, x, y, C) {
+  let s = `<text x="${x}" y="${y}" font-family="${FONT}" font-size="12" font-weight="700" letter-spacing="1" fill="${C.gold}">FINAL PLACINGS</text>`;
+  const top = y + 8;
+  s += `<rect x="${x}" y="${top}" width="${BOX_W}" height="${pl.length * 22 + 8}" rx="8" fill="${C.card}" stroke="${C.border}"/>`;
+  pl.forEach((row, i) => {
+    const ty = top + 20 + i * 22;
+    s += `<text x="${x + 10}" y="${ty}" font-family="${MONO}" font-size="11" font-weight="700" fill="${C.gold}">${esc(row.place)}</text>`;
+    s += seedMark(x + 74, ty, row.team, C, "middle");
+    s += `<text x="${x + 86}" y="${ty}" font-family="${FONT}" font-size="12" font-weight="${row.team ? 600 : 400}" fill="${row.team ? C.chalk : C.chalkDim}"${row.team ? "" : ' font-style="italic"'}>${esc(clip(row.team || row.pending, 16))}</text>`;
+  });
+  return { svg: s, bottom: top + pl.length * 22 + 8 };
+}
+
 export function placings(data, games, results) {
   const rows = [];
   const gf = data.grandFinal;
@@ -553,6 +592,13 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   if (type === "singleElim") {
     const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
     body = sec.svg; w = sec.width; h = sec.height;
+    // placings in the column after the final, under its level
+    const px = PAD + sec.cols * (BOX_W + COL_GAP);
+    const finalY = Math.max(...Object.values(sec.pos).filter((p) => p.x === PAD + (sec.cols - 1) * (BOX_W + COL_GAP)).map((p) => p.y));
+    const pb = placingsBox(placingsSingle(data, games, results), px, (isFinite(finalY) ? finalY : PAD + headerH + 50) - 8, C);
+    body += pb.svg;
+    w = px + BOX_W - PAD;
+    h = Math.max(h, pb.bottom - (PAD + headerH));
   } else if (type === "doubleElim") {
     const wb = elimSection("WINNERS BRACKET", data.wbRounds, (i) => `Round ${i + 1}`, games, results, C, PAD, PAD + headerH);
     const lbY = PAD + headerH + wb.height + 46;
@@ -600,18 +646,9 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
         if (!lbChampWon) body += `<text x="${rX}" y="${gfY + BOX_H + 28}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">Only if the LB champion wins ${esc(gf.id)}</text>`;
         w = Math.max(w, rX + BOX_W + 40 - PAD);
         // Final placings, filled in as teams are knocked out (Jamie, Dec 15)
-        const pl = placings(data, games, results);
-        let py = gfY + BOX_H + 62;
-        body += `<text x="${rX}" y="${py}" font-family="${FONT}" font-size="12" font-weight="700" letter-spacing="1" fill="${C.gold}">FINAL PLACINGS</text>`;
-        py += 8;
-        body += `<rect x="${rX}" y="${py}" width="${BOX_W}" height="${pl.length * 22 + 8}" rx="8" fill="${C.card}" stroke="${C.border}"/>`;
-        pl.forEach((row, i) => {
-          const ty = py + 20 + i * 22;
-          body += `<text x="${rX + 10}" y="${ty}" font-family="${MONO}" font-size="11" font-weight="700" fill="${C.gold}">${esc(row.place)}</text>`;
-          body += seedMark(rX + 74, ty, row.team, C, "middle");
-          body += `<text x="${rX + 86}" y="${ty}" font-family="${FONT}" font-size="12" font-weight="${row.team ? 600 : 400}" fill="${row.team ? C.chalk : C.chalkDim}"${row.team ? "" : ' font-style="italic"'}>${esc(clip(row.team || row.pending, 16))}</text>`;
-        });
-        h = Math.max(h, py + pl.length * 22 + 8 - (PAD + headerH));
+        const pb = placingsBox(placings(data, games, results), rX, gfY + BOX_H + 62, C);
+        body += pb.svg;
+        h = Math.max(h, pb.bottom - (PAD + headerH));
       }
     }
 
@@ -653,6 +690,78 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
   if (logoDataUrl) svg += `<image x="${PAD}" y="${fy}" width="30" height="30" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/>`;
   svg += `<text x="${PAD + (logoDataUrl ? 40 : 0)}" y="${fy + 20}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.gold}">DiamondHQ</text>`;
+  svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
+  svg += "</svg>";
+  return { svg, width, height };
+}
+
+// ---------- schedule by field (for umpires and field crews, Dec 15) ----------
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const fmtClock = (when) => {
+  const s = fmtWhen(when);
+  return s ? s.slice(4) : "";
+};
+
+export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, title = "Tournament", colors: C, subtitle = "" }) {
+  if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
+  const games = gameIndex(type, data);
+  SEED = {};
+  (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
+  const sched = computeSchedule(type, data, schedule || {}, gameLengthMin, day);
+  const list = allBracketGames(type, data).filter((g) => sched[g.key] && sched[g.key].when);
+  if (!list.length) throw new Error("No game times yet. Set the first games' times in Game times & scores.");
+  const fields = [...new Set(list.map((g) => sched[g.key].field || ""))].sort(fieldSort);
+  const days = [...new Set(list.map((g) => sched[g.key].when.slice(0, 10)))].sort();
+  const COL = 300, ROW = 46, headerH = 48;
+  let y = PAD + headerH;
+  let body = "";
+  let anyChanged = false;
+  days.forEach((d) => {
+    const dt = new Date(d + "T12:00:00Z");
+    body += `<text x="${PAD}" y="${y}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(DAY_NAMES[dt.getUTCDay()].toUpperCase())}</text>`;
+    y += 22;
+    let colMax = 0;
+    fields.forEach((f, fi) => {
+      const x = PAD + fi * (COL + 24);
+      body += `<text x="${x}" y="${y}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.chalk}">${esc(f === "" ? "Field" : /^\d+$/.test(f) ? `Field ${f}` : f)}</text>`;
+      const rows = list.filter((g) => sched[g.key].when.slice(0, 10) === d && (sched[g.key].field || "") === f).sort((a, b) => (sched[a.key].when < sched[b.key].when ? -1 : 1));
+      rows.forEach((g, i) => {
+        const sc = sched[g.key];
+        const ry = y + 10 + i * ROW;
+        const sides = gameSides(type, data, g.key, results);
+        const r = results[g.key];
+        anyChanged = anyChanged || sc.changed;
+        body += `<rect x="${x}" y="${ry}" width="${COL}" height="${ROW - 6}" rx="8" fill="${C.card}" stroke="${sc.changed ? LATE_COLOUR : C.border}"${sc.changed ? ' stroke-width="1.5"' : ""}/>`;
+        body += `<text x="${x + 10}" y="${ry + 17}" font-family="${FONT}" font-size="13" font-weight="800" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(fmtClock(sc.when))}</text>`;
+        if (sc.changed) body += greyWas(x + 10, ry + 33, sc.planWhen, C, "start");
+        body += `<text x="${x + 100}" y="${ry + 17}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(/^G\d+$/.test(g.key) ? g.key : g.sub || "")}</text>`;
+        const a = sides ? sides.firstLabel : "", b = sides ? sides.secondLabel : "";
+        const sep = sides && sides.kind === "rr" ? "@" : "vs";
+        let score = "";
+        if (r) score = sides && sides.kind === "rr" ? `${r.scoreAway ?? ""}–${r.scoreHome ?? ""}` : `${r.scoreA ?? (r.winner === "A" ? "W" : "L")}–${r.scoreB ?? (r.winner === "B" ? "W" : "L")}`;
+        const ifNeeded = data.bracketReset && data.bracketReset.id === g.key;
+        if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">if needed</text>`;
+        body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
+        if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;
+      });
+      colMax = Math.max(colMax, rows.length);
+    });
+    y += 10 + colMax * ROW + 24;
+  });
+  const width = Math.max(PAD * 2 + fields.length * (COL + 24) - 24, 460);
+  const footerH = 46;
+  const height = Math.ceil(y + footerH);
+  const shownTitle = clip(title, 48);
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+  svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
+  svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
+  svg += `<text x="${PAD + Math.ceil(shownTitle.length * 11.5) + 16}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(["Schedule by field", subtitle, `${Number(gameLengthMin) || DEFAULT_GAME_LENGTH}-min games`].filter(Boolean).join(" · "))}</text>`;
+  if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+  svg += `<line x1="${PAD}" y1="${PAD + 30}" x2="${width - PAD}" y2="${PAD + 30}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  svg += body;
+  const fy = height - footerH + 8;
+  svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
+  svg += `<text x="${PAD}" y="${fy + 20}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.gold}">DiamondHQ</text>`;
   svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
   svg += "</svg>";
   return { svg, width, height };

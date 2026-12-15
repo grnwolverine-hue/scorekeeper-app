@@ -4,13 +4,13 @@
 import React, { useState, useMemo } from "react";
 import { X, Plus, Minus } from "lucide-react";
 import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
-import { buildBracketSVG } from "./lib/bracket-image.mjs";
+import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
 
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
-export function bracketImage(tournament, results, schedule) {
+export function bracketImage(tournament, results, schedule, view = "bracket") {
   const today = new Date().toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
-  return buildBracketSVG({
+  return (view === "fields" ? buildFieldScheduleSVG : buildBracketSVG)({
     type: tournament.bracketType,
     data: tournament.bracketData,
     results: results || {},
@@ -44,15 +44,16 @@ export function svgToPngBlob({ svg, width, height }) {
 
 export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [zoom, setZoom] = useState(1);
+  const [view, setView] = useState("bracket"); // bracket | fields (schedule by field)
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const built = useMemo(() => {
     try {
-      return { ...bracketImage(tournament, results, schedule), error: null };
+      return { ...bracketImage(tournament, results, schedule, view), error: null };
     } catch (err) {
       return { error: err.message || "Couldn't draw the bracket." };
     }
-  }, [tournament, results, schedule]);
+  }, [tournament, results, schedule, view]);
   const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
   const count = Object.keys(results || {}).length;
 
@@ -61,7 +62,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
     setStatus(null);
     try {
       const blob = await svgToPngBlob(built);
-      const name = `${fileSafe(tournament.name)}-bracket.png`;
+      const name = `${fileSafe(tournament.name)}-${view === "fields" ? "schedule" : "bracket"}.png`;
       const file = typeof File === "function" ? new File([blob], name, { type: "image/png" }) : null;
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
@@ -109,6 +110,21 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
         <button onClick={() => setZoom((z) => Math.min(4, +(z * 1.25).toFixed(2)))} style={btn} className="rounded-lg p-2" aria-label="Zoom in">
           <Plus size={18} />
         </button>
+      </div>
+      <div className="flex gap-2 px-3 pt-2">
+        {[
+          ["bracket", "Bracket"],
+          ["fields", "By field"],
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setView(k)}
+            style={view === k ? { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" } : btn}
+            className="flex-1 rounded-lg py-2 text-sm font-semibold"
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className="flex-1 overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
         {built.error ? (
