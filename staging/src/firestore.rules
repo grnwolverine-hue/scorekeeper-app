@@ -29,13 +29,30 @@ service cloud.firestore {
     // CHANGED Nov 29: owners can no longer write their own Player Core
     // subscription fields. Those are set only by the Stripe webhook (admin
     // SDK, bypasses rules) or by hand in the Firebase Console.
+    // CHANGED Dec 2026 (account passes step 1): `passes` (coach / league /
+    // tournament) is locked the same way: webhook, migration or Console only.
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create: if request.auth != null && request.auth.uid == userId &&
-        !request.resource.data.keys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt"]);
+        !request.resource.data.keys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes"]);
       allow update: if request.auth != null && request.auth.uid == userId &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt"]);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes"]);
       allow delete: if request.auth != null && request.auth.uid == userId;
+
+      // ADDED Dec 2026 (account passes step 1): the manager's public Coach pass
+      // card, so assistant coaches can see whether the manager's pass unlocks a
+      // team (the user doc itself is owner-only). tier / status / dates are set
+      // by the webhook, migration or Console. The owner may only change which
+      // teams it covers: at most 2 on Core, 5 on Pro.
+      match /public/{docId} {
+        allow read: if request.auth != null;
+        allow create, delete: if false;
+        allow update: if request.auth != null && request.auth.uid == userId &&
+          docId == "coachPass" &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["teamIds"]) &&
+          request.resource.data.teamIds is list &&
+          request.resource.data.teamIds.size() <= (resource.data.get("tier", "core") == "pro" ? 5 : 2);
+      }
     }
 
     // A single global settings doc, edited directly in Firebase Console —
@@ -104,13 +121,14 @@ service cloud.firestore {
         request.resource.data.get("subscriptionTier", "basic") == "basic" &&
         request.resource.data.get("promoExpiresAt", null) == null &&
         !("subscriptionExpiresAt" in request.resource.data) &&
+        request.resource.data.get("managerUid", request.auth.uid) == request.auth.uid &&
         brandCreateOk();
 
       // CHANGED Nov 29: coaches can edit their team but not its subscription
       // fields or createdBy. Those are set by the webhook or in the Console.
       allow update: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy"]) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy", "managerUid"]) &&
         brandUpdateOk();
       allow delete: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
@@ -273,8 +291,13 @@ service cloud.firestore {
       allow list: if false;
       // CHANGED Nov 29: createdBy must be the caller (the first-manager rule
       // depends on it) and a league can't be created already licensed.
+      // CHANGED Dec 2026 (account passes step 1): an active league pass on the
+      // account also allows creating a league (allowlist still works).
       allow create: if request.auth != null &&
-        exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email)) &&
+        (
+          exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email)) ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("passes", {}).get("league", {}).get("status", "") == "active"
+        ) &&
         request.resource.data.createdBy == request.auth.uid &&
         request.resource.data.get("licensed", false) == false &&
         brandCreateOk();
