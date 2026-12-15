@@ -10824,12 +10824,26 @@ export default function App() {
           <div style={{ color: "#A9AFBA", fontFamily: "Inter", fontSize: 13, letterSpacing: "0.22em" }} className="uppercase text-center mb-6">
             Who's opening the app?
           </div>
+          <div aria-live="polite" style={{ color: C.chalkDim, fontFamily: "Inter", fontSize: 13, minHeight: 18 }} className="text-center -mt-4 mb-4">
+            {authUser === undefined || pendingMenuDeepLink
+              ? "Checking sign-in…"
+              : authUser && !authUser.isAnonymous
+                ? `Signed in as ${authUser.email || "your account"}`
+                : "Not signed in"}
+          </div>
 
           <div className="w-full max-w-md flex flex-col gap-3">
             <button
               type="button"
               onClick={(e) => {
                 if (!e.isTrusted) return;
+                // Firebase can take a second or two to restore the sign-in after the page loads
+                // (e.g. coming back from Basepath). Tapping before then used to open the sign-in
+                // screen; now the tap waits for the answer, same as the ?menu=coach link.
+                if (authUser === undefined) {
+                  setPendingMenuDeepLink("coach");
+                  return;
+                }
                 setPursuingCoachAccess(true);
                 if (authUser) {
                   setShowSplash(false);
