@@ -269,7 +269,22 @@ function feedersOf(type, data, list) {
  * @returns {{ [key]: { when, field, planWhen, changed, auto, late } }}  when = expected start now;
  *   planWhen = start in the original plan; changed = pushed or updated since the plan; auto = not typed in.
  */
-export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GAME_LENGTH) {
+// day = { lastStart: "21:00", firstStart: "08:00" }: an auto game that would start after lastStart moves to
+// firstStart the next morning (two-day tournaments). Both optional.
+const hm = (v) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || ""));
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+export function rollToDay(t, day = {}) {
+  const last = hm(day.lastStart), first = hm(day.firstStart);
+  if (!isFinite(t) || (last == null && first == null)) return t;
+  const dayStart = Math.floor(t / 1440) * 1440, tod = t - dayStart;
+  if (last != null && tod > last) return dayStart + 1440 + (first != null ? first : 0);
+  if (first != null && tod < first) return dayStart + first;
+  return t;
+}
+
+export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GAME_LENGTH, day = {}) {
   const list = allBracketGames(type, data);
   if (!list.length) return {};
   const len = Math.max(15, Number(lengthMin) || DEFAULT_GAME_LENGTH);
@@ -305,11 +320,11 @@ export function computeSchedule(type, data, entries = {}, lengthMin = DEFAULT_GA
         const anyFields = feeders.filter((d) => out[d.k]).map((d) => out[d.k].field);
         const rank = (f) => (winFields.includes(f) ? 0 : anyFields.includes(f) ? 1 : 2);
         field = lanes
-          .map((f) => ({ f, t: Math.max(free[f], startOn(f, feeders, out)) }))
+          .map((f) => ({ f, t: rollToDay(Math.max(free[f], startOn(f, feeders, out)), day) }))
           .sort((a, b) => a.t - b.t || rank(a.f) - rank(b.f) || lanes.indexOf(a.f) - lanes.indexOf(b.f))[0].f;
       }
       if (!(field in free)) free[field] = -Infinity;
-      const ready = Math.max(free[field], startOn(field, feeders, out));
+      const ready = rollToDay(Math.max(free[field], startOn(field, feeders, out)), day);
       let start;
       if (actual != null) start = actual;
       else if (typed != null) start = useActual ? Math.max(typed, ready) : typed;
@@ -522,10 +537,10 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
   SCHED = {};
   try {
-    SCHED = computeSchedule(type, data, schedule || {}, gameLengthMin);
+    SCHED = computeSchedule(type, data, schedule || {}, gameLengthMin, day);
   } catch (e) {
     SCHED = {};
   }

@@ -220,3 +220,18 @@ test("result entry helpers", () => {
   assert.deepEqual(openGamesFor("doubleElim", de, res, "Team 1").map((g) => g.key), ["G7"]); // losers of G1 and G4
   assert.ok(gameSides("doubleElim", de, "G15", {}));
 });
+
+import { rollToDay } from "./bracket-image.mjs";
+test("two-day tournaments: games past the last start roll to the next morning", () => {
+  const t = (w) => new Date(w + ":00Z").getTime() / 60000;
+  const day = { lastStart: "21:00", firstStart: "08:00" };
+  assert.equal(rollToDay(t("2026-12-19T21:30"), day), t("2026-12-20T08:00"));
+  assert.equal(rollToDay(t("2026-12-19T21:00"), day), t("2026-12-19T21:00"));
+  assert.equal(rollToDay(t("2026-12-20T06:00"), day), t("2026-12-20T08:00"));
+  const de = generateDoubleElim(T(8));
+  const e = { G1: { when: "2026-12-19T17:00", field: "1" }, G2: { when: "2026-12-19T17:00", field: "2" } };
+  const s = computeSchedule("doubleElim", de, e, 75, day);
+  const times = Object.values(s).map((x) => x.when);
+  assert.ok(times.some((w) => w.startsWith("2026-12-20")), "some games roll to Sunday");
+  assert.ok(times.every((w) => { const h = +w.slice(11, 13), m = +w.slice(14, 16); return h * 60 + m <= 21 * 60 && h >= 8; }));
+});

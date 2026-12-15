@@ -7950,6 +7950,21 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
       } else {
         bracketData = generateDoubleElim(allSlotNames);
       }
+      // Dec 15: scores belong to the old draw, so regenerating clears them (after a warning). Game times stay:
+      // they're tied to game numbers, which are the time slots.
+      if (tournament && tournament.bracketData) {
+        const old = await getDocs(collection(db, "tournaments", tournamentId, "gameResults"));
+        if (!old.empty) {
+          const ok = window.confirm(
+            `This bracket has ${old.size} score${old.size === 1 ? "" : "s"} entered. A new bracket clears them (game times stay on the same game numbers). Make a new bracket?`
+          );
+          if (!ok) {
+            setBusy(false);
+            return;
+          }
+          await Promise.all(old.docs.map((d) => deleteDoc(doc(db, "tournaments", tournamentId, "gameResults", d.id))));
+        }
+      }
       // mergeFields (Dec 15): replace bracketData whole. A plain merge kept the old format's pieces inside it
       // (e.g. pools left behind after switching to double elimination).
       await setDoc(doc(db, "tournaments", tournamentId), { bracketType, bracketData }, { mergeFields: ["bracketType", "bracketData"] });
@@ -8263,7 +8278,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         {tournament.bracketData && <BracketImageButton tournament={tournament} />}
-        {tournament.bracketData && <TournamentGameTimes tournament={tournament} onLength={(n) => setTournament((t) => ({ ...t, gameLengthMin: n }))} />}
+        {tournament.bracketData && <TournamentGameTimes tournament={tournament} onLength={(n) => setTournament((t) => ({ ...t, gameLengthMin: n }))} onDay={(patch) => setTournament((t) => ({ ...t, ...patch }))} />}
         {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
       </div>
     </div>
@@ -8325,7 +8340,7 @@ const addMinutes = (when, n) => {
   return isNaN(d) ? "" : new Date(d.getTime() + n * 60000).toISOString().slice(0, 16);
 };
 
-export function TournamentGameTimes({ tournament, onLength }) {
+export function TournamentGameTimes({ tournament, onLength, onDay }) {
   const [open, setOpen] = useState(false);
   const entries = useTournamentMap(tournament.id, "schedule", true);
   const results = useTournamentMap(tournament.id, "gameResults", true);
@@ -8338,7 +8353,7 @@ export function TournamentGameTimes({ tournament, onLength }) {
   const games = allBracketGames(tournament.bracketType, tournament.bracketData);
   let computed = {};
   try {
-    computed = computeSchedule(tournament.bracketType, tournament.bracketData, entries, length);
+    computed = computeSchedule(tournament.bracketType, tournament.bracketData, entries, length, { lastStart: tournament.dayLastStart, firstStart: tournament.dayFirstStart });
   } catch (e) {
     computed = {};
   }
@@ -8406,6 +8421,17 @@ export function TournamentGameTimes({ tournament, onLength }) {
     }
   }
 
+  async function saveDay(patch) {
+    setErr(null);
+    try {
+      await setDoc(doc(db, "tournaments", tournament.id), patch, { merge: true });
+      onDay && onDay(patch);
+    } catch (e) {
+      console.error("Day hours save failed:", e);
+      setErr("Couldn't save the day hours. Try again.");
+    }
+  }
+
   async function saveLength(n) {
     setErr(null);
     try {
@@ -8447,6 +8473,18 @@ export function TournamentGameTimes({ tournament, onLength }) {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="flex items-center gap-2 mb-2" style={{ fontFamily: "Inter" }}>
+            <span style={{ color: C.chalk }} className="text-sm flex-1">
+              Last game starts by
+            </span>
+            <input type="time" value={tournament.dayLastStart || ""} onChange={(e) => saveDay({ dayLastStart: e.target.value })} style={input} className="rounded-lg px-2 py-2 text-sm outline-none" aria-label="Last game starts by" />
+          </div>
+          <div className="flex items-center gap-2 mb-2" style={{ fontFamily: "Inter" }}>
+            <span style={{ color: C.chalk }} className="text-sm flex-1">
+              Next day first game
+            </span>
+            <input type="time" value={tournament.dayFirstStart || ""} onChange={(e) => saveDay({ dayFirstStart: e.target.value })} style={input} className="rounded-lg px-2 py-2 text-sm outline-none" aria-label="Next day first game" />
           </div>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
             Set the time and field for the first games. The rest fill in by game number on the next free field (dashed = filled in for you; type over one to fix it). On game day, tap Running late on a game and every game after it moves back.

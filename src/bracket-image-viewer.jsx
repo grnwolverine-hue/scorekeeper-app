@@ -16,6 +16,7 @@ export function bracketImage(tournament, results, schedule) {
     results: results || {},
     schedule: schedule || {},
     gameLengthMin: tournament.gameLengthMin,
+    day: { lastStart: tournament.dayLastStart, firstStart: tournament.dayFirstStart },
     title: tournament.name || "Tournament",
     subtitle: `Updated ${today}`,
     colors: getThemeHex(),
