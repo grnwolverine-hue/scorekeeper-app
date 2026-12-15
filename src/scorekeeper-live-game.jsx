@@ -1866,6 +1866,24 @@ function resizeImageToDataUrl(file, maxDim = 96, quality = 0.6) {
   });
 }
 
+// The league's small copy of a team logo (96px JPEG, the size league screens always used),
+// made from the team logo that was already saved, so there is only one place to upload it.
+function shrinkLogoForLeague(dataUrl, maxDim = 96, quality = 0.6) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => reject(new Error("Couldn't read the team logo."));
+    img.src = dataUrl;
+  });
+}
+
 // Team logo for saving on the team's own Firestore doc (there is no Storage bucket).
 // 256px keeps it sharp on the scoring screen; PNG keeps transparency, and if the PNG is
 // big it falls back to a JPEG on white so the doc stays far below the 1MB limit.
@@ -3898,7 +3916,8 @@ function TeamLeaguePanel({
   onRequestWithdrawn,
   onJoined,
   onLeft,
-  logoOpen = true,
+  teamLogoUrl = null,
+  leagueLogoVersion = 0,
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -3908,8 +3927,6 @@ function TeamLeaguePanel({
   const [pickedDivision, setPickedDivision] = useState("");
   const [statusMsg, setStatusMsg] = useState(null);
   const [leagueLogoUrl, setLeagueLogoUrl] = useState(null);
-  const [logoBusy, setLogoBusy] = useState(false);
-  const [logoError, setLogoError] = useState(null);
   const [leagueAnnouncements, setLeagueAnnouncements] = useState([]);
 
   useEffect(() => {
@@ -3954,22 +3971,7 @@ function TeamLeaguePanel({
     return () => {
       cancelled = true;
     };
-  }, [teamLeagueId, teamId]);
-
-  async function submitLogoToLeague(file) {
-    if (!file || !logoOpen) return;
-    setLogoBusy(true);
-    setLogoError(null);
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 96, 0.6);
-      await setDoc(doc(db, "leagues", teamLeagueId, "teams", teamId), { logoDataUrl: dataUrl }, { merge: true });
-      setLeagueLogoUrl(dataUrl);
-    } catch (err) {
-      setLogoError(err.message || "Couldn't submit that logo — try again.");
-    } finally {
-      setLogoBusy(false);
-    }
-  }
+  }, [teamLeagueId, teamId, leagueLogoVersion]);
 
   async function lookUpCode() {
     setError(null);
@@ -4050,10 +4052,20 @@ function TeamLeaguePanel({
       } else if (req.status === "approved") {
         const leagueSnap = await getDoc(doc(db, "leagues", teamPendingLeagueId));
         const leagueName = leagueSnap.exists() ? leagueSnap.data().name : "";
+        // The league's small copy of the team logo comes along, so league screens show it right away.
+        let leagueLogo = null;
+        if (teamLogoUrl) {
+          try {
+            leagueLogo = await shrinkLogoForLeague(teamLogoUrl);
+          } catch (err) {
+            console.error("League logo copy failed:", err);
+          }
+        }
         await setDoc(doc(db, "leagues", teamPendingLeagueId, "teams", teamId), {
           teamName: ourTeamName || "(unnamed team)",
           divisionId: req.divisionId || teamPendingDivisionId,
           joinedAt: serverTimestamp(),
+          ...(leagueLogo ? { logoDataUrl: leagueLogo } : {}),
         });
         await setDoc(
           doc(db, "teams", teamId),
@@ -4106,43 +4118,16 @@ function TeamLeaguePanel({
             Linked to <span style={{ color: C.gold }}>{teamLeagueName || "a league"}</span> — game results sync to its
             standings automatically when a game ends.
           </div>
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2 min-w-0">
-              {leagueLogoUrl ? (
-                <img src={leagueLogoUrl} alt="" className="w-8 h-8 rounded object-cover shrink-0" />
-              ) : (
-                <div style={{ background: C.surfaceAlt }} className="w-8 h-8 rounded shrink-0" />
-              )}
-              <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs truncate">
-                {leagueLogoUrl ? "Logo on file with the league" : "No logo submitted yet"}
-              </span>
-            </div>
-            {logoOpen && (
-            <label
-              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
-              className="rounded-xl px-4 py-3 text-sm font-medium shrink-0 cursor-pointer"
-            >
-              {logoBusy ? "Uploading…" : leagueLogoUrl ? "Replace" : "Submit logo"}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => submitLogoToLeague(e.target.files?.[0])}
-                disabled={logoBusy}
-                className="hidden"
-              />
-            </label>
+          <div className="flex items-center gap-2 min-w-0 mb-2">
+            {leagueLogoUrl ? (
+              <img src={leagueLogoUrl} alt="" className="w-8 h-8 rounded object-cover shrink-0" />
+            ) : (
+              <div style={{ background: C.surfaceAlt }} className="w-8 h-8 rounded shrink-0" />
             )}
+            <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+              {leagueLogoUrl ? "Logo on file with the league" : "No logo with the league yet. Add one under Team logo in the lineup's Us tab."}
+            </span>
           </div>
-          {!logoOpen && (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-              Team logos come with a coach plan, or a League or Tournament Core or Pro plan.
-            </div>
-          )}
-          {logoError && (
-            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
-              {logoError}
-            </div>
-          )}
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
             Shows up on the league's schedule and game details for everyone in {teamLeagueName || "the league"}.
           </div>
@@ -9813,6 +9798,7 @@ export default function App() {
   const [exportCode, setExportCode] = useState(null);
   const [publishError, setPublishError] = useState(null);
 
+  const [leagueLogoVersion, setLeagueLogoVersion] = useState(0); // bumps after the league copy is saved
   const [logoSaveState, setLogoSaveState] = useState(null); // null | "saving" | "saved" | "error"
   const [logoSaveError, setLogoSaveError] = useState("");
   // Whether the team's league is licensed (counts as League Core for brand features). Re-read on join/leave.
@@ -9848,7 +9834,9 @@ export default function App() {
     }
     if (teamLeagueId) {
       try {
-        await setDoc(doc(db, "leagues", teamLeagueId, "teams", teamId), { logoDataUrl: dataUrl }, { merge: true });
+        const small = dataUrl ? await shrinkLogoForLeague(dataUrl) : null;
+        await setDoc(doc(db, "leagues", teamLeagueId, "teams", teamId), { logoDataUrl: small }, { merge: true });
+        setLeagueLogoVersion((v) => v + 1);
       } catch (err) {
         console.error("League logo sync failed:", err);
       }
@@ -11258,7 +11246,8 @@ export default function App() {
                   teamPendingLeagueId={teamPendingLeagueId}
                   teamPendingDivisionId={teamPendingDivisionId}
                   teamPendingLeagueName={teamPendingLeagueName}
-                  logoOpen={teamLogoOpen}
+                  teamLogoUrl={teamLogo?.url || null}
+                  leagueLogoVersion={leagueLogoVersion}
                   onRequested={(leagueId, divisionId, leagueName) => {
                     setTeamPendingLeagueId(leagueId);
                     setTeamPendingDivisionId(divisionId);
