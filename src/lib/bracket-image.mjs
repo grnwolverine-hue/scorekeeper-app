@@ -299,6 +299,15 @@ const seedMark = (x, y, team, C, anchor = "start") => {
   return n ? `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${MONO}" font-size="11" font-weight="700" fill="${C.gold}">${n}</text>` : "";
 };
 
+// The original planned time, greyed out and struck through, kept beside a moved time.
+function greyWas(x, y, planWhen, C, anchor) {
+  const t = fmtWhen(planWhen);
+  if (!t) return "";
+  const w = t.length * 6.1; // ~11px font
+  const x1 = anchor === "end" ? x - w : x;
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}" opacity="0.75">${esc(t)}</text><line x1="${x1}" y1="${y - 3.5}" x2="${x1 + w}" y2="${y - 3.5}" stroke="${C.chalkDim}" stroke-opacity="0.75"/>`;
+}
+
 const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
 const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
 const BOX_W = 196, ROW_H = 24, BOX_H = ROW_H * 2, COL_GAP = 44, ROW_UNIT = 78, PAD = 28;
@@ -313,7 +322,10 @@ function gameBox(x, y, game, games, results, C) {
   const sc = SCHED[game.id];
   const when = fmtSchedule(sc);
   if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 30))}</text>`;
-  if (sc && sc.changed) s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${LATE_COLOUR}" stroke-width="1.5"/>`;
+  if (sc && sc.changed) {
+    s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${LATE_COLOUR}" stroke-width="1.5"/>`;
+    s += greyWas(x + BOX_W, y + BOX_H + 13, sc.planWhen, C, "end");
+  }
   s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
   s += `<line x1="${x}" y1="${y + ROW_H}" x2="${x + BOX_W}" y2="${y + ROW_H}" stroke="${C.border}"/>`;
   rows.forEach(([side, slot, score], i) => {
@@ -387,7 +399,8 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       s += `<text x="${x0 + 30}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 16))}</text>`;
       s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
       const sc = SCHED[g.key];
-      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when + (sc.changed ? ` (was ${fmtWhen(sc.planWhen)})` : ""), 46))}</text>`;
+      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 34))}</text>`;
+      if (sc && sc.changed) s += greyWas(x0 + width, y - 3, sc.planWhen, C, "end");
       s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
       s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
@@ -441,7 +454,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       const lbChampWon = gfR && gfR.winner === "B";
       if (data.bracketReset) {
         const reset = { id: data.bracketReset.id, teamA: data.grandFinal.teamA, teamB: data.grandFinal.teamB };
-        const ry = gfY + BOX_H + 44;
+        const ry = gfY + BOX_H + 58; // room for a greyed original time under G14
         body += `<text x="${gfX}" y="${ry - 22}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">${lbChampWon ? "Bracket reset" : "If needed (LB champion wins " + esc(data.grandFinal.id) + ")"}</text>`;
         body += gameBox(gfX, ry, reset, { ...games, [reset.id]: reset }, results, C);
       }

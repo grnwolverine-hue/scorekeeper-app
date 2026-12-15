@@ -8484,8 +8484,11 @@ export function TournamentGameTimes({ tournament, onLength }) {
                   </div>
                   <div className="flex items-center gap-2 mt-1.5" style={{ fontFamily: "Inter" }}>
                     {cs.changed ? (
-                      <span style={{ color: LATE_COLOUR }} className="text-xs font-semibold flex-1">
-                        Now {fmtWhen(cs.when)} (was {fmtWhen(cs.planWhen)})
+                      <span className="text-xs flex-1">
+                        <span style={{ color: LATE_COLOUR }} className="font-semibold">
+                          Now {fmtWhen(cs.when)}
+                        </span>{" "}
+                        <span style={{ color: C.chalkDim, textDecoration: "line-through", opacity: 0.75 }}>{fmtWhen(cs.planWhen)}</span>
                       </span>
                     ) : (
                       <span className="flex-1" />
