@@ -5159,7 +5159,9 @@ function GamesToSettleCard({ games, leagueId, uid }) {
 // League-hosted tournaments, step 2 (Dec 16): a league manager hosts an icebreaker or year-end
 // tournament for one division. Seeds come from the standings (lib/league-seeding.mjs): year-end =
 // this season, icebreaker = last season. Checkout and creation (step 3) aren't built yet.
-export function HostTournamentCard({ teams, games, schedule, seasons, activeSeasonId, divisions, effectiveSeasonId }) {
+export function HostTournamentCard({ leagueId, teams, games, schedule, seasons, activeSeasonId, divisions, effectiveSeasonId }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
   const [type, setType] = useState("yearEnd");
   const [divisionId, setDivisionId] = useState(divisions[0]?.id || null);
   const [tier, setTier] = useState("core");
@@ -5261,14 +5263,40 @@ export function HostTournamentCard({ teams, games, schedule, seasons, activeSeas
       <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-base font-semibold mb-2">
         {`Total $${total} (${seeds.length} teams × $${LEAGUE_HOSTED_PRICE[tier]}) + GST`}
       </div>
+      {err && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">{err}</div>}
       <button
         type="button"
-        disabled
-        style={{ background: C.surfaceAlt, color: C.chalkDim, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }}
+        disabled={busy || !datesOk || seeds.length < 2}
+        onClick={async () => {
+          setBusy(true);
+          setErr(null);
+          try {
+            const { data } = await httpsCallable(functions, "createLeagueHostedCheckout")({
+              leagueId,
+              divisionId: divisions.length ? divisionId : null,
+              hostedType: type,
+              tier,
+              startDate,
+              endDate,
+              seeds: seeds.map((x) => x.teamId),
+              returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, ""),
+            });
+            if (data && data.url) window.location.href = data.url;
+            else throw new Error("No checkout link came back.");
+          } catch (e) {
+            console.error("League-hosted checkout failed:", e);
+            setErr(e && e.message ? e.message : "Couldn't start checkout. Try again.");
+            setBusy(false);
+          }
+        }}
+        style={{ background: busy || !datesOk || seeds.length < 2 ? C.surfaceAlt : C.gold, color: busy || !datesOk || seeds.length < 2 ? C.chalkDim : INK_ON_GOLD, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }}
         className="w-full rounded-xl text-sm font-semibold"
       >
-        Checkout is coming next
+        {busy ? "Opening checkout…" : !datesOk ? "Pick the dates to continue" : seeds.length < 2 ? "Needs at least 2 teams" : `Continue to checkout · $${total}`}
       </button>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
+        After payment the tournament appears under Tournament → My Tournaments, with these teams already seeded.
+      </div>
     </Card>
   );
 }
@@ -7032,6 +7060,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           />
         </Card>
         <HostTournamentCard
+          leagueId={leagueId}
           teams={teams}
           games={games}
           schedule={schedule}
