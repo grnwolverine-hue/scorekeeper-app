@@ -11167,6 +11167,10 @@ export default function App() {
     brandPlansForTeam({ subscriptionStatus: mySubscriptionStatus, promoExpiresAt: myPromoExpiresAt, leagueLicensed: teamLeagueLicensed }),
     enforcementEnabled
   );
+  // Step 3e (Jamie, Dec 15): only the team's manager (the person whose pass covers it) can change the logo.
+  // Assistants still see it. App-side lock; the rules still let any coach write logoDataUrl.
+  const isTeamManager = !teamId || !teamManagerUid || (!!authUser && authUser.uid === teamManagerUid);
+  const teamLogoEditable = teamLogoOpen && isTeamManager;
   // Saves (or clears, with null) the team logo on the team doc so it persists and everyone on
   // the team sees it. If the team is in a league, the small league copy is kept in step too.
   async function persistTeamLogo(dataUrl) {
@@ -11195,7 +11199,7 @@ export default function App() {
   async function handleLogoSelect(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !teamLogoOpen) return;
+    if (!file || !teamLogoEditable) return;
     try {
       const dataUrl = await resizeLogoToDataUrl(file);
       setTeamLogo({ name: file.name, url: dataUrl });
@@ -11206,7 +11210,7 @@ export default function App() {
     }
   }
   function removeLogo() {
-    if (!teamLogoOpen) return; // keep a saved logo when the plan doesn't include logos
+    if (!teamLogoEditable) return; // keep a saved logo (plan without logos, or not the manager)
     setTeamLogo(null);
     persistTeamLogo(null);
   }
@@ -12603,11 +12607,15 @@ export default function App() {
                         {teamLogo.name}
                       </span>
                     </div>
-                    {teamLogoOpen && (
+                    {teamLogoEditable && (
                     <button onClick={removeLogo} className="shrink-0">
                       <IconHit><X size={18} style={{ color: C.chalkDim }} /></IconHit>
                     </button>
                     )}
+                  </div>
+                ) : !isTeamManager ? (
+                  <div style={{ background: C.surfaceAlt, color: C.chalkDim, fontFamily: "Inter" }} className="w-full rounded-2xl px-4 py-4 text-sm">
+                    Only the team manager can add the team logo.
                   </div>
                 ) : !teamLogoOpen ? (
                   <div style={{ background: C.surfaceAlt, color: C.chalkDim, fontFamily: "Inter" }} className="w-full rounded-2xl px-4 py-4 text-sm">
@@ -12623,7 +12631,7 @@ export default function App() {
                   </label>
                 )}
                 <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
-                  {logoSaveState === "saving" ? "Saving…" : logoSaveState === "error" ? <span style={{ color: "#FF7B7B" }}>{logoSaveError}</span> : teamId ? "Saved to your team — it stays after you close the app and shows for everyone on the team." : "Join or create a team to save this logo."}
+                  {logoSaveState === "saving" ? "Saving…" : logoSaveState === "error" ? <span style={{ color: "#FF7B7B" }}>{logoSaveError}</span> : teamId && !isTeamManager ? (teamLogo ? "Only the team manager can change the logo." : "") : teamId ? "Saved to your team — it stays after you close the app and shows for everyone on the team." : "Join or create a team to save this logo."}
                 </div>
                 {(!teamId || myTeamRole === "coach") && (
                   <TeamColoursPicker
