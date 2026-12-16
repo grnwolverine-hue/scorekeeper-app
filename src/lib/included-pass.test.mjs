@@ -64,3 +64,17 @@ test("paid tournament covers inside its window only, for the first 15, and a pen
   delete data["teams/T1/members/p14"];
   assert.equal(await findIncludedPass({ fb: fake(data), uid: "jen", email: "jen@x.com", today: "2026-12-18" }), null);
 });
+
+import { findTournamentCoachPass } from "./included-pass.mjs";
+test("tournament coach pass: manager only, marked team only, inside the window only", async () => {
+  const data = {
+    "tournaments/W": { paid: true, name: "Winter", coachPassTeamIds: ["T1"] },
+    "tournaments/W/schedule/G1": { when: "2026-12-19T09:00" },
+  };
+  const fb = fake(data);
+  const base = { fb, uid: "m", teamId: "T1", managerUid: "m", registeredTournaments: [{ id: "W" }] };
+  assert.ok(await findTournamentCoachPass({ ...base, today: "2026-12-17" }));
+  assert.equal(await findTournamentCoachPass({ ...base, today: "2026-12-24" }), null);
+  assert.equal(await findTournamentCoachPass({ ...base, uid: "assistant", today: "2026-12-17" }), null);
+  assert.equal(await findTournamentCoachPass({ ...base, teamId: "T2", today: "2026-12-17" }), null);
+});

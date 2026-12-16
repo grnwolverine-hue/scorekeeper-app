@@ -104,3 +104,27 @@ export async function findIncludedPass({ fb, uid, email, today = new Date().toIS
   }
   return null;
 }
+
+// Tournament coach pass (Dec 15): the "$60 / $75 with 1 coach pass" option. The organizer marks which teams
+// bought it (tournaments/{id}.coachPassTeamIds). That team's manager gets Scorekeeper for the 10-day window
+// only (same window as the players); after that they need their own Coach plan (annual etc.).
+export async function findTournamentCoachPass({ fb, uid, teamId, managerUid, registeredTournaments, today = new Date().toISOString().slice(0, 10) }) {
+  if (!uid || !teamId || !managerUid || uid !== managerUid) return null;
+  const { db, doc, getDoc, collection, getDocs } = fb;
+  for (const reg of Array.isArray(registeredTournaments) ? registeredTournaments : []) {
+    if (!reg || !reg.id) continue;
+    try {
+      const ts = await getDoc(doc(db, "tournaments", reg.id));
+      if (!ts.exists()) continue;
+      const t = ts.data();
+      if (t.paid !== true || !Array.isArray(t.coachPassTeamIds) || !t.coachPassTeamIds.includes(teamId)) continue;
+      const sched = await getDocs(collection(db, "tournaments", reg.id, "schedule"));
+      const whens = sched.docs.map((d) => d.data().actualWhen || d.data().when).filter(Boolean).sort();
+      const w = whens.length ? passWindow(whens[0], whens[whens.length - 1]) : null;
+      if (w && today >= w.start && today <= w.end) return { tournamentId: reg.id, name: t.name || reg.name || "Tournament", until: w.end };
+    } catch (e) {
+      console.error("Tournament coach pass check failed:", e);
+    }
+  }
+  return null;
+}

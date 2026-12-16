@@ -43,6 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
+import { findTournamentCoachPass } from "./lib/included-pass.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -8135,9 +8136,31 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                       </>
                     ) : c ? (
                       <>
-                        <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+                        <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm flex-1 truncate">
                           {c.teamName}
                         </span>
+                        {/* Coach pass included ($60 / $75 option, Dec 15). App owner only: it stands in for payment
+                            until checkout exists. The team's manager gets Scorekeeper for the 10-day window. */}
+                        {isOwnerUser(auth.currentUser) && c.teamId && (
+                          <label style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs flex items-center gap-1 mr-3 shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={(tournament.coachPassTeamIds || []).includes(c.teamId)}
+                              onChange={async (e) => {
+                                const on = e.target.checked;
+                                const next = on ? [...new Set([...(tournament.coachPassTeamIds || []), c.teamId])] : (tournament.coachPassTeamIds || []).filter((x) => x !== c.teamId);
+                                try {
+                                  await setDoc(doc(db, "tournaments", tournamentId), { coachPassTeamIds: next }, { merge: true });
+                                  setTournament((t) => ({ ...t, coachPassTeamIds: next }));
+                                } catch (err) {
+                                  console.error("Coach pass toggle failed:", err);
+                                  setError("Couldn't change the coach pass. Try again.");
+                                }
+                              }}
+                            />
+                            Coach pass
+                          </label>
+                        )}
                         <button
                           onClick={() => setPendingRemoveIndex(pendingRemoveIndex === i ? null : i)}
                           style={{ color: C.chalkDim, fontFamily: "Inter" }}
@@ -10050,7 +10073,21 @@ export default function App() {
   const [showMyCalendar, setShowMyCalendar] = useState(false);
   const [enforcementEnabled, setEnforcementEnabled] = useState(false);
   const [mySubscriptionTier, setMySubscriptionTier] = useState("basic");
-  const [mySubscriptionStatus, setMySubscriptionStatus] = useState("inactive");
+  const [teamPlanStatus, setMySubscriptionStatus] = useState("inactive"); // the team's own plan (see mySubscriptionStatus)
+  const [teamManagerUid, setTeamManagerUid] = useState(null);
+  const [tournamentCoachPass, setTournamentCoachPass] = useState(null); // {name, until} while a tournament coach pass is live
+  useEffect(() => {
+    let cancelled = false;
+    const uid = auth.currentUser && auth.currentUser.uid;
+    findTournamentCoachPass({ fb: { db, doc, getDoc, collection, getDocs }, uid, teamId, managerUid: teamManagerUid, registeredTournaments })
+      .then((r) => !cancelled && setTournamentCoachPass(r))
+      .catch(() => !cancelled && setTournamentCoachPass(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, teamManagerUid, registeredTournaments]);
+  // A live tournament coach pass counts as an active plan, only inside its 10-day window.
+  const mySubscriptionStatus = tournamentCoachPass ? "active" : teamPlanStatus;
   const [myPromoExpiresAt, setMyPromoExpiresAt] = useState(null);
   const [myCalendarToken, setMyCalendarToken] = useState(null);
   const [lineupExchangeStatus, setLineupExchangeStatus] = useState("idle"); // idle | submitting | submitted | error
@@ -10388,6 +10425,7 @@ export default function App() {
       setManagerPhone(data.managerPhone || "");
       setMySubscriptionTier(data.subscriptionTier || "basic");
       setMySubscriptionStatus(data.subscriptionStatus || "inactive");
+      setTeamManagerUid(data.managerUid || data.createdBy || null);
       setMyPromoExpiresAt(data.promoExpiresAt || null);
       setMyCalendarToken(data.calendarToken || null);
       setRegisteredTournaments(Array.isArray(data.registeredTournaments) ? data.registeredTournaments : []);
