@@ -30,7 +30,7 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
-import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook } from "./lib/brand.mjs";
+import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
@@ -44,6 +44,7 @@ import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
+import { themeVarStyle } from "./lib/theme.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -12587,6 +12588,8 @@ export default function App() {
 
         <div className="flex-1 px-1 pb-6 overflow-y-auto min-w-0 flex flex-col gap-3">
           {showLineup ? (
+            // Opposition tab in the opposition's colours: gold unless theirs came through (Jamie, Dec 16).
+            <div style={lineupTab === "opp" ? themeVarStyle(brandThemeOverrides(oppTeamBrand)) : undefined} className="flex flex-col gap-3">
             <LineupManager
               title={lineupTab === "us" ? "Your Lineup" : "Opposition Lineup"}
               lineup={lineupTab === "us" ? lineup : oppLineup}
@@ -12727,6 +12730,7 @@ export default function App() {
                 </div>
               }
             />
+            </div>
           ) : showTeamHub ? (
           <>
             <ScreenHeader title="Team & messages" onBack={() => { setShowTeamHub(false); setShowSettings(true); }} backLabel="Back" />
@@ -13605,6 +13609,7 @@ export default function App() {
                 <RotateCcw size={20} />
                 Undo last play
               </button>
+              <div style={themeVarStyle(brandThemeOverrides(oppTeamBrand))}>
               <BattingOrderList
                 title="Batting order — Opposition"
                 players={oppLineup}
@@ -13615,6 +13620,7 @@ export default function App() {
                   setOppBatterIdx(idx);
                 }}
               />
+              </div>
             </>
           )}
 

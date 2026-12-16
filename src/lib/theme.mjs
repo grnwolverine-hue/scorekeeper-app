@@ -95,3 +95,13 @@ export const installTheme = (root) => setThemeColours({}, root);
 
 // Real colour values (hex, or rgba for `line`) for canvas, image exports and colour maths.
 export const getThemeHex = () => ({ ...current, ...STATUS_COLOURS });
+
+// Theme colours as CSS variables for one part of the page (Dec 16): put this object in a wrapper's
+// style and everything inside uses these colours instead of the page's. {} = today's gold.
+// Used for the opposition: gold unless their colours came through (Jamie, Dec 15).
+export function themeVarStyle(overrides = {}) {
+  const t = resolveTheme(overrides);
+  const out = {};
+  for (const k of Object.keys(t)) out[themeVarName(k)] = t[k];
+  return out;
+}

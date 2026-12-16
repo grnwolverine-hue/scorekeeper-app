@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { THEME_DEFAULTS, STATUS_COLOURS, themeVarName, makeC, resolveTheme, setThemeColours, installTheme, getThemeHex } from "./theme.mjs";
+import { THEME_DEFAULTS, STATUS_COLOURS, themeVarName, makeC, resolveTheme, setThemeColours, installTheme, getThemeHex, themeVarStyle } from "./theme.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -74,6 +74,15 @@ t("setThemeColours writes every var onto the root and getThemeHex reflects it", 
 
 t("setThemeColours works with no document (node)", () => {
   assert.equal(setThemeColours().gold, "#D4AF37");
+});
+
+t("themeVarStyle: scoped colours, defaults to gold", () => {
+  const g = themeVarStyle({});
+  assert.equal(g["--dhq-gold"], THEME_DEFAULTS.gold);
+  const r = themeVarStyle({ gold: "#F03A47", accent: "#F03A47" });
+  assert.equal(r["--dhq-gold"], "#F03A47");
+  assert.equal(r["--dhq-accent"], "#F03A47");
+  assert.ok(r["--dhq-gold33"].startsWith("#F03A47"));
 });
 
 console.log(`${n} tests passed`);
