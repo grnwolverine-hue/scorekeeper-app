@@ -86,3 +86,12 @@ export function coachSeatCovered({ members, uid, managerUid }) {
   const i = assistants.findIndex((m) => m.id === uid);
   return i >= 0 && i < FREE_ASSISTANT_COACHES;
 }
+
+// Step 3c: the manager ticks or unticks a team on their pass. Returns { teamIds, full }:
+// full = true when ticking would go past the tier's limit (teamIds then unchanged).
+export function toggleCoveredTeam(card, teamId) {
+  const current = coveredTeamIds(card);
+  if (current.includes(teamId)) return { teamIds: current.filter((x) => x !== teamId), full: false };
+  if (current.length >= coachTeamLimit(card?.tier)) return { teamIds: current, full: true };
+  return { teamIds: [...current, teamId], full: false };
+}

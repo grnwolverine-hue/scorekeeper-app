@@ -44,7 +44,7 @@ import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
-import { coachPassCoversTeam, coachSeatCovered } from "./lib/passes.mjs";
+import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -3310,6 +3310,87 @@ function TeamAccessPanel({ teamId, myTeamRole, myUid }) {
             step a coach back down to player, above.
           </div>
         </>
+      )}
+    </Card>
+  );
+}
+
+// Step 3c (Dec 15): the manager picks which of their teams their Coach pass covers (2 on Core, 5 on Pro).
+// Writes only teamIds on users/{uid}/public/coachPass; the rules cap the count by tier.
+// Only teams this person manages are listed: covering someone else's team wouldn't unlock it.
+function CoachPassTeamsCard({ myUid, teams }) {
+  const [card, setCard] = useState(undefined); // undefined = loading, null = no pass
+  const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    getDoc(doc(db, "users", myUid, "public", "coachPass"))
+      .then((snap) => !cancelled && setCard(snap.exists() ? snap.data() : null))
+      .catch(() => !cancelled && setCard(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [myUid]);
+  if (!card) return null;
+  const managed = teams.filter((t) => t.managerUid === myUid);
+  if (managed.length === 0) return null;
+  const covered = coveredTeamIds(card);
+  const limit = coachTeamLimit(card.tier);
+  const live = passActive(card);
+  async function toggle(teamId) {
+    if (busy) return;
+    const next = toggleCoveredTeam(card, teamId);
+    if (next.full) {
+      setNote("Your pass covers " + limit + " teams. Untick one first" + (card.tier === "pro" ? "." : ", or move up to Coach Pro for 5."));
+      return;
+    }
+    setNote(null);
+    setBusy(teamId);
+    try {
+      await setDoc(doc(db, "users", myUid, "public", "coachPass"), { teamIds: next.teamIds }, { merge: true });
+      setCard({ ...card, teamIds: next.teamIds });
+    } catch (err) {
+      console.error("Saving coach pass teams failed:", err);
+      setNote("Couldn't save. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <Card>
+      <Eyebrow>My coach pass</Eyebrow>
+      <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-base mt-1">
+        {"Coach " + (card.tier === "pro" ? "Pro" : "Core") + (live ? "" : " (not active)")}
+      </div>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
+        {"Covers " + covered.length + " of " + limit + " teams. Each covered team also gets 3 assistant coaches free."}
+      </div>
+      <div className="flex flex-col gap-2">
+        {managed.map((t) => {
+          const on = covered.includes(t.id);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              disabled={!!busy}
+              onClick={(e) => { e.isTrusted && toggle(t.id); }}
+              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", minHeight: 48, opacity: busy && busy !== t.id ? 0.6 : 1 }}
+              className="w-full rounded-xl px-4 py-3 text-base text-left flex items-center justify-between"
+            >
+              <span>{t.name}</span>
+              <span style={{ color: on ? C.gold : C.chalkDim }} className="text-sm font-semibold">
+                {busy === t.id ? "Saving…" : on ? "Covered" : "Not covered"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {note && (
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
+          {note}
+        </div>
       )}
     </Card>
   );
@@ -10582,7 +10663,7 @@ export default function App() {
     Promise.all(
       myTeamIds.map(async (id) => {
         const snap = await getDoc(doc(db, "teams", id));
-        if (!snap.exists()) return { id, name: "(unknown team)", leagueId: null, leagueName: "" };
+        if (!snap.exists()) return { id, name: "(unknown team)", leagueId: null, leagueName: "", managerUid: null };
         const data = snap.data();
         const leagueId = data.leagueId || null;
         let leagueName = "";
@@ -10594,7 +10675,7 @@ export default function App() {
             console.error("League name lookup failed for team switcher:", err);
           }
         }
-        return { id, name: data.ourTeamName || "(unnamed team)", leagueId, leagueName };
+        return { id, name: data.ourTeamName || "(unnamed team)", leagueId, leagueName, managerUid: data.managerUid || data.createdBy || null };
       })
     )
       .then((list) => {
@@ -12788,6 +12869,7 @@ export default function App() {
             )}
             {authUser && <NotificationOptIn myUid={authUser.uid} />}
             {authUser && teamId && <TeamAccessPanel teamId={teamId} myTeamRole={myTeamRole} myUid={authUser.uid} />}
+            {authUser && myTeamsList.length > 0 && <CoachPassTeamsCard myUid={authUser.uid} teams={myTeamsList} />}
 {authUser && myTeamsList.length > 0 && (
                 <Card>
                   <Eyebrow>My teams</Eyebrow>

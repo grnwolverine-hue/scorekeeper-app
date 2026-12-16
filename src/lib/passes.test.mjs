@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   COACH_TEAM_LIMITS, FREE_ASSISTANT_COACHES, passActive, coachTeamLimit, coveredTeamIds,
-  coachPassCoversTeam, legacyTeamActive, teamCoachAccess, leaguePassActive, tournamentPassActive, coachSeatCovered,
+  coachPassCoversTeam, legacyTeamActive, teamCoachAccess, leaguePassActive, tournamentPassActive, coachSeatCovered, toggleCoveredTeam,
 } from "./passes.mjs";
 
 let n = 0;
@@ -90,6 +90,16 @@ t("coachSeatCovered: manager + first 3 assistants by joinedAt", () => {
   // an assistant leaving frees the seat
   assert.equal(coachSeatCovered({ members: m.filter((x) => x.id !== "a2"), uid: "a4", managerUid: "mgr" }), true);
   assert.equal(coachSeatCovered({ members: [], uid: null, managerUid: "mgr" }), false);
+});
+
+t("toggleCoveredTeam: tick up to the tier limit, untick frees a spot", () => {
+  const core = { tier: "core", teamIds: ["a"] };
+  assert.deepEqual(toggleCoveredTeam(core, "b"), { teamIds: ["a", "b"], full: false });
+  assert.deepEqual(toggleCoveredTeam({ tier: "core", teamIds: ["a", "b"] }, "c"), { teamIds: ["a", "b"], full: true });
+  assert.deepEqual(toggleCoveredTeam({ tier: "core", teamIds: ["a", "b"] }, "a"), { teamIds: ["b"], full: false });
+  assert.deepEqual(toggleCoveredTeam({ tier: "pro", teamIds: ["a", "b", "c", "d"] }, "e").full, false);
+  assert.deepEqual(toggleCoveredTeam({ tier: "pro", teamIds: ["a", "b", "c", "d", "e"] }, "f").full, true);
+  assert.deepEqual(toggleCoveredTeam(null, "a"), { teamIds: ["a"], full: false });
 });
 
 console.log(`${n} tests passed`);
