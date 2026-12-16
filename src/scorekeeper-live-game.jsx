@@ -8506,7 +8506,7 @@ export function TournamentGameTimes({ tournament, onLength, onDay }) {
           </div>
           {umpSet.mode === "self" && (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-              The team that just finished on a field umps the next game there: the loser, or the winner if the loser plays right away. Type a name on any game to change it.
+              The team that just finished on a field umps the next game there: the winner, or the loser if the winner plays right away. Type a name on any game to change it.
             </div>
           )}
           {umpSet.mode === "paid" && (

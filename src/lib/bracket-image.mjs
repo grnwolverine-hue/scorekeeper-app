@@ -813,8 +813,8 @@ export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {},
 
 // ---------- umpires (Dec 15) ----------
 // umps = { mode: "self" | "paid" | "", names: ["Crew A", ...], run: 3, breakGames: 1 }
-// Self umps: the team that just finished on a field umps the next game on that field - the loser, unless the
-//   loser plays right away (back to back), then the winner. First game on a field (or both teams busy): TBD.
+// Self umps: the team that just finished on a field umps the next game on that field - the winner, unless the
+//   winner plays right away (back to back), then the loser. First game on a field (or both teams busy): TBD.
 // Paid umps: a crew stays on its field for `run` games in a row, then takes `breakGames` games off; only then
 //   can it move to another field. A gap of that length on its own field counts as the break.
 // entries[key].ump typed by the organizer always wins.
@@ -863,6 +863,8 @@ export function computeUmps(type, data, sched, results = {}, umps = {}, entries 
       const plays = (team, slotKind) =>
         soon.some((x) => {
           if (rr) return team && [x.home, x.away].includes(team);
+          // the if-needed game is the same two teams as the championship
+          if (data.bracketReset && x.key === data.bracketReset.id && data.grandFinal && prev.key === data.grandFinal.id) return true;
           const xg = games[x.key] || (data.bracketReset && data.bracketReset.id === x.key ? data.grandFinal : null);
           if (!xg) return false;
           return [xg.teamA, xg.teamB].some((s) => {
@@ -876,8 +878,9 @@ export function computeUmps(type, data, sched, results = {}, umps = {}, entries 
         });
       const loserBusy = plays(loser, "lose");
       const winnerBusy = plays(winner, "win");
-      if (!loserBusy) out[g.key] = { ump: loserLabel, auto: true };
-      else if (!winnerBusy) out[g.key] = { ump: winnerLabel, auto: true };
+      // Jamie (Dec 15): winners ump unless they play back to back, then the loser does
+      if (!winnerBusy) out[g.key] = { ump: winnerLabel, auto: true };
+      else if (!loserBusy) out[g.key] = { ump: loserLabel, auto: true };
       else out[g.key] = { ump: "TBD", auto: true, needs: true };
     });
     return out;

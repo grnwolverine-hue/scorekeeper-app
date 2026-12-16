@@ -260,17 +260,21 @@ test("schedule by field lists every timed game once", () => {
 });
 
 import { computeUmps } from "./bracket-image.mjs";
-test("self umps: the loser of the last game on that field umps the next one, unless they play right away", () => {
+test("self umps: the winner of the last game on that field umps the next one, unless they play right away", () => {
   const de = generateDoubleElim(T(8));
   const e = { G1: { when: "2026-12-19T09:00", field: "1" }, G2: { when: "2026-12-19T09:00", field: "2" } };
   const sched = computeSchedule("doubleElim", de, e, 60);
   const u = computeUmps("doubleElim", de, sched, {}, { mode: "self" }, e, 60);
   assert.equal(u.G1.ump, "TBD");
-  // G3 follows G1 on Field 1 at 10:00; nobody from G1 plays at 10:00 (G5/G7 wait for G3/G4) -> loser of G1
+  // G3 follows G1 on Field 1 at 10:00; nobody from G1 plays at 10:00 (G5/G7 wait for G3/G4) -> winner of G1
   assert.equal(sched.G3.field, "1");
-  assert.equal(u.G3.ump, "Loser of G1");
+  assert.equal(u.G3.ump, "Winner of G1");
   const res = { G1: { winner: "B" } };
-  assert.equal(computeUmps("doubleElim", de, sched, res, { mode: "self" }, e, 60).G3.ump, "Team 1");
+  assert.equal(computeUmps("doubleElim", de, sched, res, { mode: "self" }, e, 60).G3.ump, "Team 8");
+  // winner plays right away -> loser umps: G6 (W G2 v W G3) follows G3 on Field 1, so G3's winner is busy
+  const u2 = computeUmps("doubleElim", de, sched, {}, { mode: "self" }, e, 60);
+  const after3 = allBracketGames("doubleElim", de).find((x) => sched[x.key].field === sched.G3.field && sched[x.key].when > sched.G3.when);
+  if (after3 && after3.key === "G6") assert.equal(u2.G6.ump, "Loser of G3");
   assert.equal(computeUmps("doubleElim", de, sched, res, { mode: "self" }, { ...e, G3: { ump: "Bob" } }, 60).G3.ump, "Bob");
 });
 
