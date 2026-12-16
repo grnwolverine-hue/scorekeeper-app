@@ -25,6 +25,20 @@ export const FREE_ASSISTANT_COACHES = 3; // per team, on top of the manager (Jam
 const today0 = () => new Date().toISOString().slice(0, 10);
 const isDay = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+// Coach checkout plans (Stripe step 4, Dec 16). Core = up to 2 teams, Pro = up to 5; Pro has no week pass.
+// Prices confirmed by Jamie Dec 15 (CAD, before GST). The server decides the real charge.
+export const COACH_PLANS = Object.freeze({
+  core: [
+    { key: "coach_tourny_pass", name: "1 Week Pass", sub: "One-time", price: 20, unit: "" },
+    { key: "coach_monthly", name: "Monthly", sub: "Renews monthly", price: 30, unit: "/mo" },
+    { key: "coach_yearly", name: "Annual", sub: "Renews yearly", price: 100, unit: "/yr", featured: true },
+  ],
+  pro: [
+    { key: "coach_pro_monthly", name: "Monthly", sub: "Renews monthly", price: 45, unit: "/mo" },
+    { key: "coach_pro_yearly", name: "Annual", sub: "Renews yearly", price: 150, unit: "/yr", featured: true },
+  ],
+});
+
 // Is a pass usable today? "active" passes count until expiresAt (if set, inclusive);
 // "promo" passes need a promoExpiresAt today or later (no date = not usable, fails closed).
 export function passActive(pass, today) {

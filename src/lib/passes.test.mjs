@@ -103,3 +103,17 @@ t("toggleCoveredTeam: tick up to the tier limit, untick frees a spot", () => {
 });
 
 console.log(`${n} tests passed`);
+
+// Stripe step 4 (Dec 16): coach checkout plans and their early bird prices.
+{
+  const { COACH_PLANS } = await import("./passes.mjs");
+  const { earlyBird } = await import("../earlybird.mjs");
+  const keys = (t) => COACH_PLANS[t].map((p) => p.key);
+  assert.deepEqual(keys("core"), ["coach_tourny_pass", "coach_monthly", "coach_yearly"]);
+  assert.deepEqual(keys("pro"), ["coach_pro_monthly", "coach_pro_yearly"]); // no Pro week pass
+  const before = new Date("2027-01-10T12:00:00Z");
+  assert.equal(earlyBird("coach_pro_monthly", before).sale, 31.5);
+  assert.equal(earlyBird("coach_pro_yearly", before).sale, 105);
+  assert.equal(earlyBird("coach_monthly", before).sale, 21);
+  assert.equal(earlyBird("coach_pro_yearly", new Date("2027-03-20T12:00:00Z")), null);
+}

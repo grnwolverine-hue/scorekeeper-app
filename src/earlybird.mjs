@@ -9,12 +9,16 @@ export const EARLY_BIRD_PERCENT = {
   coach_tourny_pass: 30,
   coach_monthly: 30,
   coach_yearly: 30,
+  coach_pro_monthly: 30, // Coach Pro (Dec 16): $31.50 first month
+  coach_pro_yearly: 30, // $105 first year
 };
 export const LIST_PRICE = {
   player_core_annual: 20,
   coach_tourny_pass: 20,
   coach_monthly: 30,
   coach_yearly: 100,
+  coach_pro_monthly: 45,
+  coach_pro_yearly: 150,
 };
 
 function pacificToday(now) {

@@ -27,6 +27,8 @@ export const PAID_PLANS = Object.freeze([
   "coach_monthly",
   "coach_yearly",
   "coach_tourny_pass",
+  "coach_pro_monthly",
+  "coach_pro_yearly",
   "coach_founders_quarterly",
   "coach_fall_flat",
   "league_full_core",
