@@ -546,11 +546,17 @@ service cloud.firestore {
       // works by design.
       allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.get("paid", false) == false;
-      // CHANGED Dec 2026 (tournament coach pass): coachPassTeamIds marks which teams bought the "with 1 coach
-      // pass" option. Like "paid", the organizer can't set it; only the app owner (or the Console) can.
+      // CHANGED Dec 2026 (tournament coach pass): coachPassTeamIds says which teams get the coach passes the
+      // organizer bought (coachPassesPurchased, set only by checkout / the Stripe webhook). The organizer can give
+      // out at most that many; the app owner can set it freely. Purchase counts are locked like "paid".
       allow update: if request.auth != null && (
         (resource.data.ownerUid == request.auth.uid &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid", "coachPassTeamIds"])) ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid", "coachPassesPurchased", "addedTeams", "addedCoachPasses", "tier"]) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(["coachPassTeamIds"]) ||
+            (request.resource.data.coachPassTeamIds is list &&
+              request.resource.data.coachPassTeamIds.size() <= resource.data.get("coachPassesPurchased", 0))
+          )) ||
         (isAdmin() &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(["coachPassTeamIds"]) &&
           request.resource.data.coachPassTeamIds is list)
