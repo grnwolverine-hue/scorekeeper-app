@@ -245,7 +245,7 @@ test("single-elim placings have one row per team", () => {
   }
   const se = generateSingleElim(T(4));
   const p = placingsSingle(se, index(se), { G1: { winner: "A" }, G2: { winner: "A" }, G3: { winner: "B" } });
-  assert.deepEqual(p.map((r) => r.team), ["Team 2", "Team 1", "Team 4", "Team 3"]);
+  assert.deepEqual(p.map((r) => r.team), ["Team 2", "Team 1", "Team 3", "Team 4"]); // semifinal losers placed by seed
 });
 
 import { buildFieldScheduleSVG } from "./bracket-image.mjs";
@@ -300,4 +300,29 @@ test("paid umps: a crew does `run` games on its field, then takes a break before
   assert.ok(Object.keys(byCrew).length >= 2);
   const short = computeUmps("doubleElim", de, sched, {}, { mode: "paid", names: ["A"], run: 2, breakGames: 1 }, e, 60);
   assert.ok(Object.values(short).some((x) => x.needs), "one crew can't cover two fields");
+});
+
+test("teams out in the same round are placed by seed once the round is done", () => {
+  const de = generateDoubleElim(T(8));
+  const g = index(de);
+  // LB round 1: G7 = L(G1) v L(G4), G8 = L(G2) v L(G3). Seeds 1,4 lose then lose again; 2,3 lose then lose again
+  const res = { G1: { winner: "B" }, G2: { winner: "B" }, G3: { winner: "B" }, G4: { winner: "B" }, G7: { winner: "A" } };
+  let p = placings(de, g, res);
+  // G8 is Team 2 v Team 3, both better seeds than Team 4, so Team 4 is already 8th
+  assert.equal(p.find((r) => r.team === "Team 4").place, "8th");
+  p = placings(de, g, { ...res, G8: { winner: "A" } }); // Team 3 (L of G3) loses G8
+  const by = Object.fromEntries(p.filter((r) => r.team).map((r) => [r.team, r.place]));
+  assert.equal(by["Team 3"], "7th"); // seed 3 beats seed 4
+  assert.equal(by["Team 4"], "8th");
+  const se = generateSingleElim(T(8));
+  const sp = placingsSingle(se, index(se), { G1: { winner: "A" }, G2: { winner: "A" }, G3: { winner: "A" }, G4: { winner: "A" } });
+  assert.deepEqual(sp.slice(4).map((r) => [r.place, r.team]), [["5th", "Team 5"], ["6th", "Team 6"], ["7th", "Team 7"], ["8th", "Team 8"]]);
+});
+
+test("the lowest seed knocked out first places last right away", () => {
+  const se = generateSingleElim(T(8));
+  // G1 = 1 v 8: Team 8 loses; the other first-round losers aren't known yet, but every one of them is a better seed
+  const sp = placingsSingle(se, index(se), { G1: { winner: "A" } });
+  assert.deepEqual(sp.find((r) => r.team === "Team 8").place, "8th");
+  assert.equal(sp.filter((r) => r.place === "5th–8th").length, 3);
 });

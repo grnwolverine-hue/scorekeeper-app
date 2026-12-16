@@ -367,6 +367,35 @@ const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st",
 
 // One row per place, champion first. Teams knocked out in the same losers round share a place (5th–6th).
 // Each row shows the team once it's known, otherwise what decides it ("Loser of G12").
+// Teams knocked out in the same round are split by seed (Jamie, Dec 15): the better seed places higher.
+// Until every team in that round is known, the round keeps its shared range ("5th–6th").
+function placeGroup(rows, list, next, loserOf, seeds, sidesOf) {
+  const seedNo = (t) => {
+    const i = (seeds || []).indexOf(t);
+    return i < 0 ? 999 : i;
+  };
+  const range = list.length > 1 ? `${ordinal(next)}–${ordinal(next + list.length - 1)}` : ordinal(next);
+  // each slot: the known loser, or the teams it could still be (both sides of that game, if known)
+  const slots = list.map((g) => {
+    const team = loserOf(g);
+    const sd = !team && sidesOf ? sidesOf(g) : null;
+    return { g, team, could: team ? [team] : sd && sd.first && sd.second ? [sd.first, sd.second] : null };
+  });
+  const placed = slots.map((x) => {
+    if (!x.team) return null;
+    let better = 0, worse = 0;
+    slots.forEach((y) => {
+      if (y === x) return;
+      if (!y.could) return;
+      if (y.could.every((t) => seedNo(t) < seedNo(x.team))) better++;
+      else if (y.could.every((t) => seedNo(t) > seedNo(x.team))) worse++;
+    });
+    return better + worse === slots.length - 1 ? next + better : null;
+  });
+  const order = slots.map((x, i) => i).sort((a, b) => (placed[a] ?? 1e9) - (placed[b] ?? 1e9) || a - b);
+  order.forEach((i) => rows.push({ place: placed[i] != null ? ordinal(placed[i]) : range, team: slots[i].team, pending: `Loser of ${slots[i].g.id}` }));
+}
+
 // Single elimination: champion and runner-up from the final, then each earlier round's losers share a place.
 export function placingsSingle(data, games, results) {
   const lay = layoutSection(data.rounds || []);
@@ -386,8 +415,7 @@ export function placingsSingle(data, games, results) {
   let next = 3;
   cols.slice(1).forEach((c) => {
     const list = byCol[c].slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
-    const place = list.length > 1 ? `${ordinal(next)}–${ordinal(next + list.length - 1)}` : ordinal(next);
-    list.forEach((g) => rows.push({ place, team: loserOf(g), pending: `Loser of ${g.id}` }));
+    placeGroup(rows, list, next, loserOf, data.seeds, (g) => gameSides("singleElim", data, g.id, results));
     next += list.length;
   });
   return rows;
@@ -428,12 +456,11 @@ export function placings(data, games, results) {
   let next = 3;
   Object.keys(byCol).map(Number).sort((a, b) => b - a).forEach((c) => {
     const list = byCol[c].slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
-    const place = list.length > 1 ? `${ordinal(next)}–${ordinal(next + list.length - 1)}` : ordinal(next);
-    list.forEach((g) => {
+    const loserOf = (g) => {
       const r = results[g.id];
-      const loser = r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null;
-      rows.push({ place, team: loser, pending: `Loser of ${g.id}` });
-    });
+      return r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null;
+    };
+    placeGroup(rows, list, next, loserOf, data.seeds, (g) => gameSides("doubleElim", data, g.id, results));
     next += list.length;
   });
   return rows;
