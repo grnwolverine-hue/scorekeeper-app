@@ -546,8 +546,15 @@ service cloud.firestore {
       // works by design.
       allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.get("paid", false) == false;
-      allow update: if request.auth != null && resource.data.ownerUid == request.auth.uid &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid"]);
+      // CHANGED Dec 2026 (tournament coach pass): coachPassTeamIds marks which teams bought the "with 1 coach
+      // pass" option. Like "paid", the organizer can't set it; only the app owner (or the Console) can.
+      allow update: if request.auth != null && (
+        (resource.data.ownerUid == request.auth.uid &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid", "coachPassTeamIds"])) ||
+        (isAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["coachPassTeamIds"]) &&
+          request.resource.data.coachPassTeamIds is list)
+      );
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
 
       // Each code is keyed by its index (0..teamsPurchased-1). Redemption
