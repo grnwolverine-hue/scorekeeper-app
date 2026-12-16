@@ -48,6 +48,36 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [view, setView] = useState("bracket"); // bracket | fields (schedule by field)
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Landscape = full screen (Jamie, Dec 15): only the picture, fitted to the screen, and the browser's
+  // full-screen mode where the phone allows it. Back to normal when the phone turns upright.
+  const [landscape, setLandscape] = useState(() => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(orientation: landscape)").matches && window.innerHeight < 600);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia("(orientation: landscape)");
+    const onChange = () => {
+      const on = mq.matches && window.innerHeight < 600; // phones, not desktop windows
+      setLandscape(on);
+      try {
+        if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      } catch (e) {
+        /* full-screen not allowed here; the picture still fills the window */
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+    window.addEventListener("resize", onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", onChange);
+      else if (mq.removeListener) mq.removeListener(onChange);
+      window.removeEventListener("resize", onChange);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      } catch (e) {
+        /* ignore */
+      }
+    };
+  }, []);
   const built = useMemo(() => {
     try {
       return { ...bracketImage(tournament, results, schedule, view), error: null };
@@ -91,6 +121,23 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   }
 
   const btn = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
+  if (landscape && src) {
+    return (
+      <div style={{ background: C.bg }} className="fixed inset-0 z-[200]" data-testid="bracket-image-viewer" data-landscape="1">
+        <div className="w-full h-full overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
+          <img
+            src={src}
+            alt={`${tournament.name || "Tournament"} ${view === "fields" ? "schedule" : "bracket"}`}
+            style={zoom === 1 ? { width: "100%", height: "100%", objectFit: "contain", display: "block" } : { width: `${zoom * 100}%`, maxWidth: "none", height: "auto", display: "block" }}
+            onDoubleClick={() => setZoom((z) => (z === 1 ? 2 : 1))}
+          />
+        </div>
+        <button onClick={onClose} style={{ background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, opacity: 0.85 }} className="absolute top-2 right-2 rounded-lg p-2" aria-label="Close">
+          <X size={18} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div style={{ background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
       <div style={{ borderBottom: "1px solid " + C.border }} className="flex items-center gap-2 px-3 py-2">
