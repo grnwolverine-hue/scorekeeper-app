@@ -7516,8 +7516,37 @@ function decodeTournamentCode(raw) {
   }
 }
 
+// Invite link (Dec 15): the code inside a link to this same app page (staging or live), so it can go by
+// email, text or Messenger. Opening it goes to the sign-in screen, then straight to joining.
+const PENDING_JOIN_KEY = "dhqPendingTournamentCode";
+function tournamentInviteLink(tournamentId, index) {
+  return `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(tournamentCode(tournamentId, index))}`;
+}
+function readPendingJoin() {
+  try {
+    return localStorage.getItem(PENDING_JOIN_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+}
+function clearPendingJoin() {
+  try {
+    localStorage.removeItem(PENDING_JOIN_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
 function TournamentJoinScreen({ authUser, onExit }) {
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(() => readPendingJoin());
+  const [inviteName, setInviteName] = useState("");
+  useEffect(() => {
+    const d = decodeTournamentCode(code);
+    if (!d || !d.tournamentId) return setInviteName("");
+    getDoc(doc(db, "tournaments", d.tournamentId))
+      .then((snap) => setInviteName(snap.exists() ? snap.data().name || "" : ""))
+      .catch(() => setInviteName(""));
+  }, [code]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -7545,7 +7574,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
       return;
     }
     if (!myTeamId) {
-      setError("You need a team set up in Scorekeeper before joining a tournament.");
+      setError("You need a team first. Set one up in Scorekeeper (Coach), then come back to Tournament → Join a tournament. Your invite is saved, so you won't need the link again.");
       return;
     }
     setBusy(true);
@@ -7567,6 +7596,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
         console.error("Saving tournament on team failed:", err);
       }
       setSuccess(`${myTeamName} is registered for "${tSnap.data().name}".`);
+      clearPendingJoin();
       setCode("");
     } catch (err) {
       console.error("Tournament code redemption failed:", err);
@@ -7588,7 +7618,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
         )}
         <Card>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-2">
-            Paste the tournament invite code your organizer sent you.
+            {inviteName ? `You've been invited to ${inviteName}. Tap Join to add your team.` : "Paste the tournament invite code your organizer sent you, or open the invite link they sent."}
           </div>
           <textarea
             value={code}
@@ -8053,16 +8083,38 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
-                            onClick={() => {
-                              navigator.clipboard.writeText(tournamentCode(tournamentId, i)).then(() => {
+                            onClick={async () => {
+                              const link = tournamentInviteLink(tournamentId, i);
+                              const text = `You're invited to ${tournament.name || "our tournament"} on DiamondHQ. Tap the link, sign in (or make an account) and your team joins:`;
+                              try {
+                                if (navigator.share) {
+                                  await navigator.share({ title: `${tournament.name || "Tournament"} invite`, text, url: link });
+                                  return;
+                                }
+                              } catch (err) {
+                                if (err && err.name === "AbortError") return;
+                              }
+                              navigator.clipboard.writeText(`${text} ${link}`).then(() => {
                                 setCopiedIndex(i);
                                 setTimeout(() => setCopiedIndex(null), 2000);
                               });
                             }}
                             style={{ color: C.gold, fontFamily: "Inter" }}
+                            className="text-xs underline font-semibold"
+                          >
+                            {copiedIndex === i ? "Link copied!" : "Send invite"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(tournamentCode(tournamentId, i)).then(() => {
+                                setCopiedIndex(i + 0.5);
+                                setTimeout(() => setCopiedIndex(null), 2000);
+                              });
+                            }}
+                            style={{ color: C.chalkDim, fontFamily: "Inter" }}
                             className="text-xs underline"
                           >
-                            {copiedIndex === i ? "Copied!" : "Copy code"}
+                            {copiedIndex === i + 0.5 ? "Copied!" : "Copy code"}
                           </button>
                           <button
                             onClick={() => cancelSlot(i)}
@@ -9714,6 +9766,17 @@ export default function App() {
   // already signed in.
   const [pendingMenuDeepLink, setPendingMenuDeepLink] = useState(() => {
     const params = new URLSearchParams(window.location.search);
+    // Tournament invite link (?join=CODE, Dec 15): keep the code until the team has joined, then open
+    // tournament join (sign-in first if needed).
+    const join = params.get("join");
+    if (join) {
+      try {
+        localStorage.setItem(PENDING_JOIN_KEY, join);
+      } catch (e) {
+        /* ignore */
+      }
+      return "join";
+    }
     return params.get("menu"); // "coach" | "league" | "tournament" | null
   });
   useEffect(() => {
@@ -9734,6 +9797,10 @@ export default function App() {
       setLeagueDropdownOpen(true);
     } else if (pendingMenuDeepLink === "tournament") {
       setTournamentDropdownOpen(true);
+    } else if (pendingMenuDeepLink === "join") {
+      setTournamentEntryMode("join");
+      setShowTournamentMode(true);
+      setShowSplash(false);
     }
     setPendingMenuDeepLink(null);
   }, [pendingMenuDeepLink, authUser]);
