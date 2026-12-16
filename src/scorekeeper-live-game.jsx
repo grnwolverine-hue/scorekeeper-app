@@ -7779,7 +7779,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
   );
 }
 
-function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowedTeamCount }) {
+export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowedTeamCount }) {
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -7852,19 +7852,32 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
           </div>
         )}
 
-        {tournaments.map((t) => (
-          <Card key={t.id}>
-            <button onClick={() => onSelectTournament(t.id)} className="w-full text-left">
-              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold">
-                {t.name}
+        {/* Each tournament's button in its own colours (Jamie, Dec 16): main colour fill, second colour as
+            a stripe along the bottom. No colours yet = gold. */}
+        {tournaments.map((t) => {
+          const look = sideLook(t.brand);
+          const ink = inkFor(look.colour);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onSelectTournament(t.id)}
+              style={{ background: look.colour, color: ink, borderRadius: 16, overflow: "hidden", border: "1px solid rgba(255,255,255,0.18)", minHeight: 64 }}
+              className="w-full text-left block"
+            >
+              <div className="px-4 pt-3 pb-2.5">
+                <div style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 20, letterSpacing: "0.03em" }} className="uppercase truncate">
+                  {t.name}
+                </div>
+                <div style={{ fontFamily: "Inter", opacity: 0.8 }} className="text-xs mt-0.5">
+                  {t.teamsPurchased} teams · {t.paid ? "Paid" : "Not paid yet"}
+                  {t.startDate ? ` · ${t.startDate}${t.endDate && t.endDate !== t.startDate ? ` to ${t.endDate}` : ""}` : " · no dates yet"}
+                </div>
               </div>
-              <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-0.5">
-                {t.teamsPurchased} teams · {t.paid ? "Paid" : "Not paid yet"}
-                {t.startDate ? ` · ${t.startDate}${t.endDate && t.endDate !== t.startDate ? ` to ${t.endDate}` : ""}` : " · no dates yet"}
-              </div>
+              {look.trim !== look.colour && <div style={{ height: 6, background: look.trim }} />}
             </button>
-          </Card>
-        ))}
+          );
+        })}
 
         {showCreate ? (
           <Card>
