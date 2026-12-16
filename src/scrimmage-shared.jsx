@@ -903,7 +903,7 @@ function BaseDiamond({
           points={pts}
           stroke={occupied ? "#FFFFFF" : "#1B1B1B"}
           strokeOpacity={occupied ? 1 : 0.35}
-          strokeWidth={occupied ? 2 : 1} style={{ fill: occupied ? BOARD_ACCENT : "#F2F0E8" }}
+          strokeWidth={occupied ? 2 : 1} style={{ fill: occupied ? bat : "#F2F0E8" }}
         />
       </g>
     );
@@ -913,13 +913,13 @@ function BaseDiamond({
     return (
       <g onClick={onClick} style={{ cursor: "pointer" }} transform={`rotate(${rotate} ${cx} ${cy})`}>
         <circle cx={cx} cy={cy} r={20} fill="transparent" />
-        <circle cx={cx} cy={cy} r={16} fill="rgba(15,16,19,0.82)" strokeWidth="2" style={{ stroke: BOARD_ACCENT }} />
+        <circle cx={cx} cy={cy} r={16} fill="rgba(15,16,19,0.82)" strokeWidth="2" style={{ stroke: bat }} />
         <path
           d={`M ${cx - 6} ${cy - 8} L ${cx + 6} ${cy} L ${cx - 6} ${cy + 8}`}
           fill="none"
           strokeWidth="3"
           strokeLinecap="round"
-          strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }}
+          strokeLinejoin="round" style={{ stroke: bat }}
         />
       </g>
     );
@@ -955,6 +955,9 @@ function BaseDiamond({
   };
   const topBatting = half === "top";
   const awayBatting = topBatting;
+  // The batting side's colour (Dec 16): runners, arrows and the at-bat name follow whoever is batting,
+  // so the opposition shows gold unless their colours came through.
+  const bat = ((awayBatting ? awayLook : homeLook) || {}).colour || BOARD_ACCENT;
   const teamLabel = {
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 15, letterSpacing: "0.06em",
     color: "#E6E9EE", lineHeight: 1.1, textTransform: "uppercase", whiteSpace: "nowrap",
@@ -988,8 +991,8 @@ function BaseDiamond({
         {homeName && <FenceBanner id="home" theta={25.5} logo={homeLogo} name={homeName} colour={homeLook && homeLook.colour} trim={homeLook && homeLook.trim} />}
 
         {/* Leader lines from first/third base down to the runner name chips */}
-        {firstName && <line x1="169.3" y1="111" x2="175" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: BOARD_ACCENT }} />}
-        {thirdName && <line x1="30.7" y1="111" x2="25" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: BOARD_ACCENT }} />}
+        {firstName && <line x1="169.3" y1="111" x2="175" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: bat }} />}
+        {thirdName && <line x1="30.7" y1="111" x2="25" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: bat }} />}
 
         <BaseSquare cx={169.3} cy={94.3} occupied={!!bases.first} size={14.4} onTapOut={onOutRunner ? () => onOutRunner("first") : null} />
         <BaseSquare cx={100} cy={25} occupied={!!bases.second} size={14.4} onTapOut={onOutRunner ? () => onOutRunner("second") : null} />
@@ -1007,7 +1010,7 @@ function BaseDiamond({
               d={`M 100 178 Q ${(100 + ballPos.x) / 2} ${Math.min(178, ballPos.y) - 30} ${ballPos.x} ${ballPos.y}`}
               fill="none"
               strokeWidth="2"
-              strokeDasharray="4 3" style={{ stroke: BOARD_ACCENT }}
+              strokeDasharray="4 3" style={{ stroke: bat }}
             />
             <circle cx={ballPos.x} cy={ballPos.y} r={11} fill="#E9E6D8" stroke="#A32020" strokeWidth="1.5" pointerEvents="none" />
             <path d={`M ${ballPos.x - 5} ${ballPos.y - 4} Q ${ballPos.x} ${ballPos.y - 1} ${ballPos.x - 5} ${ballPos.y + 4}`} fill="none" stroke="#A32020" strokeWidth="1" pointerEvents="none" />
@@ -1060,7 +1063,7 @@ function BaseDiamond({
       </div>
       <div style={{ ...panel, right: 10, alignItems: "flex-end" }}>
         <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: "#C9CED6" }}>AT BAT</span>
-        <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 18, lineHeight: 1.05, color: BOARD_ACCENT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+        <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 18, lineHeight: 1.05, color: bat, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
           {batterLabel || "—"}
         </span>
       </div>
@@ -1069,8 +1072,18 @@ function BaseDiamond({
 }
 
 /* ---------- Linescore ---------- */
-function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel, themLabel }) {
+// Box score (Dec 16): each row shows the team name with a bar in its colour, and its runs total in
+// that colour. usName / themName fall back to the Home / Away labels; colours fall back to gold.
+function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel, themLabel, usName, themName, usColour, themColour }) {
   const cols = Math.max(usRuns.length, themRuns.length, currentInning);
+  const nameCell = (name, label, colour) => (
+    <td className="text-left px-2 py-1.5" style={{ color: "#F2F3F5", fontSize: 12, fontFamily: "Inter", fontWeight: 600, maxWidth: 120 }}>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span style={{ width: 4, height: 16, borderRadius: 2, background: colour || C.gold, flexShrink: 0 }} />
+        <span className="truncate">{(name && name.trim()) || label}</span>
+      </div>
+    </td>
+  );
   return (
     <Card style={{ padding: 0 }}>
       <div className="overflow-x-auto">
@@ -1083,31 +1096,31 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
                   {i + 1}
                 </th>
               ))}
-              <th style={{ color: C.gold, fontSize: 10 }} className="px-2 py-1.5">R</th>
+              <th style={{ color: "#C9CED6", fontSize: 10 }} className="px-2 py-1.5">R</th>
               <th style={{ color: C.chalkDim, fontSize: 10 }} className="px-2 py-1.5">H</th>
             </tr>
           </thead>
           <tbody>
             <tr style={{ borderTop: `1px solid ${C.line}` }}>
-              <td className="text-left px-2 py-1.5" style={{ color: C.chalk, fontSize: 11 }}>{usLabel}</td>
+              {nameCell(usName, usLabel, usColour)}
               {Array.from({ length: cols }).map((_, i) => (
                 <td key={i} style={{ color: C.chalk, fontSize: 12 }} className="px-1.5 py-1.5">
                   {usRuns[i] ?? ""}
                 </td>
               ))}
-              <td style={{ color: C.gold, fontSize: 13 }} className="px-2 py-1.5 font-semibold">
+              <td style={{ color: usColour || C.gold, fontSize: 13 }} className="px-2 py-1.5 font-semibold">
                 {usRuns.reduce((a, b) => a + (b || 0), 0)}
               </td>
               <td style={{ color: C.chalkDim, fontSize: 12 }} className="px-2 py-1.5">{usHits}</td>
             </tr>
             <tr style={{ borderTop: `1px solid ${C.line}` }}>
-              <td className="text-left px-2 py-1.5" style={{ color: C.chalk, fontSize: 11 }}>{themLabel}</td>
+              {nameCell(themName, themLabel, themColour)}
               {Array.from({ length: cols }).map((_, i) => (
                 <td key={i} style={{ color: C.chalk, fontSize: 12 }} className="px-1.5 py-1.5">
                   {themRuns[i] ?? ""}
                 </td>
               ))}
-              <td style={{ color: C.gold, fontSize: 13 }} className="px-2 py-1.5 font-semibold">
+              <td style={{ color: themColour || C.gold, fontSize: 13 }} className="px-2 py-1.5 font-semibold">
                 {themRuns.reduce((a, b) => a + (b || 0), 0)}
               </td>
               <td style={{ color: C.chalkDim, fontSize: 12 }} className="px-2 py-1.5">{themHits}</td>

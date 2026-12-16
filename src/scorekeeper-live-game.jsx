@@ -1442,7 +1442,7 @@ function PrintableReport({
           )}
         </div>
         <div className="mb-5">
-          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={maxInning} usLabel={ourLabel} themLabel={theirLabel} />
+          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={maxInning} usLabel={ourLabel} themLabel={theirLabel} usName={ourTeamName} themName={opponentName} />
         </div>
         <ScoresheetGrid title={ourLabel} rows={ourRows} innings={innings} playsFor={getOurPlay} runsPerInning={usRuns} />
       </div>
@@ -13718,7 +13718,7 @@ export default function App() {
             </button>
           )}
 
-          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={inning} usLabel={ourLabel} themLabel={theirLabel} />
+          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={inning} usLabel={ourLabel} themLabel={theirLabel} usName={ourTeamName} themName={opponentName} usColour={sideLook(teamBrand).colour} themColour={sideLook(oppTeamBrand).colour} />
 
           <div className="flex gap-4 justify-center">
             <button
