@@ -11194,6 +11194,40 @@ export default function App() {
       cancelled = true;
     };
   }, [appliedScheduledGame?.oppTeamId, teamLeagueId]);
+  // Tournament games (Dec 16): once the coach picks the bracket game, the opponent's logo and colours come
+  // from their own team (found through the tournament's filled slots). Until then, or if the opponent is
+  // still a placeholder, they stay gold.
+  const tourBg = ratingTournament && ratingTournament.bracketGame;
+  const tourOppName = tourBg ? (tourBg.ourSide === "second" ? tourBg.first : tourBg.second) : null;
+  useEffect(() => {
+    if (appliedScheduledGame?.oppTeamId) return; // a league game already set them
+    if (!ratingTournament?.id || !tourOppName) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const codes = await getDocs(collection(db, "tournaments", ratingTournament.id, "codes"));
+        const want = String(tourOppName).trim().toLowerCase();
+        const hit = codes.docs.map((d) => d.data()).find((c) => String(c.teamName || "").trim().toLowerCase() === want);
+        if (!hit || !hit.teamId) {
+          if (!cancelled) {
+            setOppTeamBrand(null);
+            setOppTeamLogo(null);
+          }
+          return;
+        }
+        const snap = await getDoc(doc(db, "teams", hit.teamId));
+        if (cancelled) return;
+        const d = snap.exists() ? snap.data() : {};
+        setOppTeamBrand(normalizeBrand(d.brand));
+        setOppTeamLogo(d.logoDataUrl ? { name: `${tourOppName} logo`, url: d.logoDataUrl } : null);
+      } catch (err) {
+        console.error("Tournament opponent lookup failed:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ratingTournament?.id, tourOppName, appliedScheduledGame?.oppTeamId]);
 
 
   const [gameDate, setGameDate] = useState(() => new Date().toISOString().slice(0, 10));
