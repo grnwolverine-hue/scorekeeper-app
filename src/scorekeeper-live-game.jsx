@@ -2619,7 +2619,23 @@ function LineupManager({
                       {invitingIdx === i && generatedInviteCode && (
                         <div className="mt-2">
                           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-1">
-                            Only {p.name}'s account can use this code.
+                            Only {p.name}'s account can use this code.{" "}
+                            <button
+                              onClick={async () => {
+                                const link = `${new URL("basepath.html", location.href).href}?teamcode=${encodeURIComponent(generatedInviteCode)}&team=${encodeURIComponent(ourTeamName || "")}`;
+                                const text = `Hi ${p.name || ""}, tap this to join ${ourTeamName || "our team"} on Basepath:`;
+                                try {
+                                  if (navigator.share) return await navigator.share({ title: `Join ${ourTeamName || "our team"}`, text, url: link });
+                                } catch (err) {
+                                  if (err && err.name === "AbortError") return;
+                                }
+                                navigator.clipboard && navigator.clipboard.writeText(`${text} ${link}`);
+                              }}
+                              style={{ color: C.gold }}
+                              className="underline font-semibold"
+                            >
+                              Send link
+                            </button>
                           </div>
                           <textarea
                             readOnly

@@ -63,6 +63,12 @@ export async function revokeInvite({ fb, teamId, rosterPlayerId, email }) {
   await deleteDoc(doc(db, "teams", teamId, "invites", rosterPlayerId));
 }
 
+// Invite link (Dec 15): opens Basepath on the sign-up screen with the email filled in, then the Team tab
+// where the invite is waiting. Works sent by email, text or Messenger.
+export function inviteLink(base, email, teamName) {
+  return `${base}?invite=${encodeURIComponent(normEmail(email))}${teamName ? `&team=${encodeURIComponent(teamName)}` : ""}`;
+}
+
 export function makeInvitePanel(deps) {
   return function InvitePanel({ teamId, teamName, player, invitedBy }) {
     const { useState, useEffect, C, J, fb, basepathUrl } = deps();
@@ -89,6 +95,7 @@ export function makeInvitePanel(deps) {
       try {
         const sent = await sendInvite({ fb, teamId, teamName, player, email: email || (inv && inv.email) || "", invitedBy });
         setInv({ ...sent, expiresAt: sent.expiresAt }); setOpen(false); setEmail("");
+        if (typeof navigator !== "undefined" && navigator.share) share(sent.email); // straight to the phone's share menu (text, Messenger, email)
       } catch (e) {
         console.error("Sending player invite failed:", e);
         setError(e && e.message ? e.message : "Couldn't send the invite — try again.");
@@ -100,7 +107,18 @@ export function makeInvitePanel(deps) {
       catch (e) { console.error("Revoking player invite failed:", e); setError("Couldn't take the invite back — try again."); }
       finally { setBusy(false); }
     }
-    const inviteText = (to) => `Hi ${player.name || ""}, I've invited you to Basepath so you can see your stats and hits from our games. Sign up at ${basepathUrl()} with this email address (${to}) and you'll find the invite waiting under the Team tab.`;
+    const inviteText = (to) => `Hi ${player.name || ""}, I've invited you to ${teamName || "our team"} on Basepath so you can see your stats and hits from our games. Tap this link and sign up with this email (${to}): ${inviteLink(basepathUrl(), to, teamName)}`;
+    async function share(to) {
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: `Join ${teamName || "our team"} on Basepath`, text: inviteText(to) });
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+      copyText(to);
+    }
     const mailto = (to) => {
       const subject = `Join ${teamName || "our team"} on Basepath`;
       return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(inviteText(to) + "\n")}`;
@@ -125,6 +143,7 @@ export function makeInvitePanel(deps) {
       state === "accepted" && J("div", { style: { color: C.advance, fontFamily: "Inter" }, className: "text-xs", "data-testid": "invite-accepted" }, "✓ Joined Basepath — their stats and hits are linked"),
       state === "pending" && J("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1" },
         J("span", { style: dim, className: "text-xs", "data-testid": "invite-pending" }, `Invited ${inv.email} — waiting for them to sign up`),
+        J("button", { onClick: () => share(inv.email), style: { ...link, fontWeight: 600 }, className: "text-xs underline", "data-testid": "invite-share" }, "Send link"),
         J("a", { href: mailto(inv.email), style: link, className: "text-xs underline" }, "Email them"),
         J("button", { onClick: () => copyText(inv.email), style: link, className: "text-xs underline", "data-testid": "invite-copy" }, copied ? "Copied ✓" : "Copy message"),
         J("button", { onClick: revoke, disabled: busy, style: link, className: "text-xs underline", "data-testid": "invite-revoke" }, "Take back")),

@@ -2885,7 +2885,7 @@ function TeamCheckIn({ authUser }) {
 }
 
 function JoinTeamForm({ authUser }) {
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(() => (BP_INVITE && BP_INVITE.teamCode) || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -2938,6 +2938,11 @@ function JoinTeamForm({ authUser }) {
       // screen at once, rather than threading a refetch callback through
       // every component that depends on "am I linked yet" — this only
       // happens once, the first time a player ever joins a team.
+      try {
+        localStorage.removeItem(BP_INVITE_KEY); // the invite link is used up
+      } catch (e) {
+        /* ignore */
+      }
       window.location.reload();
     } catch (err) {
       console.error("Joining team failed:", err);
@@ -3610,9 +3615,37 @@ function PromoCodeField({ value, onChange, disabled }) {
   );
 }
 
+// Coach's invite link (Dec 15): basepath.html?invite=<email>&team=<team name>. Read once; the URL is cleaned up
+// and the invite kept until the player is signed in, so the sign-up screen opens with the email filled in and
+// the app then opens on the Team tab, where the invite is waiting.
+const BP_INVITE_KEY = "dhqPlayerInvite";
+const BP_INVITE = (() => {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const email = q.get("invite");
+    const teamCode = q.get("teamcode"); // TEAM:: code for a player already linked to a roster spot
+    if (teamCode) {
+      const v = { teamCode, team: q.get("team") || "" };
+      localStorage.setItem(BP_INVITE_KEY, JSON.stringify(v));
+      window.history.replaceState({}, "", window.location.pathname);
+      return v;
+    }
+    if (email) {
+      const v = { email, team: q.get("team") || "" };
+      localStorage.setItem(BP_INVITE_KEY, JSON.stringify(v));
+      window.history.replaceState({}, "", window.location.pathname);
+      return v;
+    }
+    const saved = localStorage.getItem(BP_INVITE_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch (e) {
+    return null;
+  }
+})();
+
 function AuthScreen({ onSuccess, onBack, backLabel = "Back", showPlayerCoreOffer = false, onCheckoutBusyChange = null }) {
-  const [mode, setMode] = useState("login"); // "login" | "signup"
-  const [email, setEmail] = useState("");
+  const [mode, setMode] = useState(BP_INVITE && BP_INVITE.email ? "signup" : "login"); // "login" | "signup"
+  const [email, setEmail] = useState(BP_INVITE && BP_INVITE.email ? BP_INVITE.email : "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState(null);
@@ -3701,6 +3734,11 @@ function AuthScreen({ onSuccess, onBack, backLabel = "Back", showPlayerCoreOffer
         >
           {mode === "login" ? "Player login" : "Create player account"}
         </div>
+        {BP_INVITE && (
+          <div style={{ color: C.gold, fontFamily: "Inter", fontSize: 15 }} className="text-center -mt-3 mb-5">
+            You're invited to {BP_INVITE.team || "a team"}. {mode === "signup" ? "Make your account with this email" : "Log in with the invited email"} and the invite is waiting on your Team tab.
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="w-full flex flex-col gap-4">
           <label className="flex flex-col">
             <span style={authFieldLabel}>Email</span>
@@ -5201,7 +5239,19 @@ export default function App() {
     };
   }, [authUser]);
   const [linkCode, setLinkCode] = useState(null);
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(() => (BP_INVITE ? "team" : "dashboard"));
+  useEffect(() => {
+    // the invite link has done its job once a real account is signed in on the Team tab
+    if (authUser && !authUser.isAnonymous && BP_INVITE) {
+      setTab("team");
+      if (BP_INVITE.teamCode) return; // JoinTeamForm already has it filled in; it stays until they join
+      try {
+        localStorage.removeItem(BP_INVITE_KEY);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }, [authUser]);
   const [showScrimmage, setShowScrimmage] = useState(false);
   const [games, setGames] = useState(initialGames);
   const seasonGames = useMemo(() => games.filter(isCurrentSeason), [games]);

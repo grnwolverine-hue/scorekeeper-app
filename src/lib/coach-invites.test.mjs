@@ -87,7 +87,7 @@ await t("panel: no invite -> button -> email -> send -> pending with email link 
   assert.match(href, /^mailto:jen%40x\.com\?subject=Join%20Sluggers%20on%20Basepath&body=/); assert.match(decodeURIComponent(href), /https:\/\/x\.test\/basepath\.html/);
   let copied = null; Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async (x) => { copied = x; } }, configurable: true });
   await click($("[data-testid=invite-copy]"));
-  assert.match(copied, /^Hi Jen,/); assert.match(copied, /https:\/\/x\.test\/basepath\.html/); assert.match(copied, /jen@x\.com/);
+  assert.match(copied, /^Hi Jen,/); assert.match(copied, /https:\/\/x\.test\/basepath\.html\?invite=jen%40x\.com&team=Sluggers/); assert.match(copied, /jen@x\.com/);
   assert.match($("[data-testid=invite-copy]").textContent, /Copied/);
   await click($("[data-testid=invite-revoke]")); assert.ok($("[data-testid=invite-open]")); assert.equal(m.deletes.length, 2);
 });
