@@ -182,7 +182,7 @@ function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }
         <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }} aria-live="polite">{money(total)}</div>
       </div>
       <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 12 }} className="text-center">
-        {"CAD, before GST. Each team includes 15 player passes." + (early ? " Early-bird price is for your first event, if you pay on or before " + earlyBirdEndsLabel() + "." : "") + (tier === "pro" ? " Managed is subject to availability." : "")}
+        {"CAD, before GST. Each team includes 15 player passes." + (early ? " Early-bird price applies to every team you pay for on or before " + earlyBirdEndsLabel() + ", including teams you add later." : "") + (tier === "pro" ? " Managed is subject to availability." : "")}
       </div>
       <button type="button" disabled={!!busy || teams < 1} onClick={(e) => { e.isTrusted && teams >= 1 && onCheckout(t.key, [{ lookupKey: t.key, quantity: plainCount }, { lookupKey: t.key + "_coach", quantity: coachCount }]); }} style={{ background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: fixedTier ? 18 : 22, letterSpacing: "0.06em", height: 54, borderRadius: 14, opacity: busy || teams < 1 ? 0.6 : 1 }} className="w-full uppercase">
         {busy ? "Starting checkout…" : "Continue to checkout"}
