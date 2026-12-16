@@ -8231,6 +8231,8 @@ function placeholderRenames(tournament, codes) {
 
 export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [tournament, setTournament] = useState(null);
+  const [waitBusy, setWaitBusy] = useState(false);
+  const [waitErr, setWaitErr] = useState(null);
   useBrand(tournament?.brand || null, 3); // tournament screens use the tournament's colours (none = gold), Dec 16
   const [tourBrandSave, setTourBrandSave] = useState({ state: null, error: "" });
   async function persistTournamentBrand(next) {
@@ -8741,6 +8743,45 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
               saveState={tourBrandSave.state}
               error={tourBrandSave.error}
             />
+          </Card>
+        )}
+
+        {/* League-hosted (Dec 16): teams that joined the division after the tournament was made wait here
+            until the organizer pays for their spots ($20 Self-serve / $30 Managed each). */}
+        {tournament.ownerUid === authUser.uid && tournament.hostedType && (tournament.waitingTeams || []).length > 0 && (
+          <Card>
+            <Eyebrow>Teams waiting to join</Eyebrow>
+            <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-1 mb-1">
+              {(tournament.waitingTeams || []).map((w) => w.teamName).join(", ")}
+            </div>
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
+              {`They joined the league division after this tournament was set up. Each spot is $${LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]} + GST; they're added at the bottom of the seeds, and you can swap seeds after.`}
+            </div>
+            {waitErr && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">{waitErr}</div>}
+            <button
+              type="button"
+              disabled={waitBusy}
+              onClick={async () => {
+                setWaitBusy(true);
+                setWaitErr(null);
+                try {
+                  const { data } = await httpsCallable(functions, "createLeagueHostedAddCheckout")({
+                    tournamentId,
+                    returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, ""),
+                  });
+                  if (data && data.url) window.location.href = data.url;
+                  else throw new Error("No checkout link came back.");
+                } catch (e) {
+                  console.error("Waiting teams checkout failed:", e);
+                  setWaitErr(e && e.message ? e.message : "Couldn't start checkout. Try again.");
+                  setWaitBusy(false);
+                }
+              }}
+              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 48 }}
+              className="w-full rounded-xl text-sm font-semibold"
+            >
+              {waitBusy ? "Opening checkout…" : `Add ${(tournament.waitingTeams || []).length} · $${(tournament.waitingTeams || []).length * LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]}`}
+            </button>
           </Card>
         )}
 
