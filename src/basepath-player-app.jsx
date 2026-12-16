@@ -54,6 +54,7 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 import { TournamentBracketButton } from "./bracket-image-viewer.jsx";
+import { findIncludedPass } from "./lib/included-pass.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -5374,8 +5375,27 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authUser]);
 
+  // Included pass (Dec 15): a player on (or invited to) a team whose licensed league or paid tournament
+  // includes player passes gets in without Player Core. undefined = still checking.
+  const [includedPass, setIncludedPass] = useState(undefined);
+  useEffect(() => {
+    if (!authUser || authUser.isAnonymous) return undefined;
+    let cancelled = false;
+    setIncludedPass(undefined);
+    findIncludedPass({ fb: { db, doc, getDoc, collection, getDocs }, uid: authUser.uid, email: authUser.email })
+      .then((r) => !cancelled && setIncludedPass(r))
+      .catch((err) => {
+        console.error("Included pass check failed:", err);
+        if (!cancelled) setIncludedPass(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+
   function hasActiveCoreAccess() {
     if (!playerCoreEnforcementEnabled) return true;
+    if (includedPass) return true;
     const today = new Date().toISOString().slice(0, 10);
     const isActivePromo = playerSubscriptionStatus === "promo" && !!playerPromoExpiresAt && playerPromoExpiresAt >= today;
     const isActivePaid =
@@ -5559,6 +5579,15 @@ export default function App() {
       </div>
     );
   }
+  if (!hasActiveCoreAccess() && includedPass === undefined) {
+    return (
+      <div style={{ background: C.bg, minHeight: "100vh" }} className="flex items-center justify-center">
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
+          Checking your team's passes…
+        </div>
+      </div>
+    );
+  }
   if (!hasActiveCoreAccess()) {
     return (
       <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8">
@@ -5568,7 +5597,7 @@ export default function App() {
           Player Core required
         </div>
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm text-center mb-6 max-w-xs">
-          Basepath needs an active Player Core pass to continue.
+          Basepath needs an active Player Core pass to continue. If your team is in a DiamondHQ league or tournament, your pass may be included: ask your coach to invite you, then sign in with that email.
         </div>
         <div className="w-full max-w-xs flex flex-col gap-2">
           <button
