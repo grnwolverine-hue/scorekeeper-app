@@ -76,3 +76,12 @@ test("rename, swap seeds and swap places", () => {
   const se = generateSingleElim(T(4));
   assert.deepEqual([...teamsWithResults("singleElim", se, { G1: { winner: "A" } })].sort(), [gameSides("singleElim", se, "G1", {}).first, gameSides("singleElim", se, "G1", {}).second].sort());
 });
+
+test("a placeholder rename reaches pools, games and seeds", () => {
+  const pp = { ...generatePooledRoundRobin(T(8), 2), seeds: T(8) };
+  const r = renameTeam(pp, "Team 3", "Liquor Box");
+  assert.ok(r.pools.some((p) => p.teams.includes("Liquor Box")));
+  assert.ok(rrGamesWithKeys("roundRobinPools", r).some((g) => g.home === "Liquor Box" || g.away === "Liquor Box"));
+  assert.ok(!JSON.stringify(r).includes('"Team 3"'));
+  assert.equal(r.seeds[2], "Liquor Box");
+});

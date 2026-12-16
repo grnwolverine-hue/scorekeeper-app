@@ -7800,6 +7800,38 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
   );
 }
 
+// Late joiners (Dec 15): a team that redeems a code after the bracket was made replaces its "Team N"
+// placeholder (N = position among the active slots, as the dashboard labels them) in the round robin and the
+// playoffs. Returns { rr?: data, elim?: data } for the stages that need it.
+function placeholderRenames(tournament, codes) {
+  if (!tournament) return {};
+  const cancelled = new Set(tournament.cancelledIndices || []);
+  const active = Array.from({ length: tournament.teamsPurchased || 0 }, (_, i) => i).filter((i) => !cancelled.has(String(i)));
+  const byIndex = {};
+  codes.forEach((c) => (byIndex[c.index] = c));
+  const renames = [];
+  active.forEach((i, pos) => byIndex[i] && byIndex[i].teamName && renames.push([`Team ${pos + 1}`, byIndex[i].teamName]));
+  const out = {};
+  const st = stagesOf(tournament);
+  ["rr", "elim"].forEach((k) => {
+    const cur = st[k];
+    if (!cur) return;
+    let data = cur.data;
+    const names = new Set(stageTeams(cur.type, data));
+    let changed = false;
+    renames.forEach(([from, to]) => {
+      if (names.has(from) && !names.has(to)) {
+        data = renameTeam(data, from, to);
+        names.delete(from);
+        names.add(to);
+        changed = true;
+      }
+    });
+    if (changed) out[k] = data;
+  });
+  return out;
+}
+
 export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [tournament, setTournament] = useState(null);
   const [codes, setCodes] = useState([]); // [{index, teamId, teamName}]
@@ -7843,6 +7875,28 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   useEffect(() => {
     load();
   }, [tournamentId]);
+
+  // Put joined teams' names into the generated brackets (only the organizer can save the bracket).
+  const pendingRenames = placeholderRenames(tournament, codes);
+  const pendingRenameKey = Object.entries(pendingRenames).map(([k, d]) => k + ":" + stageTeams(stagesOf(tournament)[k].type, d).join("|")).join(";");
+  useEffect(() => {
+    if (!pendingRenameKey || !tournament) return;
+    let t = tournament;
+    (async () => {
+      for (const k of Object.keys(pendingRenames)) {
+        const cur = stagesOf(t)[k];
+        const patch = stagePatch(t, k, cur.type, pendingRenames[k], cur.generations);
+        try {
+          await setDoc(doc(db, "tournaments", tournamentId), patch, { mergeFields: Object.keys(patch) });
+          t = { ...t, ...patch };
+        } catch (err) {
+          console.error("Putting joined team names in the bracket failed:", err);
+          return;
+        }
+      }
+      setTournament(t);
+    })();
+  }, [pendingRenameKey]);
 
   if (loading || !tournament) {
     return (
