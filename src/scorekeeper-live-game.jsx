@@ -43,7 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
-import { findTournamentCoachPass } from "./lib/included-pass.mjs";
+import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -7680,6 +7680,8 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -7705,6 +7707,14 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
       setError("Enter a tournament name.");
       return;
     }
+    if (!startDate) {
+      setError("Enter the tournament dates. They set when teams' and players' passes work.");
+      return;
+    }
+    if (endDate && endDate < startDate) {
+      setError("The last day can't be before the first day.");
+      return;
+    }
     if (!allowedTeamCount || allowedTeamCount < 2) {
       setError("Couldn't verify how many teams your purchase covers. Please refresh and try again, or contact support if this keeps happening.");
       return;
@@ -7714,7 +7724,7 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
     try {
       // Created server-side: the rules no longer let the client write paid:true. The function checks the
       // tournamentAllowlist purchase, writes the tournament and adds it to users/{uid}.ownedTournamentIds.
-      const { data: created } = await httpsCallable(functions, "createTournament")({ name: name.trim() });
+      const { data: created } = await httpsCallable(functions, "createTournament")({ name: name.trim(), startDate, endDate: endDate || startDate });
       setName("");
       setShowCreate(false);
       await loadTournaments();
@@ -7747,6 +7757,7 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
               </div>
               <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-0.5">
                 {t.teamsPurchased} teams · {t.paid ? "Paid" : "Not paid yet"}
+                {t.startDate ? ` · ${t.startDate}${t.endDate && t.endDate !== t.startDate ? ` to ${t.endDate}` : ""}` : " · no dates yet"}
               </div>
             </button>
           </Card>
@@ -7761,6 +7772,38 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
               style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
               className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50 mb-2"
             />
+            {/* Event dates (Dec 15): they set the 10-day pass window for teams and players. */}
+            <div className="flex gap-2 mb-1">
+              <label className="flex-1" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
+                <span className="text-xs">First day</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    if (!endDate || endDate < e.target.value) setEndDate(e.target.value);
+                  }}
+                  style={{ background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark" }}
+                  className="w-full rounded-xl px-3 py-3 text-base outline-none"
+                  aria-label="First day"
+                />
+              </label>
+              <label className="flex-1" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
+                <span className="text-xs">Last day</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  style={{ background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark" }}
+                  className="w-full rounded-xl px-3 py-3 text-base outline-none"
+                  aria-label="Last day"
+                />
+              </label>
+            </div>
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+              Team and player passes work from the Monday before the first day to the Wednesday after the last day.
+            </div>
             <div
               style={{ background: C.bg, color: C.chalkDim, fontFamily: "Inter", border: `1px solid ${C.line}` }}
               className="w-full rounded-xl px-3 py-3.5 text-sm mb-2"
@@ -7798,6 +7841,87 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
         )}
       </div>
     </div>
+  );
+}
+
+// Tournament dates (Dec 15): set on the sign-up page, shown here with the pass window they create. The organizer
+// can change them until the window opens; after that a change is a reschedule (one allowed, through DiamondHQ).
+function TournamentDatesCard({ tournament, tournamentId, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [start, setStart] = useState(tournament.startDate || "");
+  const [end, setEnd] = useState(tournament.endDate || tournament.startDate || "");
+  const [err, setErr] = useState(null);
+  const w = tournamentWindow(tournament);
+  const today = new Date().toISOString().slice(0, 10);
+  const locked = !!w && today >= w.start;
+  const fmt = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : "");
+  async function save() {
+    setErr(null);
+    if (!start) return setErr("Pick the first day.");
+    const e = end && end >= start ? end : start;
+    if ((Date.parse(e) - Date.parse(start)) / 86400000 > 6) return setErr("A tournament can run 7 days at most.");
+    try {
+      await setDoc(doc(db, "tournaments", tournamentId), { startDate: start, endDate: e }, { merge: true });
+      onSaved({ startDate: start, endDate: e });
+      setEditing(false);
+    } catch (x) {
+      console.error("Saving tournament dates failed:", x);
+      setErr("Couldn't save the dates. Try again.");
+    }
+  }
+  const input = { background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark", fontFamily: "Inter" };
+  return (
+    <Card>
+      <Eyebrow>Dates</Eyebrow>
+      {!editing ? (
+        <div className="mt-1" style={{ fontFamily: "Inter" }}>
+          {tournament.startDate ? (
+            <div style={{ color: C.chalk }} className="text-sm font-semibold">
+              {fmt(tournament.startDate)}
+              {tournament.endDate && tournament.endDate !== tournament.startDate ? ` – ${fmt(tournament.endDate)}` : ""}
+            </div>
+          ) : (
+            <div style={{ color: C.gold }} className="text-sm">
+              No dates yet. Team and player passes don't work until the dates are set.
+            </div>
+          )}
+          {w && (
+            <div style={{ color: C.chalkDim }} className="text-xs mt-0.5">
+              Passes work {fmt(w.start)} – {fmt(w.end)}
+            </div>
+          )}
+          {locked ? (
+            <div style={{ color: C.chalkDim }} className="text-xs mt-1">
+              The pass window has started, so the dates are locked. To reschedule, contact DiamondHQ.
+            </div>
+          ) : (
+            <button onClick={() => setEditing(true)} style={{ color: C.gold }} className="text-xs underline mt-1">
+              {tournament.startDate ? "Change dates" : "Set dates"}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="mt-2" style={{ fontFamily: "Inter" }}>
+          <div className="flex gap-2 mb-2">
+            <input type="date" value={start} onChange={(e) => (setStart(e.target.value), (!end || end < e.target.value) && setEnd(e.target.value))} style={input} className="flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" aria-label="First day" />
+            <input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} style={input} className="flex-1 rounded-xl px-3 py-2.5 text-sm outline-none" aria-label="Last day" />
+          </div>
+          {err && (
+            <div style={{ color: C.foul }} className="text-xs mb-2">
+              {err}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <button onClick={save} style={{ background: C.gold, color: INK_ON_GOLD }} className="flex-1 rounded-xl py-2.5 text-sm font-semibold">
+              Save dates
+            </button>
+            <button onClick={() => setEditing(false)} style={{ color: C.chalkDim }} className="text-sm px-3">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -8300,6 +8424,8 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
             ));
           })()}
         </Card>
+
+        <TournamentDatesCard tournament={tournament} tournamentId={tournamentId} onSaved={(p) => setTournament((t) => ({ ...t, ...p }))} />
 
         <Card>
           <Eyebrow>Seeds</Eyebrow>

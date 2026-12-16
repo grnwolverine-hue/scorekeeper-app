@@ -47,9 +47,7 @@ test("licensed league covers a member; unlicensed doesn't", async () => {
 test("paid tournament covers inside its window only, for the first 15, and a pending invitee", async () => {
   const data = {
     "teams/T1": { ourTeamName: "Liquor Box", registeredTournaments: [{ id: "W", name: "Winter" }] },
-    "tournaments/W": { paid: true, name: "Winter Tournament" },
-    "tournaments/W/schedule/G1": { when: "2026-12-19T09:00", field: "1" },
-    "tournaments/W/schedule/G14": { when: "2026-12-20T16:00", field: "1" },
+    "tournaments/W": { paid: true, name: "Winter Tournament", startDate: "2026-12-19", endDate: "2026-12-20" },
     "playerInvites/jen@x.com/teams/T1": { teamId: "T1", status: "pending" },
   };
   for (let i = 0; i < 14; i++) data[`teams/T1/members/p${i}`] = { role: "player", joinedAt: new Date(i + 1) };
@@ -68,8 +66,7 @@ test("paid tournament covers inside its window only, for the first 15, and a pen
 import { findTournamentCoachPass } from "./included-pass.mjs";
 test("tournament coach pass: manager only, marked team only, inside the window only", async () => {
   const data = {
-    "tournaments/W": { paid: true, name: "Winter", coachPassTeamIds: ["T1"] },
-    "tournaments/W/schedule/G1": { when: "2026-12-19T09:00" },
+    "tournaments/W": { paid: true, name: "Winter", coachPassTeamIds: ["T1"], startDate: "2026-12-19", endDate: "2026-12-20" },
   };
   const fb = fake(data);
   const base = { fb, uid: "m", teamId: "T1", managerUid: "m", registeredTournaments: [{ id: "W" }] };
@@ -77,4 +74,10 @@ test("tournament coach pass: manager only, marked team only, inside the window o
   assert.equal(await findTournamentCoachPass({ ...base, today: "2026-12-24" }), null);
   assert.equal(await findTournamentCoachPass({ ...base, uid: "assistant", today: "2026-12-17" }), null);
   assert.equal(await findTournamentCoachPass({ ...base, teamId: "T2", today: "2026-12-17" }), null);
+});
+
+import { tournamentWindow } from "./included-pass.mjs";
+test("window comes from the sign-up dates", () => {
+  assert.deepEqual(tournamentWindow({ startDate: "2026-12-19", endDate: "2026-12-20" }), { start: "2026-12-14", end: "2026-12-23" });
+  assert.equal(tournamentWindow({}), null);
 });
