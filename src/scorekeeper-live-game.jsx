@@ -5157,7 +5157,7 @@ function GamesToSettleCard({ games, leagueId, uid }) {
 
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
-  useBrand(league?.brand || null, 2); // league screens use the league's brand (none = today's gold)
+  useBrand(league?.brand || null, 3); // league screens use the league's brand (none = today's gold)
   // League colours (Dec 16): managers pick them on the Setup tab; saved on leagues/{id}.brand.
   const [leagueBrandSave, setLeagueBrandSave] = useState({ state: null, error: "" });
   async function persistLeagueBrand(next) {
@@ -8062,7 +8062,7 @@ function placeholderRenames(tournament, codes) {
 
 export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [tournament, setTournament] = useState(null);
-  useBrand(tournament?.brand || null, 2); // tournament screens use the tournament's colours (none = gold), Dec 16
+  useBrand(tournament?.brand || null, 3); // tournament screens use the tournament's colours (none = gold), Dec 16
   const [tourBrandSave, setTourBrandSave] = useState({ state: null, error: "" });
   async function persistTournamentBrand(next) {
     const prev = tournament?.brand || null;
@@ -9742,6 +9742,9 @@ function TournamentModeRoot({
   tournamentCheckoutBusy,
   tournamentCheckoutError,
 }) {
+  // Tournament mode is DiamondHQ gold, not the coach's team colour (Jamie, Dec 16). A tournament's own
+  // colours (TournamentDashboard, priority 3) win while it's open.
+  useBrand(null, 2);
   const [selectedTournamentId, setSelectedTournamentId] = useState(null);
   // Mirrors LeagueModeRoot's canCreateLeague pattern exactly, but against
   // its OWN tournamentAllowlist collection — kept separate from League's
@@ -9845,6 +9848,7 @@ function TournamentModeRoot({
 }
 
 function LeagueModeRoot({ authUser, onExit, entryMode }) {
+  useBrand(null, 2); // league mode is DiamondHQ gold, not the coach's team colour; the league's own colours win (Dec 16)
   const [resolved, setResolved] = useState(false);
   const [myLeagueId, setMyLeagueId] = useState(null);
   const [needsLeagueSetup, setNeedsLeagueSetup] = useState(false);
