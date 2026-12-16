@@ -129,7 +129,10 @@ service cloud.firestore {
       allow update: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(["subscriptionTier", "subscriptionStatus", "subscriptionExpiresAt", "promoExpiresAt", "createdBy", "managerUid"]) &&
-        brandUpdateOk();
+        brandUpdateOk() &&
+        // CHANGED Dec 2026: only the team's manager changes the logo (assistants can't).
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["logoDataUrl"]) ||
+          request.auth.uid == resource.data.get("managerUid", resource.data.get("createdBy", "")));
       allow delete: if request.auth != null &&
         get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach";
 
@@ -373,7 +376,10 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) ||
           (
             exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach"
+            get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role == "coach" &&
+            // CHANGED Dec 2026: on the league's copy too, only the team's manager changes the logo.
+            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["logoDataUrl"]) ||
+              request.auth.uid == get(/databases/$(database)/documents/teams/$(teamId)).data.get("managerUid", get(/databases/$(database)/documents/teams/$(teamId)).data.get("createdBy", "")))
           )
         ) && brandUpdateOk();
         allow delete: if request.auth != null && (
@@ -535,6 +541,15 @@ service cloud.firestore {
     // collection, not nested under /leagues. An organizer creates one,
     // "purchases" a number of team slots, and invite codes get redeemed by
     // coaches registering their existing team.
+    // ADDED Dec 2026: a tournament's pass window opens the Monday before its first day (UTC).
+    function tourDay(s) {
+      return timestamp.date(int(s[0:4]), int(s[5:7]), int(s[8:10]));
+    }
+    function passWindowOpen(t) {
+      return ("startDate" in t) && t.startDate is string && t.startDate.size() == 10 &&
+        request.time >= tourDay(t.startDate) - duration.value(tourDay(t.startDate).dayOfWeek() - 1, "d");
+    }
+
     match /tournaments/{tournamentId} {
       allow get: if request.auth != null;
       allow list: if false;
@@ -551,7 +566,9 @@ service cloud.firestore {
       // out at most that many; the app owner can set it freely. Purchase counts are locked like "paid".
       allow update: if request.auth != null && (
         (resource.data.ownerUid == request.auth.uid &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid", "coachPassesPurchased", "addedTeams", "addedCoachPasses", "tier"]) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(["paid", "teamsPurchased", "ownerUid", "coachPassesPurchased", "addedTeams", "addedCoachPasses", "tier", "leagueId", "divisionId", "hostedType", "seedTeamIds", "waitingTeams"]) &&
+          // CHANGED Dec 2026: the dates lock once the pass window opens (Monday before the first day).
+          !(passWindowOpen(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasAny(["startDate", "endDate"])) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(["coachPassTeamIds"]) ||
             (request.resource.data.coachPassTeamIds is list &&
