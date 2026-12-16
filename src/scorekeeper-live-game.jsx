@@ -44,7 +44,7 @@ import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
-import { coachPassCoversTeam } from "./lib/passes.mjs";
+import { coachPassCoversTeam, coachSeatCovered } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -10289,7 +10289,23 @@ export default function App() {
       cancelled = true;
     };
   }, [teamManagerUid]);
-  const managerPassCovers = coachPassCoversTeam(managerCoachCard, teamId);
+  // Step 3b: the manager's pass covers the manager plus the first 3 assistant coaches (by when they joined).
+  // A 4th assistant needs their own pass (or the team's old plan). Someone leaving frees the seat.
+  const [teamCoachMembers, setTeamCoachMembers] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setTeamCoachMembers(null);
+    if (!teamId || !teamManagerUid) return undefined;
+    getDocs(collection(db, "teams", teamId, "members"))
+      .then((snap) => !cancelled && setTeamCoachMembers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch(() => !cancelled && setTeamCoachMembers([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, teamManagerUid]);
+  const managerPassCovers =
+    coachPassCoversTeam(managerCoachCard, teamId) &&
+    coachSeatCovered({ members: teamCoachMembers, uid: auth.currentUser && auth.currentUser.uid, managerUid: teamManagerUid });
   // A live tournament coach pass counts as an active plan, only inside its 10-day window.
   const mySubscriptionStatus = tournamentCoachPass || managerPassCovers ? "active" : teamPlanStatus;
   const [myPromoExpiresAt, setMyPromoExpiresAt] = useState(null);

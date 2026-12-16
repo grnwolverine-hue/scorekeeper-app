@@ -65,3 +65,24 @@ export function teamCoachAccess({ team, teamId, managerCard }, today) {
 // Organizer passes (league / tournament) from the private passes map.
 export const leaguePassActive = (passes, today) => passActive(passes?.league, today);
 export const tournamentPassActive = (passes, today) => passActive(passes?.tournament, today);
+
+// Assistant cap (step 3b): the manager's pass covers the manager plus the first FREE_ASSISTANT_COACHES
+// other coaches on the team, oldest joinedAt first (ties by id). members: [{ id, role, joinedAt }].
+// joinedAt may be a Firestore Timestamp, a Date, a number (ms) or missing (sorted last).
+const joinedMs = (t) => {
+  if (t == null) return Infinity;
+  if (typeof t === "number") return t;
+  if (t instanceof Date) return t.getTime();
+  if (typeof t.toMillis === "function") return t.toMillis();
+  if (typeof t.seconds === "number") return t.seconds * 1000;
+  return Infinity;
+};
+export function coachSeatCovered({ members, uid, managerUid }) {
+  if (!uid) return false;
+  if (uid === managerUid) return true;
+  const assistants = (Array.isArray(members) ? members : [])
+    .filter((m) => m && m.role === "coach" && m.id !== managerUid)
+    .sort((x, y) => joinedMs(x.joinedAt) - joinedMs(y.joinedAt) || String(x.id).localeCompare(String(y.id)));
+  const i = assistants.findIndex((m) => m.id === uid);
+  return i >= 0 && i < FREE_ASSISTANT_COACHES;
+}

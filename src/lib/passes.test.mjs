@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   COACH_TEAM_LIMITS, FREE_ASSISTANT_COACHES, passActive, coachTeamLimit, coveredTeamIds,
-  coachPassCoversTeam, legacyTeamActive, teamCoachAccess, leaguePassActive, tournamentPassActive,
+  coachPassCoversTeam, legacyTeamActive, teamCoachAccess, leaguePassActive, tournamentPassActive, coachSeatCovered,
 } from "./passes.mjs";
 
 let n = 0;
@@ -70,6 +70,26 @@ t("organizer passes", () => {
   assert.equal(leaguePassActive({ coach: { status: "active" } }, D), false);
   assert.equal(tournamentPassActive({ tournament: { tier: "pro", status: "promo", promoExpiresAt: "2027-03-15" } }, D), true);
   assert.equal(tournamentPassActive(undefined, D), false);
+});
+
+t("coachSeatCovered: manager + first 3 assistants by joinedAt", () => {
+  const m = [
+    { id: "mgr", role: "coach", joinedAt: 1 },
+    { id: "a4", role: "coach", joinedAt: 50 },
+    { id: "a1", role: "coach", joinedAt: { seconds: 0.01 } },
+    { id: "p1", role: "player", joinedAt: 2 },
+    { id: "a2", role: "coach", joinedAt: 20 },
+    { id: "a3", role: "coach", joinedAt: 30 },
+    { id: "a5", role: "coach" },
+  ];
+  assert.equal(coachSeatCovered({ members: m, uid: "mgr", managerUid: "mgr" }), true);
+  for (const id of ["a1", "a2", "a3"]) assert.equal(coachSeatCovered({ members: m, uid: id, managerUid: "mgr" }), true, id);
+  assert.equal(coachSeatCovered({ members: m, uid: "a4", managerUid: "mgr" }), false);
+  assert.equal(coachSeatCovered({ members: m, uid: "a5", managerUid: "mgr" }), false);
+  assert.equal(coachSeatCovered({ members: m, uid: "p1", managerUid: "mgr" }), false);
+  // an assistant leaving frees the seat
+  assert.equal(coachSeatCovered({ members: m.filter((x) => x.id !== "a2"), uid: "a4", managerUid: "mgr" }), true);
+  assert.equal(coachSeatCovered({ members: [], uid: null, managerUid: "mgr" }), false);
 });
 
 console.log(`${n} tests passed`);
