@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
+import { brandClearSecondary, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -185,6 +185,18 @@ t("every preset gives a readable accent with readable ink", () => {
     assert.ok(contrast(o.accent, PAGE_BG) >= MIN_ACCENT_CONTRAST, c.name);
     assert.ok(contrast(o.accent, o.inkOnAccent) >= 4.4, c.name);
   }
+});
+
+t("presets are bright: none needs lifting, none is black/white/navy/grey", () => {
+  for (const c of UNIFORM_COLOURS) assert.equal(readableAccent(c.hex), c.hex, c.name);
+  const names = UNIFORM_COLOURS.map((c) => c.name);
+  for (const gone of ["Black", "White", "Navy", "Grey"]) assert.ok(!names.includes(gone), gone);
+});
+
+t("brandClearSecondary", () => {
+  assert.deepEqual(brandClearSecondary({ primary: "#F03A47", secondary: "#FFC72C", mode: "sun" }), { primary: "#F03A47", mode: "sun" });
+  assert.equal(brandClearSecondary({ secondary: "#FFC72C" }), null);
+  assert.equal(brandClearSecondary(null), null);
 });
 
 t("cleanHexInput", () => {

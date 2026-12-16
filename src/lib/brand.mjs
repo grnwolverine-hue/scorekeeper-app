@@ -176,18 +176,20 @@ export function pickBrandLayer(layers) {
 // ---------- Brand step 7: team colour picker ----------
 // 12 common uniform colours, in the order shown (4 across, 3 rows).
 export const UNIFORM_COLOURS = Object.freeze([
-  { name: "Black", hex: "#111111" },
-  { name: "White", hex: "#FFFFFF" },
-  { name: "Grey", hex: "#8A8D8F" },
-  { name: "Navy", hex: "#1F2A44" },
-  { name: "Royal", hex: "#1D4ED8" },
-  { name: "Sky", hex: "#7FB2E5" },
-  { name: "Red", hex: "#C8102E" },
-  { name: "Maroon", hex: "#7A1F2B" },
-  { name: "Orange", hex: "#F26B1D" },
-  { name: "Gold", hex: "#D4AF37" },
-  { name: "Green", hex: "#18794E" },
-  { name: "Purple", hex: "#5B2C83" },
+  // Colour redesign (Jamie, Dec 15): bright colours only. Black, White, Navy and Grey are gone because
+  // dark colours don't show up on the black app. Every one reads on the page without being lifted.
+  { name: "Red", hex: "#F03A47" },
+  { name: "Orange", hex: "#FF7A1A" },
+  { name: "Gold", hex: "#FFC72C" },
+  { name: "Yellow", hex: "#FFE94A" },
+  { name: "Lime", hex: "#A3E635" },
+  { name: "Green", hex: "#22C55E" },
+  { name: "Teal", hex: "#14C8B4" },
+  { name: "Sky", hex: "#38BDF8" },
+  { name: "Royal", hex: "#4F7BFF" },
+  { name: "Purple", hex: "#A66BFF" },
+  { name: "Pink", hex: "#FF4FA3" },
+  { name: "Maroon", hex: "#E3417A" },
 ]);
 
 // What a person types in the hex box -> "#RRGGBB", or null if it isn't a full colour yet.
@@ -204,6 +206,13 @@ export function brandWithColour(brand, which, hex) {
   const h = cleanHexInput(hex);
   if (!h || (which !== "primary" && which !== "secondary")) return Object.keys(b).length ? b : null;
   return { ...b, [which]: h };
+}
+
+// "No second colour": drops the second colour, keeps the main colour and mode.
+export function brandClearSecondary(brand) {
+  const b = { ...(normalizeBrand(brand) || {}) };
+  delete b.secondary;
+  return Object.keys(b).length ? b : null;
 }
 
 // "Reset to gold": the accent goes back to gold; the second colour and mode are kept.

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Minus, Plus, RotateCcw, Settings, ChevronDown, ChevronUp, Users, Eye, X, Pencil, Home, Link2, FileText, Bell, Calendar } from "lucide-react";
+import { Minus, Plus, RotateCcw, Settings, ChevronDown, ChevronUp, Users, Eye, X, Pencil, Home, Link2, FileText, Bell, Calendar, Check } from "lucide-react";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
@@ -30,7 +30,7 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
-import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, inkFor } from "./lib/brand.mjs";
+import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
@@ -9985,16 +9985,29 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 /* ---------- Team colours (brand step 7): under Team logo in the lineup "Us" tab ---------- */
 // Big preset swatches for the main and second colour, plus a hex box. The main colour becomes the
 // app's accent right away; "Reset to gold" puts the accent back. Saving is done by the parent.
-export function TeamColoursPicker({ brand, onPick, onReset, saveState, error }) {
+// Colour redesign (Dec 15): 12 bright colours as round swatches, a live jersey preview, a working
+// second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
+export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState, error, teamName }) {
   const [which, setWhich] = useState("primary");
   const current = (brand && brand[which]) || null;
-  const [hexText, setHexText] = useState(current || "");
-  useEffect(() => { setHexText(current || ""); }, [current, which]);
-  const typed = cleanHexInput(hexText);
-  const label = { primary: "Main colour", secondary: "Second colour" };
+  const main = (brand && brand.primary) || BOARD_ACCENT;
+  const second = (brand && brand.secondary) || null;
+  const label = { primary: "Main", secondary: "Second" };
+  const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
   return (
     <div className="mt-5">
       <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team colours</div>
+      {/* Live preview: main colour like a jersey, second colour as the trim */}
+      <div
+        aria-hidden="true"
+        style={{ background: main, borderRadius: 16, overflow: "hidden", border: "1px solid rgba(255,255,255,0.18)" }}
+        className="mb-3"
+      >
+        <div style={{ color: inkFor(main), fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.04em" }} className="px-4 pt-3 pb-2 uppercase truncate">
+          {teamName || "Your team"}
+        </div>
+        <div style={{ height: 8, background: second || "transparent", borderTop: second ? "none" : "1px dashed " + inkFor(main) + "55" }} />
+      </div>
       <div className="flex gap-2 mb-3" role="group" aria-label="Which colour">
         {["primary", "secondary"].map((w) => {
           const on = which === w;
@@ -10005,16 +10018,19 @@ export function TeamColoursPicker({ brand, onPick, onReset, saveState, error }) 
               type="button"
               aria-pressed={on}
               onClick={() => setWhich(w)}
-              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : C.card, color: on ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (on ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
-              className="flex items-center justify-center gap-2 px-3"
+              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: "#F2F3F5", border: on ? "2px solid #F2F3F5" : "1px solid " + C.border, fontFamily: "Inter" }}
+              className="flex items-center gap-3 px-3 text-left"
             >
-              <span style={{ width: 22, height: 22, borderRadius: 6, background: sw || "transparent", border: sw ? "1px solid rgba(255,255,255,0.35)" : "1.5px dashed " + (on ? INK_ON_GOLD : C.chalkDim) }} />
-              {label[w]}
+              <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
+              <span className="min-w-0">
+                <span style={{ fontWeight: 600, fontSize: 15 }} className="block">{label[w] + " colour"}</span>
+                <span style={{ color: C.chalkDim, fontSize: 12 }} className="block truncate">{w === "primary" && !sw ? "Gold (default)" : nameOf(sw)}</span>
+              </span>
             </button>
           );
         })}
       </div>
-      <div className="grid grid-cols-4 gap-2" role="group" aria-label={label[which] + " presets"}>
+      <div className="grid grid-cols-4 gap-x-2 gap-y-3" role="group" aria-label={label[which] + " colour choices"}>
         {UNIFORM_COLOURS.map((c) => {
           const on = current === c.hex;
           return (
@@ -10024,54 +10040,50 @@ export function TeamColoursPicker({ brand, onPick, onReset, saveState, error }) 
               aria-pressed={on}
               aria-label={c.name}
               onClick={() => onPick(which, c.hex)}
-              style={{ minHeight: 64, borderRadius: 16, background: c.hex, color: inkFor(c.hex), border: on ? "3px solid #F2F3F5" : "1px solid rgba(255,255,255,0.22)", boxShadow: on ? "0 0 0 2px " + C.bg + " inset" : "none", fontFamily: "Inter", fontWeight: 600, fontSize: 13 }}
-              className="flex items-end justify-center pb-1.5"
+              style={{ minHeight: 76, background: "transparent", fontFamily: "Inter" }}
+              className="flex flex-col items-center justify-start gap-1"
             >
-              {c.name}
+              <span
+                style={{ width: 52, height: 52, borderRadius: 999, background: c.hex, boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px #F2F3F5" : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
+                className="flex items-center justify-center"
+              >
+                {on && <Check size={24} strokeWidth={3} style={{ color: inkFor(c.hex) }} />}
+              </span>
+              <span style={{ color: on ? "#F2F3F5" : C.chalkDim, fontSize: 12, fontWeight: on ? 600 : 400 }}>{c.name}</span>
             </button>
           );
         })}
       </div>
-      <form
-        className="flex gap-2 mt-3"
-        onSubmit={(e) => { e.preventDefault(); if (typed) onPick(which, typed); }}
-      >
-        <div style={{ ...SCREEN_CARD, borderRadius: 14, minHeight: 56 }} className="flex-1 flex items-center gap-2 px-3">
-          <span style={{ width: 28, height: 28, borderRadius: 8, background: typed || "transparent", border: typed ? "1px solid rgba(255,255,255,0.35)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
-          <input
-            value={hexText}
-            onChange={(e) => setHexText(e.target.value)}
-            placeholder="#1E3A8A"
-            inputMode="text"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            maxLength={7}
-            aria-label={label[which] + " hex code"}
-            style={{ background: "transparent", color: "#F2F3F5", fontFamily: "IBM Plex Mono", fontSize: 17, outline: "none" }}
-            className="w-full min-w-0"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={!typed || typed === current}
-          style={{ minHeight: 56, minWidth: 88, borderRadius: 14, background: typed && typed !== current ? BOARD_ACCENT : C.control, color: typed && typed !== current ? INK_ON_GOLD : C.chalkDim, border: "1px solid " + (typed && typed !== current ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
-        >
-          Use
-        </button>
-      </form>
-      {brand && brand.primary && (
-        <button
-          type="button"
-          onClick={onReset}
-          style={{ ...SCREEN_CARD, width: "100%", minHeight: 56, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 16 }}
-          className="mt-3"
-        >
-          Reset to gold
-        </button>
-      )}
+      <div className="flex gap-2 mt-3">
+        {which === "secondary" && second && onClearSecondary && (
+          <button
+            type="button"
+            onClick={onClearSecondary}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+          >
+            No second colour
+          </button>
+        )}
+        {which === "primary" && brand && brand.primary && (
+          <button
+            type="button"
+            onClick={onReset}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+          >
+            Reset to gold
+          </button>
+        )}
+      </div>
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
-        {saveState === "saving" ? "Saving…" : saveState === "error" ? <span style={{ color: "#FF7B7B" }}>{error}</span> : saveState === "saved" ? "Saved to your team." : "The main colour is used across the app for your team."}
+        {saveState === "saving"
+          ? "Saving…"
+          : saveState === "error"
+            ? <span style={{ color: "#FF7B7B" }}>{error}</span>
+            : saveState === "saved"
+              ? "Saved to your team."
+              : which === "primary"
+                ? "The main colour is used across the app for your team."
+                : "The second colour is the trim beside your main colour."}
       </div>
     </div>
   );
@@ -12638,6 +12650,8 @@ export default function App() {
                     brand={teamBrand}
                     onPick={(which, hex) => persistTeamBrand(brandWithColour(teamBrand, which, hex))}
                     onReset={() => persistTeamBrand(brandResetPrimary(teamBrand))}
+                    onClearSecondary={() => persistTeamBrand(brandClearSecondary(teamBrand))}
+                    teamName={ourTeamName}
                     saveState={brandSaveState}
                     error={brandSaveError}
                   />
