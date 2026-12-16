@@ -44,6 +44,7 @@ import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
+import { coachPassCoversTeam } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -10273,8 +10274,24 @@ export default function App() {
       cancelled = true;
     };
   }, [teamId, teamManagerUid, registeredTournaments]);
+  // Account passes step 3 (Dec 15): the manager's public Coach pass card (users/{managerUid}/public/coachPass).
+  // If it covers this team, every coach on the team scores (manager + assistants). The team's old plan
+  // fields still count too, so nobody loses access during the switch.
+  const [managerCoachCard, setManagerCoachCard] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setManagerCoachCard(null);
+    if (!teamManagerUid) return undefined;
+    getDoc(doc(db, "users", teamManagerUid, "public", "coachPass"))
+      .then((snap) => !cancelled && setManagerCoachCard(snap.exists() ? snap.data() : null))
+      .catch(() => !cancelled && setManagerCoachCard(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [teamManagerUid]);
+  const managerPassCovers = coachPassCoversTeam(managerCoachCard, teamId);
   // A live tournament coach pass counts as an active plan, only inside its 10-day window.
-  const mySubscriptionStatus = tournamentCoachPass ? "active" : teamPlanStatus;
+  const mySubscriptionStatus = tournamentCoachPass || managerPassCovers ? "active" : teamPlanStatus;
   const [myPromoExpiresAt, setMyPromoExpiresAt] = useState(null);
   const [myCalendarToken, setMyCalendarToken] = useState(null);
   const [lineupExchangeStatus, setLineupExchangeStatus] = useState("idle"); // idle | submitting | submitted | error
