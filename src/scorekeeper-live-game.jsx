@@ -121,8 +121,9 @@ const LocScoreExtras = LOC.makeScoreExtras(LOC_DEPS);
 
 // Organizer tournament picker: tier switch, teams with and without a coach pass, running total,
 // one checkout for both (createCheckoutSession items[]). Prices are per team, CAD before GST.
-function OrganizerTournamentPicker({ onCheckout, busy, error }) {
-  const [tier, setTier] = useState(null);
+function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }) {
+  // fixedTier (Dec 15): "Add teams" on a tournament's page buys more of the same tier, so no tier choice.
+  const [tier, setTier] = useState(fixedTier);
   const [plainCount, setPlainCount] = useState(1);
   const [coachCount, setCoachCount] = useState(0);
   const early = earlyBirdOn();
@@ -166,13 +167,13 @@ function OrganizerTournamentPicker({ onCheckout, busy, error }) {
   }
   return (
     <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
+      {!fixedTier && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
         {["core", "pro"].map((k) => (
           <button key={k} type="button" aria-pressed={tier === k} onClick={(e) => { e.isTrusted && setTier(k); }} style={{ background: tier === k ? BOARD_ACCENT : C.control, color: tier === k ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (tier === k ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
             {TIERS[k].name}
           </button>
         ))}
-      </div>
+      </div>}
       <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">How many teams?</div>
       {row("Without coach pass", early ? money(t.plain) + " each (was " + money(t.reg[0]) + ")" : money(t.plain) + " each", plainCount, setPlainCount, 0)}
       {row("With 1 coach pass", early ? money(t.coach) + " each (was " + money(t.reg[1]) + ")" : money(t.coach) + " each", coachCount, setCoachCount, 0)}
@@ -183,10 +184,10 @@ function OrganizerTournamentPicker({ onCheckout, busy, error }) {
       <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 12 }} className="text-center">
         {"CAD, before GST. Each team includes 15 player passes." + (early ? " Early-bird price is for your first event, if you pay on or before " + earlyBirdEndsLabel() + "." : "") + (tier === "pro" ? " Managed is subject to availability." : "")}
       </div>
-      <button type="button" disabled={!!busy || teams < 1} onClick={(e) => { e.isTrusted && teams >= 1 && onCheckout(t.key, [{ lookupKey: t.key, quantity: plainCount }, { lookupKey: t.key + "_coach", quantity: coachCount }]); }} style={{ background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em", height: 54, borderRadius: 14, opacity: busy || teams < 1 ? 0.6 : 1 }} className="w-full uppercase">
+      <button type="button" disabled={!!busy || teams < 1} onClick={(e) => { e.isTrusted && teams >= 1 && onCheckout(t.key, [{ lookupKey: t.key, quantity: plainCount }, { lookupKey: t.key + "_coach", quantity: coachCount }]); }} style={{ background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: fixedTier ? 18 : 22, letterSpacing: "0.06em", height: 54, borderRadius: 14, opacity: busy || teams < 1 ? 0.6 : 1 }} className="w-full uppercase">
         {busy ? "Starting checkout…" : "Continue to checkout"}
       </button>
-      <button type="button" onClick={(e) => { e.isTrusted && (setTier(null), setPlainCount(1), setCoachCount(0)); }} style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }} className="underline">Back</button>
+      {!fixedTier && <button type="button" onClick={(e) => { e.isTrusted && (setTier(null), setPlainCount(1), setCoachCount(0)); }} style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }} className="underline">Back</button>}
       {error && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs text-center">{error}</div>}
     </div>
   );
@@ -7965,6 +7966,9 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [format, setFormat] = useState("roundRobin"); // legacy, unused since the stage tabs (Dec 15)
   const [stageTab, setStageTab] = useState(null); // "rr" | "elim"
   const [elimFormat, setElimFormat] = useState("doubleElim");
+  const [addTeamsOpen, setAddTeamsOpen] = useState(false);
+  const [addTeamsBusy, setAddTeamsBusy] = useState(false);
+  const [addTeamsError, setAddTeamsError] = useState(null);
   const dashResults = useTournamentMap(tournamentId, "gameResults", true);
   const [roundsWanted, setRoundsWanted] = useState("");
   const [poolCount, setPoolCount] = useState("1");
@@ -8237,6 +8241,11 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
             {codes.length} of {activeSlotIndices.length} active team slots registered
             {cancelledIndices.size > 0 ? ` · ${cancelledIndices.size} cancelled` : ""}
           </Eyebrow>
+          {(Number(tournament.coachPassesPurchased) > 0 || (tournament.coachPassTeamIds || []).length > 0) && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
+              Coach passes: {(tournament.coachPassTeamIds || []).length} of {Number(tournament.coachPassesPurchased) || 0} given. Tick Coach pass next to a team to give it one; that team's manager can use Scorekeeper during the pass window.
+            </div>
+          )}
           <div className="flex flex-col gap-1.5 mt-2">
             {Array.from({ length: tournament.teamsPurchased }, (_, i) => i).map((i) => {
               const c = redeemedByIndex[i];
@@ -8265,11 +8274,16 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                         </span>
                         {/* Coach pass included ($60 / $75 option, Dec 15). App owner only: it stands in for payment
                             until checkout exists. The team's manager gets Scorekeeper for the 10-day window. */}
-                        {isOwnerUser(auth.currentUser) && c.teamId && (
+                        {(isOwnerUser(auth.currentUser) || tournament.ownerUid === authUser.uid) && c.teamId && (
                           <label style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs flex items-center gap-1 mr-3 shrink-0">
                             <input
                               type="checkbox"
                               checked={(tournament.coachPassTeamIds || []).includes(c.teamId)}
+                              disabled={
+                                !(tournament.coachPassTeamIds || []).includes(c.teamId) &&
+                                !isOwnerUser(auth.currentUser) &&
+                                (tournament.coachPassTeamIds || []).length >= (Number(tournament.coachPassesPurchased) || 0)
+                              }
                               onChange={async (e) => {
                                 const on = e.target.checked;
                                 const next = on ? [...new Set([...(tournament.coachPassTeamIds || []), c.teamId])] : (tournament.coachPassTeamIds || []).filter((x) => x !== c.teamId);
@@ -8426,6 +8440,53 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         <TournamentDatesCard tournament={tournament} tournamentId={tournamentId} onSaved={(p) => setTournament((t) => ({ ...t, ...p }))} />
+
+        {/* Add teams (Dec 15): buy more slots for this tournament as it grows. Same prices as the first purchase;
+            the webhook adds the slots (and coach passes) to this tournament. */}
+        {tournament.ownerUid === authUser.uid && (
+          <Card>
+            <Eyebrow>Add teams</Eyebrow>
+            {!addTeamsOpen ? (
+              <div className="mt-1" style={{ fontFamily: "Inter" }}>
+                <div style={{ color: C.chalkDim }} className="text-xs">
+                  Tournament growing? Buy more team slots. New slots and their invite links show up here a few seconds after you pay.
+                </div>
+                <button onClick={() => setAddTeamsOpen(true)} style={{ color: C.gold }} className="text-sm underline mt-1.5 font-semibold">
+                  Add teams
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2">
+                <OrganizerTournamentPicker
+                  fixedTier={tournament.tier === "pro" ? "pro" : "core"}
+                  busy={addTeamsBusy}
+                  error={addTeamsError}
+                  onCheckout={async (_key, items) => {
+                    setAddTeamsBusy(true);
+                    setAddTeamsError(null);
+                    try {
+                      const { data } = await httpsCallable(functions, "createCheckoutSession")({
+                        items,
+                        teamId: null,
+                        tournamentId,
+                        returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, ""),
+                      });
+                      if (data && data.url) window.location.href = data.url;
+                      else throw new Error("No checkout link came back.");
+                    } catch (err) {
+                      console.error("Add teams checkout failed:", err);
+                      setAddTeamsError(err && err.message ? err.message : "Couldn't start checkout. Try again.");
+                      setAddTeamsBusy(false);
+                    }
+                  }}
+                />
+                <button onClick={() => setAddTeamsOpen(false)} style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs underline mt-2">
+                  Cancel
+                </button>
+              </div>
+            )}
+          </Card>
+        )}
 
         <Card>
           <Eyebrow>Seeds</Eyebrow>
