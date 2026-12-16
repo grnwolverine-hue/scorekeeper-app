@@ -2,10 +2,10 @@
    Everything the Scrimmage practice mode needs lives here so both apps use the exact same
    scoring rules, field, and buttons. Moved verbatim out of scorekeeper-live-game.jsx. */
 import React, { useState, useEffect } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours } from "./lib/theme.mjs";
-import { normalizeBrand, brandThemeOverrides, pickBrandLayer } from "./lib/brand.mjs";
+import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor } from "./lib/brand.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
@@ -1234,4 +1234,112 @@ function ScrimmageRoot({ onExit }) {
   );
 }
 
-export { C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+// Colour redesign (Dec 15): 12 bright colours as round swatches, a live jersey preview, a working
+// second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
+// title / owner let the same picker serve leagues, tournaments and Basepath (Dec 16): owner is "team",
+// "league", "tournament" or "profile" and only changes the wording.
+function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState, error, teamName, title = "Team colours", owner = "team" }) {
+  const ownerWord = { team: "your team", league: "your league", tournament: "your tournament", profile: "your profile" }[owner] || "your team";
+  const [which, setWhich] = useState("primary");
+  const current = (brand && brand[which]) || null;
+  const main = (brand && brand.primary) || BOARD_ACCENT;
+  const second = (brand && brand.secondary) || null;
+  const label = { primary: "Main", secondary: "Second" };
+  const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
+  return (
+    <div className={title ? "mt-5" : "mt-2"}>
+      {title && <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">{title}</div>}
+      {/* Live preview: main colour like a jersey, second colour as the trim */}
+      <div
+        aria-hidden="true"
+        style={{ background: main, borderRadius: 16, overflow: "hidden", border: "1px solid rgba(255,255,255,0.18)" }}
+        className="mb-3"
+      >
+        <div style={{ color: inkFor(main), fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.04em" }} className="px-4 pt-3 pb-2 uppercase truncate">
+          {teamName || ownerWord.replace("your", "Your")}
+        </div>
+        <div style={{ height: 8, background: second || "transparent", borderTop: second ? "none" : "1px dashed " + inkFor(main) + "55" }} />
+      </div>
+      <div className="flex gap-2 mb-3" role="group" aria-label="Which colour">
+        {["primary", "secondary"].map((w) => {
+          const on = which === w;
+          const sw = brand && brand[w];
+          return (
+            <button
+              key={w}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setWhich(w)}
+              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: "#F2F3F5", border: on ? "2px solid #F2F3F5" : "1px solid " + C.border, fontFamily: "Inter" }}
+              className="flex items-center gap-3 px-3 text-left"
+            >
+              <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
+              <span className="min-w-0">
+                <span style={{ fontWeight: 600, fontSize: 15 }} className="block">{label[w]}</span>
+                <span style={{ color: C.chalkDim, fontSize: 12 }} className="block truncate">{w === "primary" && !sw ? "Gold (default)" : nameOf(sw)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-4 gap-x-2 gap-y-3" role="group" aria-label={label[which] + " colour choices"}>
+        {UNIFORM_COLOURS.map((c) => {
+          const on = current === c.hex;
+          return (
+            <button
+              key={c.hex}
+              type="button"
+              aria-pressed={on}
+              aria-label={c.name}
+              onClick={() => onPick(which, c.hex)}
+              style={{ minHeight: 76, background: "transparent", fontFamily: "Inter" }}
+              className="flex flex-col items-center justify-start gap-1"
+            >
+              <span
+                style={{ width: 52, height: 52, borderRadius: 999, background: c.hex, boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px #F2F3F5" : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
+                className="flex items-center justify-center"
+              >
+                {on && <Check size={24} strokeWidth={3} style={{ color: inkFor(c.hex) }} />}
+              </span>
+              <span style={{ color: on ? "#F2F3F5" : C.chalkDim, fontSize: 12, fontWeight: on ? 600 : 400 }}>{c.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-2 mt-3">
+        {which === "secondary" && second && onClearSecondary && (
+          <button
+            type="button"
+            onClick={onClearSecondary}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+          >
+            No second colour
+          </button>
+        )}
+        {which === "primary" && brand && brand.primary && (
+          <button
+            type="button"
+            onClick={onReset}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+          >
+            Reset to gold
+          </button>
+        )}
+      </div>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
+        {saveState === "saving"
+          ? "Saving…"
+          : saveState === "error"
+            ? <span style={{ color: "#FF7B7B" }}>{error}</span>
+            : saveState === "saved"
+              ? "Saved to " + ownerWord + "."
+              : which === "primary"
+                ? "The main colour is used across the app for " + ownerWord + "."
+                : "The second colour is the trim beside your main colour."}
+      </div>
+    </div>
+  );
+}
+
+
+export { TeamColoursPicker, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

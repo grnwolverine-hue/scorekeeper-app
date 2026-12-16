@@ -22,7 +22,8 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
+import { TeamColoursPicker, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -5223,6 +5224,37 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => setAuthUser(user));
     return unsub;
   }, []);
+  // Basepath colours (Dec 16): each player picks their own, saved on users/{uid}.brand. None = gold.
+  const [playerBrand, setPlayerBrand] = useState(null);
+  const [playerBrandSave, setPlayerBrandSave] = useState({ state: null, error: "" });
+  useBrand(playerBrand, 1);
+  useEffect(() => {
+    if (!authUser) {
+      setPlayerBrand(null);
+      return undefined;
+    }
+    let cancelled = false;
+    getDoc(doc(db, "users", authUser.uid))
+      .then((snap) => !cancelled && setPlayerBrand(snap.exists() ? bpNormalizeBrand(snap.data().brand) : null))
+      .catch(() => !cancelled && setPlayerBrand(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+  async function persistPlayerBrand(next) {
+    if (!authUser) return;
+    const prev = playerBrand;
+    setPlayerBrand(next);
+    setPlayerBrandSave({ state: "saving", error: "" });
+    try {
+      await setDoc(doc(db, "users", authUser.uid), { brand: next || null }, { mergeFields: ["brand"] });
+      setPlayerBrandSave({ state: "saved", error: "" });
+    } catch (err) {
+      console.error("Saving Basepath colours failed:", err);
+      setPlayerBrand(prev);
+      setPlayerBrandSave({ state: "error", error: "Couldn't save the colours — try again." });
+    }
+  }
   const [cardRating, setCardRating] = useState(null); // league rating summary for the card, null = none/not loaded
   useEffect(() => {
     if (!authUser) {
@@ -5852,6 +5884,19 @@ export default function App() {
                         {saveStatus === "saving" ? "Saving…" : saveStatus === "error" ? "Couldn't save — check your connection" : "All changes saved"}
                       </div>
                     </div>
+                  </Card>
+                  <Card className="mb-3">
+                    <TeamColoursPicker
+                      title="My colours"
+                      owner="profile"
+                      teamName={(player && player.name) || ""}
+                      brand={playerBrand}
+                      onPick={(which, hex) => persistPlayerBrand(bpBrandWithColour(playerBrand, which, hex))}
+                      onReset={() => persistPlayerBrand(bpBrandResetPrimary(playerBrand))}
+                      onClearSecondary={() => persistPlayerBrand(bpBrandClearSecondary(playerBrand))}
+                      saveState={playerBrandSave.state}
+                      error={playerBrandSave.error}
+                    />
                   </Card>
                   <Collapsible title="Backup & restore" hint="Optional — an extra copy of your season">
                     <BackupRestore
