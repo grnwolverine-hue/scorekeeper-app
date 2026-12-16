@@ -221,3 +221,14 @@ export function brandResetPrimary(brand) {
   delete b.primary;
   return Object.keys(b).length ? b : null;
 }
+
+// Colours for one side of the scoreboard (Dec 15). colour = the team's main colour (readable on the
+// black page), trim = its second colour, or the main colour again. No brand = DiamondHQ gold: the
+// opponent stays gold until their colours come through with their batting order (Jamie, Dec 15).
+export const DHQ_GOLD = "#D4AF37";
+export function sideLook(brand) {
+  const b = normalizeBrand(brand);
+  const colour = b && b.primary ? readableAccent(b.primary) : DHQ_GOLD;
+  const trim = b && b.secondary ? readableAccent(b.secondary) : colour;
+  return { colour, trim };
+}

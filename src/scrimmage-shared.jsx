@@ -798,7 +798,8 @@ function boardPct(x, y) {
 // (100,178), so the ribbon is a curved band (r 282-316) centred `theta` degrees off dead centre, with folded swallowtail
 // ends tucked behind it. The logo (if any) sits at the inner end; with no logo the name is framed by two stars.
 // It stays entirely beyond the fence line, so it never covers playable field.
-function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
+function FenceBanner({ id, theta, logo, name, logoAtEnd, colour = BOARD_ACCENT, trim }) {
+  const trimC = trim || colour; // second colour (Dec 15): inner line and stars
   const HC = 100, HY = 178, R1 = 282, R2 = 316, RM = (R1 + R2) / 2, SPAN = 24;
   const rad = (d) => (d * Math.PI) / 180;
   const pt = (r, deg) => `${(HC + r * Math.sin(rad(deg))).toFixed(2)} ${(HY - r * Math.cos(rad(deg))).toFixed(2)}`;
@@ -839,14 +840,14 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
       {/* Tails (behind) */}
       <path d={tailL} fill="#000" opacity="0.35" transform="translate(1 2)" />
       <path d={tailR} fill="#000" opacity="0.35" transform="translate(1 2)" />
-      <path d={tailL} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
-      <path d={tailR} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
+      <path d={tailL} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: colour }} />
+      <path d={tailR} fill="#18223A" strokeWidth="1.3" strokeLinejoin="round" style={{ stroke: colour }} />
       <path d={foldL} fill="#0B0F18" />
       <path d={foldR} fill="#0B0F18" />
       {/* Main ribbon */}
       <path d={band(0, a0, a1)} fill="#000" opacity="0.4" transform="translate(1 2.5)" />
-      <path d={band(0, a0, a1)} fill={`url(#${gid})`} strokeWidth="1.8" strokeLinejoin="round" style={{ stroke: BOARD_ACCENT }} />
-      <path d={band(3, a0 + 0.7, a1 - 0.7)} fill="none" strokeOpacity="0.75" strokeWidth="0.8" style={{ stroke: BOARD_ACCENT }} />
+      <path d={band(0, a0, a1)} fill={`url(#${gid})`} strokeWidth="1.8" strokeLinejoin="round" style={{ stroke: colour }} />
+      <path d={band(3, a0 + 0.7, a1 - 0.7)} fill="none" strokeOpacity="0.9" strokeWidth="1.1" style={{ stroke: trimC }} />
       {logo && (
         <g transform={`translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${logoDeg.toFixed(2)})`}>
           <image href={logo} x={-logoSize / 2} y={-logoSize / 2} width={logoSize} height={logoSize} preserveAspectRatio="xMidYMid meet" />
@@ -854,7 +855,7 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
       )}
       <text fontFamily={DISPLAY_FONT} fontWeight="700" fontSize="16" letterSpacing="0.8" fill="#F6EBCB" stroke="#0B0F18" strokeWidth="2.2" paintOrder="stroke" strokeLinejoin="round" textAnchor="middle">
         <textPath href={`#${nid}`} startOffset="50%" textLength={approx > room ? room : undefined} lengthAdjust="spacingAndGlyphs">
-          {withStars ? <><tspan style={{ fill: BOARD_ACCENT }}>{"\u2605"}</tspan>{`  ${label}  `}<tspan style={{ fill: BOARD_ACCENT }}>{"\u2605"}</tspan></> : label}
+          {withStars ? <><tspan style={{ fill: trimC }}>{"\u2605"}</tspan>{`  ${label}  `}<tspan style={{ fill: trimC }}>{"\u2605"}</tspan></> : label}
         </textPath>
       </text>
     </g>
@@ -863,7 +864,7 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd }) {
 
 function BaseDiamond({
   bases, batterLabel, onDeckLabel, getName, onAdvance, onOutRunner, placing, ballPos, onBallDrag,
-  half, inning, outs, awayName, homeName, awayScore, homeScore, awayLogo, homeLogo,
+  half, inning, outs, awayName, homeName, awayScore, homeScore, awayLogo, homeLogo, awayLook, homeLook,
 }) {
   const firstName = bases.first ? getName(bases.first) : null;
   const secondName = bases.second ? getName(bases.second) : null;
@@ -962,9 +963,10 @@ function BaseDiamond({
   const logoThumb = (url) => (
     <img src={url} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: "contain", background: C.well, border: "1px solid " + C.border, flexShrink: 0 }} />
   );
-  const bigScore = (batting) => ({
+  // Each side's colour (Dec 15): ours from our brand, theirs gold unless their colours came through.
+  const bigScore = (batting, look) => ({
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 46, lineHeight: 1,
-    color: batting ? BOARD_ACCENT : "#F2F3F5",
+    color: batting ? (look && look.colour) || BOARD_ACCENT : "#F2F3F5",
   });
 
   return (
@@ -982,8 +984,8 @@ function BaseDiamond({
         <FieldBackground />
 
         {/* Team banners on the outfield fence — away team in left field, home team in right field (mirrors the scoreboard) */}
-        {awayName && <FenceBanner id="away" theta={-25.5} logo={awayLogo} name={awayName} logoAtEnd />}
-        {homeName && <FenceBanner id="home" theta={25.5} logo={homeLogo} name={homeName} />}
+        {awayName && <FenceBanner id="away" theta={-25.5} logo={awayLogo} name={awayName} logoAtEnd colour={awayLook && awayLook.colour} trim={awayLook && awayLook.trim} />}
+        {homeName && <FenceBanner id="home" theta={25.5} logo={homeLogo} name={homeName} colour={homeLook && homeLook.colour} trim={homeLook && homeLook.trim} />}
 
         {/* Leader lines from first/third base down to the runner name chips */}
         {firstName && <line x1="169.3" y1="111" x2="175" y2="142" strokeOpacity="0.8" strokeWidth="1.2" style={{ stroke: BOARD_ACCENT }} />}
@@ -1016,10 +1018,10 @@ function BaseDiamond({
 
       {/* Scores — away left, home right; batting team's score in the accent color */}
       <div style={{ position: "absolute", left: 10, top: 8, pointerEvents: "none" }}>
-        <span style={bigScore(awayBatting)}>{awayScore}</span>
+        <span style={bigScore(awayBatting, awayLook)}>{awayScore}</span>
       </div>
       <div style={{ position: "absolute", right: 10, top: 8, pointerEvents: "none" }}>
-        <span style={bigScore(!awayBatting)}>{homeScore}</span>
+        <span style={bigScore(!awayBatting, homeLook)}>{homeScore}</span>
       </div>
       <div style={{ position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, pointerEvents: "none" }}>
         <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1, letterSpacing: "0.04em", color: "#F2F3F5", textTransform: "uppercase" }}>

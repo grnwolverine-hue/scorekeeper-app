@@ -30,7 +30,7 @@ import {
 } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import * as XLSX from "xlsx";
-import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor } from "./lib/brand.mjs";
+import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
@@ -10318,6 +10318,7 @@ export default function App() {
   const [runCap, setRunCap] = useState(5);
   const [teamLogo, setTeamLogo] = useState(null);
   const [oppTeamLogo, setOppTeamLogo] = useState(null); // loaded from the league with the opponent; never uploaded by hand
+  const [oppTeamBrand, setOppTeamBrand] = useState(null); // their colours, from the same league copy as the logo (Dec 15)
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [ourTeamName, setOurTeamName] = useState("");
   const ourTeamNameWidth = useTextWidth(ourTeamName || "Your team", "600 12px Inter");
@@ -10635,6 +10636,7 @@ export default function App() {
     setLocField("");
     setTeamLogo(null);
     setOppTeamLogo(null);
+    setOppTeamBrand(null);
 
     let cancelled = false;
     async function resolveTeam() {
@@ -10941,8 +10943,11 @@ export default function App() {
       setOppLineup(theirLineup.map((p, i) => ({ id: `sched_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })));
       setOppLineupPullStatus("found");
       if (appliedScheduledGame.oppTeamId) {
-        fetchOpponentLogo(appliedScheduledGame.oppTeamId, teamLeagueId)
-          .then((url) => setOppTeamLogo(url ? { name: `${appliedScheduledGame.opp} logo`, url } : null))
+        fetchOpponentLook(appliedScheduledGame.oppTeamId, teamLeagueId)
+          .then(({ url, brand }) => {
+            setOppTeamLogo(url ? { name: `${appliedScheduledGame.opp} logo`, url } : null);
+            setOppTeamBrand(brand);
+          })
           .catch((err) => console.error("Opponent logo lookup failed:", err));
       }
     } catch (err) {
@@ -10954,19 +10959,24 @@ export default function App() {
   // The opponent's logo comes from the league (the logo they submitted), never from an upload
   // here. It loads as soon as a scheduled league game is picked and again whenever their
   // lineup is pulled, so the two always arrive together. No league game = no opponent logo.
-  async function fetchOpponentLogo(oppTeamId, leagueId) {
+  // Their colours come the same way (Jamie, Dec 15): until they arrive, the opponent stays gold.
+  async function fetchOpponentLook(oppTeamId, leagueId) {
     const snap = await getDoc(doc(db, "leagues", leagueId, "teams", oppTeamId));
-    return snap.exists() ? snap.data().logoDataUrl || null : null;
+    if (!snap.exists()) return { url: null, brand: null };
+    return { url: snap.data().logoDataUrl || null, brand: normalizeBrand(snap.data().brand) };
   }
   useEffect(() => {
     if (!appliedScheduledGame?.oppTeamId || !teamLeagueId) {
       setOppTeamLogo(null);
+      setOppTeamBrand(null);
       return;
     }
     let cancelled = false;
-    fetchOpponentLogo(appliedScheduledGame.oppTeamId, teamLeagueId)
-      .then((url) => {
-        if (!cancelled) setOppTeamLogo(url ? { name: `${appliedScheduledGame.opp} logo`, url } : null);
+    fetchOpponentLook(appliedScheduledGame.oppTeamId, teamLeagueId)
+      .then(({ url, brand }) => {
+        if (cancelled) return;
+        setOppTeamLogo(url ? { name: `${appliedScheduledGame.opp} logo`, url } : null);
+        setOppTeamBrand(brand);
       })
       .catch((err) => console.error("Opponent logo lookup failed:", err));
     return () => {
@@ -13379,6 +13389,8 @@ export default function App() {
                   awayName={(weAreHome ? opponentName : ourTeamName).trim() || "Away"}
                   awayLogo={(weAreHome ? oppTeamLogo : teamLogo)?.url || null}
                   homeLogo={(weAreHome ? teamLogo : oppTeamLogo)?.url || null}
+                  awayLook={weAreHome ? sideLook(oppTeamBrand) : sideLook(teamBrand)}
+                  homeLook={weAreHome ? sideLook(teamBrand) : sideLook(oppTeamBrand)}
                   homeName={(weAreHome ? ourTeamName : opponentName).trim() || "Home"}
                   awayScore={(weAreHome ? themRuns : usRuns).reduce((a, b) => a + (b || 0), 0)}
                   homeScore={(weAreHome ? usRuns : themRuns).reduce((a, b) => a + (b || 0), 0)}
@@ -13528,6 +13540,8 @@ export default function App() {
                   awayName={(weAreHome ? opponentName : ourTeamName).trim() || "Away"}
                   awayLogo={(weAreHome ? oppTeamLogo : teamLogo)?.url || null}
                   homeLogo={(weAreHome ? teamLogo : oppTeamLogo)?.url || null}
+                  awayLook={weAreHome ? sideLook(oppTeamBrand) : sideLook(teamBrand)}
+                  homeLook={weAreHome ? sideLook(teamBrand) : sideLook(oppTeamBrand)}
                   homeName={(weAreHome ? ourTeamName : opponentName).trim() || "Home"}
                   awayScore={(weAreHome ? themRuns : usRuns).reduce((a, b) => a + (b || 0), 0)}
                   homeScore={(weAreHome ? usRuns : themRuns).reduce((a, b) => a + (b || 0), 0)}

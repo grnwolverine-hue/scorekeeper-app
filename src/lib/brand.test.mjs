@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { brandClearSecondary, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
+import { sideLook, DHQ_GOLD, brandClearSecondary, UNIFORM_COLOURS, cleanHexInput, brandWithColour, brandResetPrimary, brandThemeOverrides, pickBrandLayer, readableAccent, inkFor, contrast, mixHex, ACCENT_INKS, PAGE_BG, MIN_ACCENT_CONTRAST, BRAND_MODES, BRAND_FEATURES, PAID_PLANS, canUseBrand, brandPlansForTeam, brandFeatureOpen, normalizePlan, isBrandHex, normalizeBrand } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -197,6 +197,14 @@ t("brandClearSecondary", () => {
   assert.deepEqual(brandClearSecondary({ primary: "#F03A47", secondary: "#FFC72C", mode: "sun" }), { primary: "#F03A47", mode: "sun" });
   assert.equal(brandClearSecondary({ secondary: "#FFC72C" }), null);
   assert.equal(brandClearSecondary(null), null);
+});
+
+t("sideLook: gold without colours, main + trim with them", () => {
+  assert.deepEqual(sideLook(null), { colour: DHQ_GOLD, trim: DHQ_GOLD });
+  assert.deepEqual(sideLook({ primary: "#4F7BFF" }), { colour: "#4F7BFF", trim: "#4F7BFF" });
+  assert.deepEqual(sideLook({ primary: "#4F7BFF", secondary: "#FFC72C" }), { colour: "#4F7BFF", trim: "#FFC72C" });
+  assert.equal(sideLook({ secondary: "#F03A47" }).colour, DHQ_GOLD);
+  assert.notEqual(sideLook({ primary: "#1F2A44" }).colour, "#1F2A44"); // an old dark colour is lifted
 });
 
 t("cleanHexInput", () => {
