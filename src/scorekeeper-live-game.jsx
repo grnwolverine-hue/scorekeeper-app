@@ -45,6 +45,7 @@ import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, gener
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
 import { themeVarStyle } from "./lib/theme.mjs";
+import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -5155,6 +5156,123 @@ function GamesToSettleCard({ games, leagueId, uid }) {
   );
 }
 
+// League-hosted tournaments, step 2 (Dec 16): a league manager hosts an icebreaker or year-end
+// tournament for one division. Seeds come from the standings (lib/league-seeding.mjs): year-end =
+// this season, icebreaker = last season. Checkout and creation (step 3) aren't built yet.
+export function HostTournamentCard({ teams, games, schedule, seasons, activeSeasonId, divisions, effectiveSeasonId }) {
+  const [type, setType] = useState("yearEnd");
+  const [divisionId, setDivisionId] = useState(divisions[0]?.id || null);
+  const [tier, setTier] = useState("core");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const seasonId = seedingSeasonId(type, seasons, activeSeasonId);
+  const seasonName = seasonId ? (seasons.find((x) => x.id === seasonId) || {}).name || "Current Season" : null;
+  const rows = seasonId
+    ? computeStandingsFromReconciled(reconcileTeamGames(countableGames(games.filter((g) => effectiveSeasonId(g) === seasonId), schedule)), [])
+    : [];
+  const seeds = seedDivision({ teams, rows, divisionId: divisions.length ? divisionId : null });
+  const total = hostedTotal(tier, seeds.length);
+  const days = startDate && endDate ? Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1 : 0;
+  const datesOk = startDate && endDate && days >= 1 && days <= 7;
+  const pill = (on) => ({ background: on ? C.gold : C.surfaceAlt, color: on ? INK_ON_GOLD : C.chalk, fontFamily: "Inter", border: `1px solid ${on ? C.gold : C.line}`, minHeight: 44 });
+  const rec = (r) => (r ? `${r.w}-${r.l}${r.t ? `-${r.t}` : ""}` : "new");
+  return (
+    <Card>
+      <Eyebrow>Host a tournament</Eyebrow>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-3">
+        Icebreaker or year-end for one division. Its teams are added automatically and seeded from the standings.
+      </div>
+      <div className="grid grid-cols-2 gap-2 mb-3" role="group" aria-label="Kind of tournament">
+        {Object.entries(HOSTED_TYPES).map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={type === k} onClick={() => setType(k)} style={pill(type === k)} className="rounded-xl text-sm font-semibold">
+            {label}
+          </button>
+        ))}
+      </div>
+      {divisions.length > 0 && (
+        <label className="block mb-3" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
+          <span className="text-xs">Division</span>
+          <select
+            value={divisionId || ""}
+            onChange={(e) => setDivisionId(e.target.value)}
+            style={{ background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark" }}
+            className="w-full rounded-xl px-3 py-3 text-base outline-none"
+          >
+            {divisions.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex gap-2 mb-1">
+        <label className="flex-1 min-w-0" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
+          <span className="text-xs">First day</span>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => {
+              setStartDate(e.target.value);
+              if (!endDate || endDate < e.target.value) setEndDate(e.target.value);
+            }}
+            style={{ background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark" }}
+            className="w-full rounded-xl px-3 py-3 text-base outline-none"
+            aria-label="First day"
+          />
+        </label>
+        <label className="flex-1 min-w-0" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
+          <span className="text-xs">Last day</span>
+          <input
+            type="date"
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(e) => setEndDate(e.target.value)}
+            style={{ background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark" }}
+            className="w-full rounded-xl px-3 py-3 text-base outline-none"
+            aria-label="Last day"
+          />
+        </label>
+      </div>
+      {startDate && endDate && !datesOk && (
+        <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-1">A tournament can run up to 7 days.</div>
+      )}
+      <div className="grid grid-cols-2 gap-2 mt-2 mb-3" role="group" aria-label="Tier">
+        {[["core", "Self-serve"], ["pro", "Managed"]].map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={tier === k} onClick={() => setTier(k)} style={pill(tier === k)} className="rounded-xl text-sm font-semibold">
+            {label} · ${LEAGUE_HOSTED_PRICE[k]}/team
+          </button>
+        ))}
+      </div>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-1">
+        {seasonName ? `Seeds from ${seasonName} standings` : "No earlier season yet, so seeds are in name order"} · you can swap seeds later
+      </div>
+      {seeds.length === 0 ? (
+        <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-2">No teams in this division yet.</div>
+      ) : (
+        <ol className="mb-3" style={{ fontFamily: "Inter" }}>
+          {seeds.map((x) => (
+            <li key={x.teamId} className="flex items-center gap-2 py-1.5" style={{ borderBottom: `1px solid ${C.line}` }}>
+              <span style={{ color: C.gold, width: 28, fontWeight: 700 }} className="text-sm">{x.seed}</span>
+              <span style={{ color: C.chalk }} className="text-sm flex-1 truncate">{x.teamName}</span>
+              <span style={{ color: C.chalkDim }} className="text-xs">{rec(x.record)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-base font-semibold mb-2">
+        {`Total $${total} (${seeds.length} teams × $${LEAGUE_HOSTED_PRICE[tier]}) + GST`}
+      </div>
+      <button
+        type="button"
+        disabled
+        style={{ background: C.surfaceAlt, color: C.chalkDim, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }}
+        className="w-full rounded-xl text-sm font-semibold"
+      >
+        Checkout is coming next
+      </button>
+    </Card>
+  );
+}
+
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
   useBrand(league?.brand || null, 3); // league screens use the league's brand (none = today's gold)
@@ -6913,6 +7031,15 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             error={leagueBrandSave.error}
           />
         </Card>
+        <HostTournamentCard
+          teams={teams}
+          games={games}
+          schedule={schedule}
+          seasons={seasons}
+          activeSeasonId={activeSeasonId}
+          divisions={divisions}
+          effectiveSeasonId={effectiveSeasonId}
+        />
         <Card>
           <Eyebrow>Home field</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
