@@ -324,5 +324,5 @@ test("the lowest seed knocked out first places last right away", () => {
   // G1 = 1 v 8: Team 8 loses; the other first-round losers aren't known yet, but every one of them is a better seed
   const sp = placingsSingle(se, index(se), { G1: { winner: "A" } });
   assert.deepEqual(sp.find((r) => r.team === "Team 8").place, "8th");
-  assert.equal(sp.filter((r) => r.place === "5th–8th").length, 3);
+  assert.equal(sp.filter((r) => r.place === "5th–7th").length, 3); // the rest share what is left
 });

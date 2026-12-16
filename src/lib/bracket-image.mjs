@@ -392,8 +392,12 @@ function placeGroup(rows, list, next, loserOf, seeds, sidesOf) {
     });
     return better + worse === slots.length - 1 ? next + better : null;
   });
+  // places nobody has yet go to the rest, as one place or a narrower range
+  const left = [];
+  for (let n = next; n < next + slots.length; n++) if (!placed.includes(n)) left.push(n);
+  const rest = left.length === 1 ? ordinal(left[0]) : left.length ? `${ordinal(left[0])}–${ordinal(left[left.length - 1])}` : range;
   const order = slots.map((x, i) => i).sort((a, b) => (placed[a] ?? 1e9) - (placed[b] ?? 1e9) || a - b);
-  order.forEach((i) => rows.push({ place: placed[i] != null ? ordinal(placed[i]) : range, team: slots[i].team, pending: `Loser of ${slots[i].g.id}` }));
+  order.forEach((i) => rows.push({ place: placed[i] != null ? ordinal(placed[i]) : rest, team: slots[i].team, pending: `Loser of ${slots[i].g.id}` }));
 }
 
 // Single elimination: champion and runner-up from the final, then each earlier round's losers share a place.
