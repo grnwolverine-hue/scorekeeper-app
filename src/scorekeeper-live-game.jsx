@@ -5158,6 +5158,21 @@ function GamesToSettleCard({ games, leagueId, uid }) {
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
   useBrand(league?.brand || null, 2); // league screens use the league's brand (none = today's gold)
+  // League colours (Dec 16): managers pick them on the Setup tab; saved on leagues/{id}.brand.
+  const [leagueBrandSave, setLeagueBrandSave] = useState({ state: null, error: "" });
+  async function persistLeagueBrand(next) {
+    const prev = league?.brand || null;
+    setLeague((l) => (l ? { ...l, brand: next } : l));
+    setLeagueBrandSave({ state: "saving", error: "" });
+    try {
+      await setDoc(doc(db, "leagues", leagueId), { brand: next || null }, { mergeFields: ["brand"] });
+      setLeagueBrandSave({ state: "saved", error: "" });
+    } catch (err) {
+      console.error("Saving league colours failed:", err);
+      setLeague((l) => (l ? { ...l, brand: prev } : l));
+      setLeagueBrandSave({ state: "error", error: err?.code === "permission-denied" ? "Only a league manager can change league colours." : "Couldn't save the colours — try again." });
+    }
+  }
   const [managers, setManagers] = useState([]);
   const [teams, setTeams] = useState([]);
   const [games, setGames] = useState([]);
@@ -6885,6 +6900,20 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           )}
         </Card>
         <Card>
+          <Eyebrow>League colours</Eyebrow>
+          <TeamColoursPicker
+            title=""
+            owner="league"
+            teamName={league?.name || ""}
+            brand={normalizeBrand(league?.brand)}
+            onPick={(which, hex) => persistLeagueBrand(brandWithColour(league?.brand, which, hex))}
+            onReset={() => persistLeagueBrand(brandResetPrimary(league?.brand))}
+            onClearSecondary={() => persistLeagueBrand(brandClearSecondary(league?.brand))}
+            saveState={leagueBrandSave.state}
+            error={leagueBrandSave.error}
+          />
+        </Card>
+        <Card>
           <Eyebrow>Home field</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             Set once here — scheduling a game only asks for a field number after this is set.
@@ -8033,6 +8062,21 @@ function placeholderRenames(tournament, codes) {
 
 export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [tournament, setTournament] = useState(null);
+  useBrand(tournament?.brand || null, 2); // tournament screens use the tournament's colours (none = gold), Dec 16
+  const [tourBrandSave, setTourBrandSave] = useState({ state: null, error: "" });
+  async function persistTournamentBrand(next) {
+    const prev = tournament?.brand || null;
+    setTournament((t) => (t ? { ...t, brand: next } : t));
+    setTourBrandSave({ state: "saving", error: "" });
+    try {
+      await setDoc(doc(db, "tournaments", tournamentId), { brand: next || null }, { mergeFields: ["brand"] });
+      setTourBrandSave({ state: "saved", error: "" });
+    } catch (err) {
+      console.error("Saving tournament colours failed:", err);
+      setTournament((t) => (t ? { ...t, brand: prev } : t));
+      setTourBrandSave({ state: "error", error: err?.code === "permission-denied" ? "Only the organizer can change tournament colours." : "Couldn't save the colours — try again." });
+    }
+  }
   const [codes, setCodes] = useState([]); // [{index, teamId, teamName}]
   const [loading, setLoading] = useState(true);
   const [copiedIndex, setCopiedIndex] = useState(null);
@@ -8513,6 +8557,23 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         <TournamentDatesCard tournament={tournament} tournamentId={tournamentId} onSaved={(p) => setTournament((t) => ({ ...t, ...p }))} />
+
+        {tournament.ownerUid === authUser.uid && (
+          <Card>
+            <Eyebrow>Tournament colours</Eyebrow>
+            <TeamColoursPicker
+              title=""
+              owner="tournament"
+              teamName={tournament.name || ""}
+              brand={normalizeBrand(tournament.brand)}
+              onPick={(which, hex) => persistTournamentBrand(brandWithColour(tournament.brand, which, hex))}
+              onReset={() => persistTournamentBrand(brandResetPrimary(tournament.brand))}
+              onClearSecondary={() => persistTournamentBrand(brandClearSecondary(tournament.brand))}
+              saveState={tourBrandSave.state}
+              error={tourBrandSave.error}
+            />
+          </Card>
+        )}
 
         {/* Add teams (Dec 15): buy more slots for this tournament as it grows. Same prices as the first purchase;
             the webhook adds the slots (and coach passes) to this tournament. */}
@@ -9988,7 +10049,10 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 // app's accent right away; "Reset to gold" puts the accent back. Saving is done by the parent.
 // Colour redesign (Dec 15): 12 bright colours as round swatches, a live jersey preview, a working
 // second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
-export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState, error, teamName }) {
+// title / owner let the same picker serve leagues, tournaments and Basepath (Dec 16): owner is "team",
+// "league", "tournament" or "profile" and only changes the wording.
+export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState, error, teamName, title = "Team colours", owner = "team" }) {
+  const ownerWord = { team: "your team", league: "your league", tournament: "your tournament", profile: "your profile" }[owner] || "your team";
   const [which, setWhich] = useState("primary");
   const current = (brand && brand[which]) || null;
   const main = (brand && brand.primary) || BOARD_ACCENT;
@@ -9996,8 +10060,8 @@ export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, sa
   const label = { primary: "Main", secondary: "Second" };
   const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
   return (
-    <div className="mt-5">
-      <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team colours</div>
+    <div className={title ? "mt-5" : "mt-2"}>
+      {title && <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">{title}</div>}
       {/* Live preview: main colour like a jersey, second colour as the trim */}
       <div
         aria-hidden="true"
@@ -10005,7 +10069,7 @@ export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, sa
         className="mb-3"
       >
         <div style={{ color: inkFor(main), fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.04em" }} className="px-4 pt-3 pb-2 uppercase truncate">
-          {teamName || "Your team"}
+          {teamName || ownerWord.replace("your", "Your")}
         </div>
         <div style={{ height: 8, background: second || "transparent", borderTop: second ? "none" : "1px dashed " + inkFor(main) + "55" }} />
       </div>
@@ -10024,7 +10088,7 @@ export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, sa
             >
               <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
               <span className="min-w-0">
-                <span style={{ fontWeight: 600, fontSize: 15 }} className="block">{label[w] + " colour"}</span>
+                <span style={{ fontWeight: 600, fontSize: 15 }} className="block">{label[w]}</span>
                 <span style={{ color: C.chalkDim, fontSize: 12 }} className="block truncate">{w === "primary" && !sw ? "Gold (default)" : nameOf(sw)}</span>
               </span>
             </button>
@@ -10081,9 +10145,9 @@ export function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, sa
           : saveState === "error"
             ? <span style={{ color: "#FF7B7B" }}>{error}</span>
             : saveState === "saved"
-              ? "Saved to your team."
+              ? "Saved to " + ownerWord + "."
               : which === "primary"
-                ? "The main colour is used across the app for your team."
+                ? "The main colour is used across the app for " + ownerWord + "."
                 : "The second colour is the trim beside your main colour."}
       </div>
     </div>
