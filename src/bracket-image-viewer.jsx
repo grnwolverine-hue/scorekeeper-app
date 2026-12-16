@@ -5,12 +5,18 @@ import React, { useState, useMemo, useEffect } from "react";
 import { X, Plus, Minus } from "lucide-react";
 import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
 import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
+import { stageList, withStage } from "./lib/tournament-stages.mjs";
 
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
+// view: "rr" | "elim" (one stage) | "fields" (every stage by field) | "bracket" (whatever bracketType holds)
 export function bracketImage(tournament, results, schedule, view = "bracket") {
+  const stages = stageList(tournament);
+  const st = stages.find((x) => x.key === view);
+  if (st) tournament = withStage(tournament, st);
   const today = new Date().toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
   return (view === "fields" ? buildFieldScheduleSVG : buildBracketSVG)({
+    stages: view === "fields" ? stages : undefined,
     type: tournament.bracketType,
     data: tournament.bracketData,
     results: results || {},
@@ -45,7 +51,11 @@ export function svgToPngBlob({ svg, width, height }) {
 
 export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [zoom, setZoom] = useState(1);
-  const [view, setView] = useState("bracket"); // bracket | fields (schedule by field)
+  const stages = stageList(tournament);
+  const [view, setView] = useState(() => {
+    const st = stages.find((x) => x.type === tournament.bracketType);
+    return st ? st.key : stages[0] ? stages[0].key : "bracket";
+  }); // rr | elim | fields
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   // Landscape = full screen (Jamie, Dec 15): only the picture, fitted to the screen, and the browser's
@@ -93,7 +103,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
     setStatus(null);
     try {
       const blob = await svgToPngBlob(built);
-      const name = `${fileSafe(tournament.name)}-${view === "fields" ? "schedule" : "bracket"}.png`;
+      const name = `${fileSafe(tournament.name)}-${view === "fields" ? "schedule" : view === "rr" ? "round-robin" : "bracket"}.png`;
       const file = typeof File === "function" ? new File([blob], name, { type: "image/png" }) : null;
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
@@ -161,7 +171,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
       </div>
       <div className="flex gap-2 px-3 pt-2">
         {[
-          ["bracket", "Bracket"],
+          ...(stages.length ? stages.map((x) => [x.key, x.key === "rr" ? "Round robin" : "Playoffs"]) : [["bracket", "Bracket"]]),
           ["fields", "By field"],
         ].map(([k, label]) => (
           <button

@@ -742,14 +742,20 @@ const fmtClock = (when) => {
   return s ? s.slice(4) : "";
 };
 
-export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "" }) {
-  if (!data || !FORMAT_NAMES[type]) throw new Error("No bracket to draw yet.");
-  const games = gameIndex(type, data);
+// stages: [{type, data}] to show the round robin and the playoffs together (defaults to the one type/data)
+export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "" }) {
+  const parts = (stages && stages.length ? stages : [{ type, data }]).filter((p) => p && p.data && FORMAT_NAMES[p.type]);
+  if (!parts.length) throw new Error("No bracket to draw yet.");
   SEED = {};
-  (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
-  const sched = computeSchedule(type, data, schedule || {}, gameLengthMin, day);
-  const umpMap = computeUmps(type, data, sched, results, umps, schedule || {}, gameLengthMin);
-  const list = allBracketGames(type, data).filter((g) => sched[g.key] && sched[g.key].when);
+  parts.forEach((p) => (Array.isArray(p.data.seeds) ? p.data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1)));
+  const sched = {}, umpMap = {}, info = {};
+  parts.forEach((p) => {
+    const sc = computeSchedule(p.type, p.data, schedule || {}, gameLengthMin, day);
+    Object.assign(sched, sc);
+    Object.assign(umpMap, computeUmps(p.type, p.data, sc, results, umps, schedule || {}, gameLengthMin));
+    allBracketGames(p.type, p.data).forEach((g) => (info[g.key] = { ...g, stage: p }));
+  });
+  const list = Object.values(info).filter((g) => sched[g.key] && sched[g.key].when);
   if (!list.length) throw new Error("No game times yet. Set the first games' times in Game times & scores.");
   const fields = [...new Set(list.map((g) => sched[g.key].field || ""))].sort(fieldSort);
   const days = [...new Set(list.map((g) => sched[g.key].when.slice(0, 10)))].sort();
@@ -770,7 +776,7 @@ export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {},
       rows.forEach((g, i) => {
         const sc = sched[g.key];
         const ry = y + 10 + i * ROW;
-        const sides = gameSides(type, data, g.key, results);
+        const sides = gameSides(g.stage.type, g.stage.data, g.key, results);
         const r = results[g.key];
         anyChanged = anyChanged || sc.changed;
         body += `<rect x="${x}" y="${ry}" width="${COL}" height="${ROW - 6}" rx="8" fill="${C.card}" stroke="${sc.changed ? LATE_COLOUR : C.border}"${sc.changed ? ' stroke-width="1.5"' : ""}/>`;
@@ -781,7 +787,7 @@ export function buildFieldScheduleSVG({ type, data, results = {}, schedule = {},
         const sep = sides && sides.kind === "rr" ? "@" : "vs";
         let score = "";
         if (r) score = sides && sides.kind === "rr" ? `${r.scoreAway ?? ""}–${r.scoreHome ?? ""}` : `${r.scoreA ?? (r.winner === "A" ? "W" : "L")}–${r.scoreB ?? (r.winner === "B" ? "W" : "L")}`;
-        const ifNeeded = data.bracketReset && data.bracketReset.id === g.key;
+        const ifNeeded = g.stage.data.bracketReset && g.stage.data.bracketReset.id === g.key;
         if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">if needed</text>`;
         body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
         if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;

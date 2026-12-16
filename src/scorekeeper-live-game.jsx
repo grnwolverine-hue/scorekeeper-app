@@ -43,6 +43,7 @@ import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
+import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
@@ -7753,12 +7754,15 @@ function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowed
   );
 }
 
-function TournamentDashboard({ tournamentId, authUser, onBack }) {
+export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [tournament, setTournament] = useState(null);
   const [codes, setCodes] = useState([]); // [{index, teamId, teamName}]
   const [loading, setLoading] = useState(true);
   const [copiedIndex, setCopiedIndex] = useState(null);
-  const [format, setFormat] = useState("roundRobin");
+  const [format, setFormat] = useState("roundRobin"); // legacy, unused since the stage tabs (Dec 15)
+  const [stageTab, setStageTab] = useState(null); // "rr" | "elim"
+  const [elimFormat, setElimFormat] = useState("doubleElim");
+  const dashResults = useTournamentMap(tournamentId, "gameResults", true);
   const [roundsWanted, setRoundsWanted] = useState("");
   const [poolCount, setPoolCount] = useState("1");
   const [busy, setBusy] = useState(false);
@@ -7900,74 +7904,70 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
     }
   }
 
-  async function generateBracket() {
+  // Stage tabs (Dec 15): generate the round robin and the playoffs separately. Each can be generated
+  // MAX_GENERATIONS times in all, then only edited. Playoff seeds come from the round robin standings.
+  async function generateStage(key) {
     setError(null);
-    if (allSlotNames.length < 2) {
+    const cur = stagesOf(tournament)[key];
+    const used = cur ? cur.generations : 0;
+    if (used >= MAX_GENERATIONS) {
+      setError("This one can't be made again. Use Edit to change teams or matchups.");
+      return;
+    }
+    const st = stagesOf(tournament);
+    const names = key === "elim" && st.rr ? seedsFromRoundRobin(st.rr.type, st.rr.data, dashResults).seeds : allSlotNames;
+    if (names.length < 2) {
       setError("Need at least 2 purchased team slots before a bracket can be generated.");
       return;
     }
+    let bracketData;
+    let bracketType;
+    if (key === "rr") {
+      const pools = parseInt(poolCount, 10) || 1;
+      if (pools > 1) {
+        if (pools > Math.floor(names.length / 2)) {
+          setError(`Too many pools for ${names.length} teams — each pool needs at least 2 teams.`);
+          return;
+        }
+        bracketData = { ...generatePooledRoundRobin(names, pools), seeds: [...names] };
+        bracketType = "roundRobinPools";
+      } else {
+        // Firestore rejects an array whose elements are themselves arrays, so each round is wrapped in an
+        // object ({round, games}). Fewer rounds than a full cycle is allowed (see the "games per team" summary).
+        const rawRounds = generateRoundRobin(names);
+        const n = names.length;
+        const maxRounds = n % 2 === 0 ? n - 1 : n;
+        const wanted = roundsWanted.trim() === "" ? maxRounds : parseInt(roundsWanted, 10);
+        if (!wanted || wanted < 1 || wanted > maxRounds) {
+          setError(`Rounds must be between 1 and ${maxRounds} for ${n} purchased team slots.`);
+          return;
+        }
+        bracketData = { rounds: rawRounds.slice(0, wanted).map((r, i) => ({ round: i + 1, games: r.games })), seeds: [...names] };
+        bracketType = "roundRobin";
+      }
+    } else {
+      bracketType = elimFormat;
+      bracketData = elimFormat === "singleElim" ? generateSingleElim(names) : generateDoubleElim(names);
+      if (!bracketData.seeds) bracketData.seeds = [...names];
+    }
+    // scores belong to the old draw of THIS stage: warn, then clear them (game times stay on the game keys)
+    const oldKeys = cur ? new Set(allBracketGames(cur.type, cur.data).map((g) => g.key)) : new Set();
+    const oldScores = Object.keys(dashResults).filter((k) => oldKeys.has(k));
+    const left = MAX_GENERATIONS - used - 1;
+    if (cur) {
+      const ok = window.confirm(
+        `Make this ${key === "rr" ? "round robin" : "playoff bracket"} again?` +
+          (oldScores.length ? ` Its ${oldScores.length} score${oldScores.length === 1 ? "" : "s"} will be cleared.` : "") +
+          (left > 0 ? ` You can make it ${left} more time${left === 1 ? "" : "s"} after this.` : " This is the last time: after this it can only be edited.")
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     try {
-      let bracketData;
-      let bracketType = format;
-      if (format === "roundRobin") {
-        const pools = parseInt(poolCount, 10) || 1;
-        if (pools > 1) {
-          if (pools > Math.floor(allSlotNames.length / 2)) {
-            setError(`Too many pools for ${allSlotNames.length} teams — each pool needs at least 2 teams.`);
-            setBusy(false);
-            return;
-          }
-          bracketData = { ...generatePooledRoundRobin(allSlotNames, pools), seeds: [...allSlotNames] };
-          bracketType = "roundRobinPools";
-        } else {
-          // Firestore rejects an array whose elements are themselves arrays,
-          // so each round gets wrapped in an object before storage, the same
-          // shape single/double elim already use ({round, games: [...]}).
-          const rawRounds = generateRoundRobin(allSlotNames);
-          // A full cycle (everyone plays everyone once) needs n-1 rounds for
-          // an even team count, or n rounds for odd (one extra round to work
-          // the rotating bye in evenly). The organizer can ask for fewer —
-          // truncating to the first K rounds is always safe (no repeated
-          // matchups, since the full schedule never repeats one either), but
-          // with an odd team count some teams may end up with one fewer game
-          // than others if their bye happened to fall inside the selected
-          // window — the "games per team" summary shows this directly rather
-          // than hiding it.
-          const n = allSlotNames.length;
-          const maxRounds = n % 2 === 0 ? n - 1 : n;
-          const wanted = roundsWanted.trim() === "" ? maxRounds : parseInt(roundsWanted, 10);
-          if (!wanted || wanted < 1 || wanted > maxRounds) {
-            setError(`Rounds must be between 1 and ${maxRounds} for ${n} purchased team slots.`);
-            setBusy(false);
-            return;
-          }
-          const truncated = rawRounds.slice(0, wanted);
-          bracketData = { rounds: truncated.map((r, i) => ({ round: i + 1, games: r.games })), seeds: [...allSlotNames] };
-        }
-      } else if (format === "singleElim") {
-        bracketData = generateSingleElim(allSlotNames);
-      } else {
-        bracketData = generateDoubleElim(allSlotNames);
-      }
-      // Dec 15: scores belong to the old draw, so regenerating clears them (after a warning). Game times stay:
-      // they're tied to game numbers, which are the time slots.
-      if (tournament && tournament.bracketData) {
-        const old = await getDocs(collection(db, "tournaments", tournamentId, "gameResults"));
-        if (!old.empty) {
-          const ok = window.confirm(
-            `This bracket has ${old.size} score${old.size === 1 ? "" : "s"} entered. A new bracket clears them (game times stay on the same game numbers). Make a new bracket?`
-          );
-          if (!ok) {
-            setBusy(false);
-            return;
-          }
-          await Promise.all(old.docs.map((d) => deleteDoc(doc(db, "tournaments", tournamentId, "gameResults", d.id))));
-        }
-      }
-      // mergeFields (Dec 15): replace bracketData whole. A plain merge kept the old format's pieces inside it
-      // (e.g. pools left behind after switching to double elimination).
-      await setDoc(doc(db, "tournaments", tournamentId), { bracketType, bracketData }, { mergeFields: ["bracketType", "bracketData"] });
+      await Promise.all(oldScores.map((k) => deleteDoc(doc(db, "tournaments", tournamentId, "gameResults", k))));
+      const patch = stagePatch(tournament, key, bracketType, bracketData, used + 1);
+      // mergeFields: replace each bracket whole (a plain merge kept the old format's pieces inside it)
+      await setDoc(doc(db, "tournaments", tournamentId), patch, { mergeFields: Object.keys(patch) });
       await load();
     } catch (err) {
       console.error("Bracket generation failed:", err);
@@ -7976,6 +7976,22 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
       setBusy(false);
     }
   }
+
+  // Edits after generating (rename a seed, swap seeds, swap places): same generation count.
+  async function saveStageEdit(key, data) {
+    setError(null);
+    const cur = stagesOf(tournament)[key];
+    if (!cur) return;
+    try {
+      const patch = stagePatch(tournament, key, cur.type, data, cur.generations);
+      await setDoc(doc(db, "tournaments", tournamentId), patch, { mergeFields: Object.keys(patch) });
+      setTournament((t) => ({ ...t, ...patch }));
+    } catch (err) {
+      console.error("Bracket edit failed:", err);
+      setError("Couldn't save that change. Try again.");
+    }
+  }
+
 
   return (
     <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
@@ -8141,7 +8157,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </Card>
 
         <Card>
-          <Eyebrow>Generate bracket</Eyebrow>
+          <Eyebrow>Seeds</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             Seeds are listed best first. Seed 1 gets the easiest first game in a bracket, and pools are filled
             so each pool gets a fair mix of seeds. Needs at least 2 team slots.
@@ -8188,23 +8204,44 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
               )}
             </div>
           )}
-          <select
-            value={format}
-            onChange={(e) => setFormat(e.target.value)}
-            style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-            className="w-full rounded-xl px-3.5 py-3 text-base outline-none mb-2"
-          >
-            <option value="roundRobin" style={{ background: C.surface }}>
-              Round robin pool
-            </option>
-            <option value="singleElim" style={{ background: C.surface }}>
-              Single elimination
-            </option>
-            <option value="doubleElim" style={{ background: C.surface }}>
-              Double elimination
-            </option>
-          </select>
-          {format === "roundRobin" && allSlotNames.length >= 4 && (
+          {codes.length < activeSlotIndices.length && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+              {activeSlotIndices.length - codes.length} slot{activeSlotIndices.length - codes.length === 1 ? "" : "s"} not
+              redeemed yet — the bracket will show "Team #" placeholders for those until a real team joins.
+            </div>
+          )}
+        </Card>
+
+        {/* Stage tabs (Dec 15): round robin and playoffs, each generated in its own tab. */}
+        {(() => {
+          const st = stagesOf(tournament);
+          const tab = stageTab || (st.elim && !st.rr ? "elim" : "rr");
+          const cur = st[tab];
+          const used = cur ? cur.generations : 0;
+          const left = MAX_GENERATIONS - used;
+          const tabBtn = (k, label, has) => (
+            <button
+              key={k}
+              onClick={() => setStageTab(k)}
+              style={tab === k ? { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" } : { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" }}
+              className="flex-1 rounded-xl py-3 text-sm font-semibold"
+            >
+              {label}
+              {has ? " ✓" : ""}
+            </button>
+          );
+          const rrSeeds = tab === "elim" && st.rr ? seedsFromRoundRobin(st.rr.type, st.rr.data, dashResults) : null;
+          return (
+            <>
+              <div className="flex gap-2">
+                {tabBtn("rr", "Round robin", !!st.rr)}
+                {tabBtn("elim", "Playoffs", !!st.elim)}
+              </div>
+              <Card>
+                <Eyebrow>{tab === "rr" ? "Round robin" : "Playoff bracket"}</Eyebrow>
+                {tab === "rr" && left > 0 && (
+                  <div className="mt-2">
+          {allSlotNames.length >= 4 && (
             <div className="mb-2">
               <select
                 value={poolCount}
@@ -8226,7 +8263,7 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
               )}
             </div>
           )}
-          {format === "roundRobin" && parseInt(poolCount, 10) <= 1 && allSlotNames.length >= 2 && (
+          {parseInt(poolCount, 10) <= 1 && allSlotNames.length >= 2 && (
             <div className="mb-2">
               <input
                 type="number"
@@ -8247,39 +8284,84 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
               </div>
             </div>
           )}
-          {codes.length < activeSlotIndices.length && (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-              {activeSlotIndices.length - codes.length} slot{activeSlotIndices.length - codes.length === 1 ? "" : "s"} not
-              redeemed yet — the bracket will show "Team #" placeholders for those until a real team joins.
-            </div>
-          )}
-          {error && (
-            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
-              {error}
-            </div>
-          )}
-          <button
-            onClick={generateBracket}
-            disabled={busy || allSlotNames.length < 2}
-            style={{
-              background: busy || allSlotNames.length < 2 ? C.surfaceAlt : C.gold,
-              color: busy || allSlotNames.length < 2 ? C.chalkDim : INK_ON_GOLD,
-              fontFamily: "Inter",
-            }}
-            className="w-full rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50"
-          >
-            {tournament.bracketData ? "Regenerate bracket" : "Generate bracket"}
-          </button>
-          {seedsChanged && (
-            <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs mt-2">
-              The seeds or team names have changed since this bracket was made. Regenerate it to use the new order.
-            </div>
-          )}
-        </Card>
-
-        {tournament.bracketData && <BracketImageButton tournament={tournament} />}
-        {tournament.bracketData && <TournamentGameTimes tournament={tournament} onLength={(n) => setTournament((t) => ({ ...t, gameLengthMin: n }))} onDay={(patch) => setTournament((t) => ({ ...t, ...patch }))} />}
-        {tournament.bracketData && <TournamentBracketView type={tournament.bracketType} data={tournament.bracketData} />}
+                  </div>
+                )}
+                {tab === "elim" && left > 0 && (
+                  <div className="mt-2">
+                    <div className="flex gap-2 mb-2">
+                      {[
+                        ["singleElim", "Single elimination"],
+                        ["doubleElim", "Double elimination"],
+                      ].map(([k, label]) => (
+                        <button
+                          key={k}
+                          onClick={() => setElimFormat(k)}
+                          style={elimFormat === k ? { background: C.goldCard, color: C.gold, border: "1px solid " + C.goldEdge, fontFamily: "Inter" } : { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" }}
+                          className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+                      {rrSeeds
+                        ? `Seeded from the round robin standings (${rrSeeds.played} of ${rrSeeds.total} games scored${rrSeeds.played < rrSeeds.total ? " — finish the round robin first for the real order" : ""}): ${rrSeeds.seeds.map((n, i) => `${i + 1}. ${n}`).join(", ")}`
+                        : "No round robin, so the seed list above is used."}
+                    </div>
+                  </div>
+                )}
+                {error && (
+                  <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
+                    {error}
+                  </div>
+                )}
+                {left > 0 ? (
+                  <>
+                    <button
+                      onClick={() => generateStage(tab)}
+                      disabled={busy || allSlotNames.length < 2}
+                      style={{
+                        background: busy ? C.surfaceAlt : C.gold,
+                        color: busy ? C.chalkDim : INK_ON_GOLD,
+                        fontFamily: "Inter",
+                        width: `${Math.max(34, (left / MAX_GENERATIONS) * 100)}%`,
+                        transition: "width 300ms",
+                      }}
+                      className="rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50 block"
+                    >
+                      {cur ? `Make again (${left} left)` : tab === "rr" ? "Generate round robin" : "Generate playoffs"}
+                    </button>
+                    {/* life bar: one block per time it can be made */}
+                    <div className="flex gap-1 mt-1.5" aria-label={`${left} of ${MAX_GENERATIONS} left`}>
+                      {Array.from({ length: MAX_GENERATIONS }, (_, i) => (
+                        <div key={i} style={{ background: i < left ? C.gold : C.border, height: 4 }} className="flex-1 rounded" />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
+                    This bracket has been made {MAX_GENERATIONS} times, so it can only be edited now.
+                  </div>
+                )}
+                {cur && seedsChanged && tab === "rr" && (
+                  <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs mt-2">
+                    Team names have changed since this was made. Use Edit to put the new names in.
+                  </div>
+                )}
+              </Card>
+              {cur && <StageEditor stage={cur} results={dashResults} onSave={(data) => saveStageEdit(tab, data)} />}
+              {cur && <BracketImageButton tournament={withStage(tournament, cur)} />}
+              {cur && (
+                <TournamentGameTimes
+                  tournament={withStage(tournament, cur)}
+                  onLength={(n) => setTournament((t) => ({ ...t, gameLengthMin: n }))}
+                  onDay={(patch) => setTournament((t) => ({ ...t, ...patch }))}
+                />
+              )}
+              {cur && <TournamentBracketView type={cur.type} data={cur.data} />}
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -8287,6 +8369,133 @@ function TournamentDashboard({ tournamentId, authUser, onBack }) {
 
 // "Bracket image" button (Dec 15, 2026): opens the bracket as a picture, full screen, with live results
 // from tournaments/{id}/gameResults while it's open. Save or share it as a PNG from there.
+// Edit a generated bracket (Dec 15): put a new name in a seed, swap two seeds, or swap two teams' places
+// (games / pools) while each keeps its seed. Teams that already have a score can't be changed.
+function StageEditor({ stage, results, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(null);
+  const [second, setSecond] = useState(null);
+  const [renaming, setRenaming] = useState(null);
+  const [newName, setNewName] = useState("");
+  const [msg, setMsg] = useState(null);
+  const teams = stageTeams(stage.type, stage.data);
+  const seeds = Array.isArray(stage.data.seeds) ? stage.data.seeds : [];
+  const locked = teamsWithResults(stage.type, stage.data, results);
+  const seedNo = (t) => {
+    const i = seeds.indexOf(t);
+    return i < 0 ? "" : i + 1;
+  };
+  const tap = (t) => {
+    setMsg(null);
+    if (locked.has(t)) return setMsg(`${t} already has a score in this bracket, so it can't be moved.`);
+    if (!picked || picked === t) {
+      setPicked(picked === t ? null : t);
+      setSecond(null);
+      return;
+    }
+    setSecond(t);
+  };
+  const doSwap = async (withSeeds) => {
+    await onSave(swapTeams(stage.data, picked, second, withSeeds));
+    setPicked(null);
+    setSecond(null);
+  };
+  const doRename = async () => {
+    const n = newName.trim();
+    if (!n) return;
+    if (teams.includes(n)) return setMsg(`${n} is already in this bracket.`);
+    await onSave(renameTeam(stage.data, renaming, n));
+    setRenaming(null);
+    setNewName("");
+  };
+  const small = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
+  return (
+    <Card>
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between" style={{ fontFamily: "Inter" }}>
+        <div className="text-left">
+          <div style={{ color: C.chalk }} className="text-sm font-semibold">
+            Edit teams &amp; matchups
+          </div>
+          <div style={{ color: C.chalkDim }} className="text-xs">
+            Rename a seed, swap two seeds, or swap two teams' games
+          </div>
+        </div>
+        {open ? <ChevronUp size={18} style={{ color: C.chalkDim }} /> : <ChevronDown size={18} style={{ color: C.chalkDim }} />}
+      </button>
+      {open && (
+        <div className="mt-3" style={{ fontFamily: "Inter" }}>
+          <div style={{ color: C.chalkDim }} className="text-xs mb-2">
+            Tap one team, then another. Tap the pencil to change a name.
+          </div>
+          {msg && (
+            <div style={{ color: C.gold }} className="text-xs mb-2">
+              {msg}
+            </div>
+          )}
+          {picked && second && (
+            <div className="flex gap-2 mb-2">
+              <button onClick={() => doSwap(true)} style={{ background: C.gold, color: INK_ON_GOLD }} className="flex-1 rounded-lg py-2 text-xs font-semibold">
+                Swap seeds
+              </button>
+              <button onClick={() => doSwap(false)} style={small} className="flex-1 rounded-lg py-2 text-xs font-semibold">
+                Swap games (keep seeds)
+              </button>
+              <button onClick={() => (setPicked(null), setSecond(null))} style={small} className="rounded-lg px-2 text-xs">
+                Cancel
+              </button>
+            </div>
+          )}
+          <div className="flex flex-col gap-1">
+            {teams.map((t) => (
+              <div key={t} className="flex items-center gap-2">
+                <span style={{ color: C.gold, fontFamily: "IBM Plex Mono" }} className="text-xs w-6 text-right shrink-0">
+                  {seedNo(t)}
+                </span>
+                {renaming === t ? (
+                  <>
+                    <input
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      autoFocus
+                      style={{ background: C.surface, color: C.chalk, border: "1px solid " + C.border }}
+                      className="flex-1 rounded-lg px-2 py-1.5 text-sm outline-none"
+                      aria-label={`New name for ${t}`}
+                    />
+                    <button onClick={doRename} style={{ background: C.gold, color: INK_ON_GOLD }} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold">
+                      Save
+                    </button>
+                    <button onClick={() => setRenaming(null)} style={small} className="rounded-lg px-2 py-1.5 text-xs">
+                      ✕
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => tap(t)}
+                      style={{
+                        background: picked === t || second === t ? C.goldCard : C.surfaceAlt,
+                        color: locked.has(t) ? C.chalkDim : C.chalk,
+                        border: "1px solid " + (picked === t || second === t ? C.goldEdge : C.border),
+                      }}
+                      className="flex-1 text-left rounded-lg px-2.5 py-1.5 text-sm truncate"
+                    >
+                      {t}
+                      {locked.has(t) ? " · scored" : ""}
+                    </button>
+                    <button onClick={() => (setRenaming(t), setNewName(t), setMsg(null))} style={{ color: C.chalkDim }} className="p-1.5" aria-label={`Rename ${t}`}>
+                      <Pencil size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 // Live map of a tournament subcollection (gameResults or schedule), keyed by doc id. Best effort.
 function useTournamentMap(tournamentId, sub, enabled = true) {
   const [map, setMap] = useState({});
@@ -12431,11 +12640,12 @@ export default function App() {
                         const tSnap = await getDoc(doc(db, "tournaments", id));
                         const td = tSnap.exists() ? tSnap.data() : {};
                         level = td.level || null;
-                        if (td.bracketData && td.bracketType) {
+                        const stages = stageList(td);
+                        if (stages.length) {
                           const rs = await getDocs(collection(db, "tournaments", id, "gameResults"));
                           const results = {};
                           rs.docs.forEach((d) => (results[d.id] = d.data()));
-                          setTourBracket({ type: td.bracketType, data: td.bracketData, results });
+                          setTourBracket({ stages, results });
                         }
                       } catch (err) {
                         console.error("Tournament level lookup failed:", err);
@@ -12459,12 +12669,15 @@ export default function App() {
                   </div>
                   {ratingTournament && tourBracket && (() => {
                     // Which bracket game is this? The score is sent to the bracket when the game ends.
-                    const mine = openGamesFor(tourBracket.type, tourBracket.data, tourBracket.results, ourTeamName);
-                    const list = mine.length ? mine : openGamesFor(tourBracket.type, tourBracket.data, tourBracket.results, "");
+                    // every open game across the round robin and the playoffs
+                    const across = (name) => tourBracket.stages.flatMap((stg) => openGamesFor(stg.type, stg.data, tourBracket.results, name).map((g) => ({ ...g, stg })));
+                    const mine = across(ourTeamName);
+                    const list = mine.length ? mine : across("");
                     const bg = ratingTournament.bracketGame || null;
                     const pick = (key, ourSide) => {
                       if (!key) return setRatingTournament({ ...ratingTournament, bracketGame: null });
-                      const sides = gameSides(tourBracket.type, tourBracket.data, key, tourBracket.results);
+                      const stg = (list.find((g) => g.key === key) || {}).stg || tourBracket.stages[0];
+                      const sides = gameSides(stg.type, stg.data, key, tourBracket.results);
                       const nm = (ourTeamName || "").trim().toLowerCase();
                       const auto = String(sides.first).trim().toLowerCase() === nm ? "first" : String(sides.second).trim().toLowerCase() === nm ? "second" : null;
                       setRatingTournament({
