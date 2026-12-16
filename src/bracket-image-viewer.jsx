@@ -6,6 +6,12 @@ import { X, Plus, Minus } from "lucide-react";
 import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
 import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
 import { stageList, withStage } from "./lib/tournament-stages.mjs";
+import { resolveTheme, themeVarStyle } from "./lib/theme.mjs";
+import { brandThemeOverrides } from "./lib/brand.mjs";
+
+// The tournament's own colours (Dec 16): the picture and the viewer around it use tournament.brand,
+// whatever screen opened it (a coach's team colours, a player's Basepath colours). None = DiamondHQ gold.
+const tourTheme = (t) => brandThemeOverrides(t && t.brand);
 
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
@@ -26,7 +32,7 @@ export function bracketImage(tournament, results, schedule, view = "bracket") {
     umps: tournament.umps || {},
     title: tournament.name || "Tournament",
     subtitle: `Updated ${today}`,
-    colors: getThemeHex(),
+    colors: resolveTheme(tourTheme(tournament)),
     logoDataUrl: DIAMOND_HQ_PLATE_LOGO,
   });
 }
@@ -133,7 +139,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const btn = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
   if (landscape && src) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[200]" data-testid="bracket-image-viewer" data-landscape="1">
+      <div style={{ ...themeVarStyle(tourTheme(tournament)), background: C.bg }} className="fixed inset-0 z-[200]" data-testid="bracket-image-viewer" data-landscape="1">
         <div className="w-full h-full overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
           <img
             src={src}
@@ -149,7 +155,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
     );
   }
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
+    <div style={{ ...themeVarStyle(tourTheme(tournament)), background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
       <div style={{ borderBottom: "1px solid " + C.border }} className="flex items-center gap-2 px-3 py-2">
         <button onClick={onClose} style={btn} className="rounded-lg p-2" aria-label="Close">
           <X size={18} />
