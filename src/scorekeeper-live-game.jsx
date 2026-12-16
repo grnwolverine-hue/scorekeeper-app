@@ -44,7 +44,7 @@ import * as LOC from "./lib/locations/loc-app.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
-import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam } from "./lib/passes.mjs";
+import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
@@ -3318,19 +3318,9 @@ function TeamAccessPanel({ teamId, myTeamRole, myUid }) {
 // Step 3c (Dec 15): the manager picks which of their teams their Coach pass covers (2 on Core, 5 on Pro).
 // Writes only teamIds on users/{uid}/public/coachPass; the rules cap the count by tier.
 // Only teams this person manages are listed: covering someone else's team wouldn't unlock it.
-function CoachPassTeamsCard({ myUid, teams }) {
-  const [card, setCard] = useState(undefined); // undefined = loading, null = no pass
+function CoachPassTeamsCard({ myUid, teams, card, setCard }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    getDoc(doc(db, "users", myUid, "public", "coachPass"))
-      .then((snap) => !cancelled && setCard(snap.exists() ? snap.data() : null))
-      .catch(() => !cancelled && setCard(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [myUid]);
   if (!card) return null;
   const managed = teams.filter((t) => t.managerUid === myUid);
   if (managed.length === 0) return null;
@@ -9831,14 +9821,18 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
         setMyLeagueId(data.leagueId);
       } else {
         setNeedsLeagueSetup(true);
+        // Step 3d: an active league pass on the account also lets them create a league (the rules allow
+        // either since step 1). The old allowlist entry still works during the switch.
+        const leaguePass = leaguePassActive(data.passes);
         getDoc(doc(db, "allowlist", authUser.email))
           .then((snap) => {
             if (cancelled) return;
-            setCanCreateLeague(snap.exists());
+            setCanCreateLeague(snap.exists() || leaguePass);
             if (snap.exists()) setAllowedLeagueTeamCount(snap.data().teamCount || null);
+            else if (leaguePass) setAllowedLeagueTeamCount(Number(data.passes.league.teamCount) || null);
           })
           .catch(() => {
-            if (!cancelled) setCanCreateLeague(false);
+            if (!cancelled) setCanCreateLeague(leaguePass);
           });
       }
       setResolved(true);
@@ -10330,6 +10324,24 @@ export default function App() {
   const MAX_TEAM_MEMBERS = 4;
   const [myTeamIds, setMyTeamIds] = useState([]); // every team this account belongs to
   const [myTeamsList, setMyTeamsList] = useState([]); // [{id, name}] for the switcher, names fetched lazily
+  // This person's own Coach pass card (step 3c/3d): drives "My coach pass" and whether they can add a team.
+  const [myCoachCard, setMyCoachCard] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setMyCoachCard(null);
+    const uid = authUser && authUser.uid;
+    if (!uid) return undefined;
+    getDoc(doc(db, "users", uid, "public", "coachPass"))
+      .then((snap) => !cancelled && setMyCoachCard(snap.exists() ? snap.data() : null))
+      .catch(() => !cancelled && setMyCoachCard(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+  // Room for another team on their pass: Core 2, Pro 5, counting the teams they manage.
+  const coachPassHasRoom =
+    !!myCoachCard && passActive(myCoachCard) &&
+    myTeamsList.filter((t) => authUser && t.managerUid === authUser.uid).length < coachTeamLimit(myCoachCard.tier);
   const [showAddTeam, setShowAddTeam] = useState(false); // reuses TeamSetupScreen outside the first-run gate
   const [teamLeagueId, setTeamLeagueId] = useState(null);
   const [registeredTournaments, setRegisteredTournaments] = useState([]); // [{id,name}] this team joined by code
@@ -12869,7 +12881,7 @@ export default function App() {
             )}
             {authUser && <NotificationOptIn myUid={authUser.uid} />}
             {authUser && teamId && <TeamAccessPanel teamId={teamId} myTeamRole={myTeamRole} myUid={authUser.uid} />}
-            {authUser && myTeamsList.length > 0 && <CoachPassTeamsCard myUid={authUser.uid} teams={myTeamsList} />}
+            {authUser && myTeamsList.length > 0 && <CoachPassTeamsCard myUid={authUser.uid} teams={myTeamsList} card={myCoachCard} setCard={setMyCoachCard} />}
 {authUser && myTeamsList.length > 0 && (
                 <Card>
                   <Eyebrow>My teams</Eyebrow>
@@ -12909,7 +12921,7 @@ export default function App() {
                   {hasActiveSubscription(
                     { enforcementEnabled, subscriptionTier: mySubscriptionTier, subscriptionStatus: mySubscriptionStatus, promoExpiresAt: myPromoExpiresAt },
                     "pro"
-                  ) ? (
+                  ) || coachPassHasRoom ? (
                     <button
                       onClick={() => setShowAddTeam(true)}
                       style={{ color: C.gold, fontFamily: "Inter" }}
@@ -12919,7 +12931,7 @@ export default function App() {
                     </button>
                   ) : (
                     <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
-                      Running more than one team needs a Pro subscription — contact us to upgrade.
+                      {myCoachCard && passActive(myCoachCard) ? "Your coach pass covers " + coachTeamLimit(myCoachCard.tier) + " teams" + (myCoachCard.tier === "pro" ? ", and you've reached that. Contact us if you need more." : ". Coach Pro covers 5 — contact us to upgrade.") : "Running more than one team needs a coach pass — contact us to upgrade."}
                     </div>
                   )}
                 </Card>
