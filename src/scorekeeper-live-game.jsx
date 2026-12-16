@@ -7935,7 +7935,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
   );
 }
 
-export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowedTeamCount }) {
+export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, allowedTeamCount, canCreate = true, justPaid = false }) {
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -7955,6 +7955,14 @@ export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, 
 
   useEffect(() => {
     loadTournaments();
+    // Back from paying (Dec 16): the webhook may still be creating the tournament, so look again shortly.
+    if (!justPaid) return undefined;
+    const a = setTimeout(loadTournaments, 3000);
+    const b = setTimeout(loadTournaments, 8000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
   }, [authUser.uid]);
 
   async function handleCreate() {
@@ -8102,7 +8110,7 @@ export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, 
               </button>
             </div>
           </Card>
-        ) : (
+        ) : canCreate ? (
           <button
             onClick={() => setShowCreate(true)}
             style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter", border: `1px solid ${C.line}` }}
@@ -8110,7 +8118,7 @@ export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, 
           >
             + Create a tournament
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -9947,6 +9955,8 @@ function SignedInAsScreen({ email, roleLabel, onContinue, onSwitch, onBack }) {
 function TournamentModeRoot({
   authUser,
   entryMode,
+  initialTournamentId = null,
+  justPaid = false,
   onExit,
   onStartTournamentCheckout,
   tournamentCheckoutBusy,
@@ -9955,7 +9965,10 @@ function TournamentModeRoot({
   // Tournament mode is DiamondHQ gold, not the coach's team colour (Jamie, Dec 16). A tournament's own
   // colours (TournamentDashboard, priority 3) win while it's open.
   useBrand(null, 2);
-  const [selectedTournamentId, setSelectedTournamentId] = useState(null);
+  const [selectedTournamentId, setSelectedTournamentId] = useState(initialTournamentId);
+  // A league manager who hosted a tournament owns it without a tournament purchase (Dec 16): they still get
+  // My Tournaments, just without "Create a tournament".
+  const [ownsTournaments, setOwnsTournaments] = useState(false);
   // Mirrors LeagueModeRoot's canCreateLeague pattern exactly, but against
   // its OWN tournamentAllowlist collection — kept separate from League's
   // allowlist so a Tournament purchase can never accidentally unlock League
@@ -9968,7 +9981,7 @@ function TournamentModeRoot({
   const [allowedTeamCount, setAllowedTeamCount] = useState(null);
   // Already signed in when they tapped the button? Ask before using that account (see SignedInAsScreen).
   // Someone who arrives signed out logs in on the next screen, so there's nothing to confirm.
-  const [accountConfirmed, setAccountConfirmed] = useState(!authUser);
+  const [accountConfirmed, setAccountConfirmed] = useState(!authUser || justPaid);
   // After switching accounts, the coach side of the app still holds the old account's team, so leaving
   // tournament mode reloads to the start screen (same reason signOutAndReset reloads).
   const [switchedAccount, setSwitchedAccount] = useState(false);
@@ -9984,10 +9997,15 @@ function TournamentModeRoot({
   useEffect(() => {
     if (!authUser || entryMode === "join" || selectedTournamentId) return;
     let cancelled = false;
-    getDoc(doc(db, "tournamentAllowlist", authUser.email))
-      .then((snap) => {
+    Promise.all([
+      getDoc(doc(db, "tournamentAllowlist", authUser.email)),
+      getDoc(doc(db, "users", authUser.uid)).catch(() => null),
+    ])
+      .then(([snap, userSnap]) => {
         if (cancelled) return;
-        setCanCreateTournament(snap.exists());
+        const owns = !!(userSnap && userSnap.exists() && (userSnap.data().ownedTournamentIds || []).length);
+        setOwnsTournaments(owns || justPaid);
+        setCanCreateTournament(snap.exists() || owns || justPaid);
         if (snap.exists()) setAllowedTeamCount(snap.data().teamCount || null);
       })
       .catch(() => {
@@ -10054,7 +10072,16 @@ function TournamentModeRoot({
     );
   }
 
-  return <TournamentOrganizerHome authUser={authUser} onSelectTournament={setSelectedTournamentId} onExit={exit} allowedTeamCount={allowedTeamCount} />;
+  return (
+    <TournamentOrganizerHome
+      authUser={authUser}
+      onSelectTournament={setSelectedTournamentId}
+      onExit={exit}
+      allowedTeamCount={allowedTeamCount}
+      canCreate={allowedTeamCount !== null}
+      justPaid={justPaid}
+    />
+  );
 }
 
 function LeagueModeRoot({ authUser, onExit, entryMode }) {
@@ -10306,6 +10333,12 @@ export default function App() {
   // re-trigger it. The actual action waits for authUser to resolve (below),
   // since "coach" behaves differently depending on whether someone's
   // already signed in.
+  // Back from a tournament checkout (Dec 16): ?paid=1&menu=organize[&t=TOURNAMENT_ID] reopens the organizer's
+  // tournaments (that tournament, when given) instead of the start screen.
+  const [returnTournament, setReturnTournament] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("menu") === "organize" ? { id: params.get("t") || null, paid: params.get("paid") === "1" } : null;
+  });
   const [pendingMenuDeepLink, setPendingMenuDeepLink] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     // Tournament invite link (?join=CODE, Dec 15): keep the code until the team has joined, then open
@@ -10319,7 +10352,7 @@ export default function App() {
       }
       return "join";
     }
-    return params.get("menu"); // "coach" | "league" | "tournament" | null
+    return params.get("menu"); // "coach" | "league" | "tournament" | "organize" | null
   });
   useEffect(() => {
     if (!pendingMenuDeepLink) return;
@@ -10339,6 +10372,10 @@ export default function App() {
       setLeagueDropdownOpen(true);
     } else if (pendingMenuDeepLink === "tournament") {
       setTournamentDropdownOpen(true);
+    } else if (pendingMenuDeepLink === "organize") {
+      setTournamentEntryMode("organize");
+      setShowTournamentMode(true);
+      setShowSplash(false);
     } else if (pendingMenuDeepLink === "join") {
       setTournamentEntryMode("join");
       setShowTournamentMode(true);
@@ -12197,12 +12234,15 @@ export default function App() {
       <TournamentModeRoot
         authUser={authUser}
         entryMode={tournamentEntryMode}
+        initialTournamentId={returnTournament ? returnTournament.id : null}
+        justPaid={!!(returnTournament && returnTournament.paid)}
         onStartTournamentCheckout={startTournamentCheckout}
         tournamentCheckoutBusy={tournamentCheckoutBusy}
         tournamentCheckoutError={tournamentCheckoutError}
         onExit={() => {
           setShowTournamentMode(false);
           setTournamentEntryMode(null);
+          setReturnTournament(null);
           setShowSplash(true);
         }}
       />
