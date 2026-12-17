@@ -46,6 +46,7 @@ import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-vie
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
 import { themeVarStyle } from "./lib/theme.mjs";
 import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
+import { accountPassRows } from "./lib/account-home.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
 import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -2938,6 +2939,62 @@ const AUTH_ERROR_MESSAGES = {
 };
 function friendlyAuthError(err) {
   return AUTH_ERROR_MESSAGES[err?.code] || "Something went wrong. Please try again.";
+}
+
+// Account home (Dec 16): the Start screen lists the passes on the signed-in account; each opens its area.
+function AccountHomeCard({ authUser, onOpen }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    if (!authUser || authUser.isAnonymous) return;
+    let cancelled = false;
+    Promise.all([
+      getDoc(doc(db, "users", authUser.uid)),
+      getDoc(doc(db, "users", authUser.uid, "public", "coachPass")).catch(() => null),
+    ])
+      .then(([u, c]) => {
+        if (cancelled) return;
+        const user = u.exists() ? u.data() : {};
+        const card = c && c.exists() ? c.data() : null;
+        const owned = Array.isArray(user.ownedTournamentIds) ? user.ownedTournamentIds.length : 0;
+        setRows(accountPassRows(user, card, { ownedTournaments: owned }));
+      })
+      .catch(() => { if (!cancelled) setRows([]); });
+    return () => { cancelled = true; };
+  }, [authUser]);
+  if (!authUser || authUser.isAnonymous || !rows) return null;
+  if (rows.length === 0) {
+    return (
+      <div style={{ color: C.chalkDim, fontFamily: "Inter", fontSize: 14 }} className="w-full max-w-md text-center mb-4">
+        No passes on this account yet. Pick below to get started.
+      </div>
+    );
+  }
+  return (
+    <div className="w-full max-w-md mb-5">
+      <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase mb-2 px-1">
+        Your passes
+      </div>
+      <div className="flex flex-col gap-2">
+        {rows.map((r) => (
+          <button
+            key={r.area}
+            type="button"
+            onClick={(e) => { e.isTrusted && onOpen(r.area); }}
+            style={{ ...SCREEN_CARD, minHeight: 56, borderRadius: 14, opacity: r.active ? 1 : 0.75 }}
+            className="w-full px-4 py-2 flex items-center justify-between text-left"
+          >
+            <span className="flex flex-col">
+              <span style={{ fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: "#F2F3F5" }}>{r.title}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 13, color: r.active ? "#C9CED6" : "#A9AFBA" }}>
+                {r.active ? r.detail : r.detail + " · tap to renew"}
+              </span>
+            </span>
+            <Chevron dir="right" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 // Core / Pro switch above the coach plans (Stripe step 4, Dec 16).
@@ -10416,7 +10473,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 /* ---------- Team colours (brand step 7): under Team logo in the lineup "Us" tab ---------- */
 // Big preset swatches for the main and second colour, plus a hex box. The main colour becomes the
 // app's accent right away; "Reset to gold" puts the accent back. Saving is done by the parent.
-export { TeamColoursPicker, AuthScreen, CoachPassTeamsCard };
+export { TeamColoursPicker, AuthScreen, CoachPassTeamsCard, AccountHomeCard };
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -12446,6 +12503,17 @@ export default function App() {
                 ? `Signed in as ${authUser.email || "your account"}`
                 : "Not signed in"}
           </div>
+          {authUser && !authUser.isAnonymous && !pendingMenuDeepLink && (
+            <AccountHomeCard
+              authUser={authUser}
+              onOpen={(area) => {
+                if (area === "player") { window.location.href = "./basepath.html"; return; }
+                if (area === "coach") { setPursuingCoachAccess(true); setShowSplash(false); return; }
+                if (area === "league") { setLeagueEntryMode("login"); setShowLeagueMode(true); setShowSplash(false); return; }
+                if (area === "tournament") { setTournamentEntryMode("organize"); setShowTournamentMode(true); setShowSplash(false); }
+              }}
+            />
+          )}
 
           <div className="w-full max-w-md flex flex-col gap-3">
             <button
