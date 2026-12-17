@@ -3359,6 +3359,92 @@ function TeamAccessPanel({ teamId, myTeamRole, myUid }) {
 // Step 3c (Dec 15): the manager picks which of their teams their Coach pass covers (2 on Core, 5 on Pro).
 // Writes only teamIds on users/{uid}/public/coachPass; the rules cap the count by tier.
 // Only teams this person manages are listed: covering someone else's team wouldn't unlock it.
+// Core -> Pro upgrade (Dec 16): changes the same Stripe subscription through the upgradeCoachPass function.
+function CoachProUpgrade({ myUid, card, setCard }) {
+  const [plan, setPlan] = useState(null); // the owner's own passes.coach (user doc is owner-readable)
+  const [step, setStep] = useState("idle"); // idle | confirm | busy | done
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    getDoc(doc(db, "users", myUid))
+      .then((snap) => { if (!cancelled) setPlan((snap.exists() && (snap.data().passes || {}).coach) || null); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [myUid]);
+  if (card.tier === "pro" && step !== "done") return null;
+  if (!passActive(card)) return null;
+  const key = plan && plan.lookupKey;
+  const yearly = key === "coach_yearly";
+  const canUpgrade = !!(plan && plan.stripeSubscriptionId && (key === "coach_monthly" || yearly));
+  const muted = { color: C.chalkDim, fontFamily: "Inter" };
+  if (step === "done") {
+    return <div style={muted} className="text-xs mt-3">You're on Coach Pro. You can now cover up to 5 teams.</div>;
+  }
+  if (!plan) return null;
+  if (!canUpgrade) {
+    return (
+      <div style={muted} className="text-xs mt-3">
+        Need more than 2 teams? Coach Pro covers 5 ($45/mo or $150/yr). Pick it from the coach plans when this pass ends.
+      </div>
+    );
+  }
+  const price = yearly ? "$150/yr" : "$45/mo";
+  async function upgrade() {
+    setStep("busy");
+    setErr(null);
+    try {
+      await httpsCallable(functions, "upgradeCoachPass")({});
+      setCard({ ...card, tier: "pro" });
+      setStep("done");
+    } catch (e) {
+      console.error("Coach Pro upgrade failed:", e);
+      setErr((e && e.message) || "Couldn't upgrade. Try again, or use Manage plan.");
+      setStep("confirm");
+    }
+  }
+  return (
+    <div className="mt-3">
+      {step === "idle" ? (
+        <button
+          type="button"
+          onClick={(e) => { e.isTrusted && setStep("confirm"); }}
+          style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }}
+          className="w-full rounded-xl py-3 text-sm font-bold uppercase tracking-wide"
+        >
+          Move to Coach Pro · 5 teams
+        </button>
+      ) : (
+        <div style={{ background: C.surfaceAlt, border: `1px solid ${C.line}` }} className="rounded-xl p-3">
+          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+            {`Coach Pro is ${price} from your next renewal. Today your card on file is charged the difference for the rest of this ${yearly ? "year" : "month"} of your plan.`}
+          </div>
+          {err && <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs mt-2">{err}</div>}
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              disabled={step === "busy"}
+              onClick={(e) => { e.isTrusted && setStep("idle"); setErr(null); }}
+              style={{ background: "transparent", color: C.chalkDim, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 44 }}
+              className="rounded-xl text-sm font-semibold"
+            >
+              Not now
+            </button>
+            <button
+              type="button"
+              disabled={step === "busy"}
+              onClick={(e) => { e.isTrusted && upgrade(); }}
+              style={{ background: C.gold, color: "#0A0A0A", fontFamily: "Inter", minHeight: 44, opacity: step === "busy" ? 0.6 : 1 }}
+              className="rounded-xl text-sm font-bold"
+            >
+              {step === "busy" ? "Upgrading…" : "Upgrade"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CoachPassTeamsCard({ myUid, teams, card, setCard }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState(null);
@@ -3423,6 +3509,7 @@ function CoachPassTeamsCard({ myUid, teams, card, setCard }) {
           {note}
         </div>
       )}
+      <CoachProUpgrade myUid={myUid} card={card} setCard={setCard} />
     </Card>
   );
 }
@@ -10329,7 +10416,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 /* ---------- Team colours (brand step 7): under Team logo in the lineup "Us" tab ---------- */
 // Big preset swatches for the main and second colour, plus a hex box. The main colour becomes the
 // app's accent right away; "Reset to gold" puts the accent back. Saving is done by the parent.
-export { TeamColoursPicker, AuthScreen };
+export { TeamColoursPicker, AuthScreen, CoachPassTeamsCard };
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
