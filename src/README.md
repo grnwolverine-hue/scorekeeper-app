@@ -20,6 +20,10 @@ Promote to live only on Jamie's "go":
     npm run verify:live
     touch LIVE_FROM_SRC       # first promotion only: turns on the live check in CI
 
+CI checks staging against the current `src/`, and live against the `src/` of the commit that last
+changed the live files (`npm run verify:live-promoted`). So staging work waiting for Jamie's go stays
+green, and a hand-edited live file still fails.
+
 ## Layout
 
 - `scorekeeper-live-game.jsx`: Scorekeeper (index.html). `basepath-player-app.jsx`: Basepath. `gift-admin.jsx`: gift codes.
@@ -30,7 +34,7 @@ Promote to live only on Jamie's "go":
 - `lib/brackets.mjs`: tournament bracket generators (round robin, pools, single and double elimination), tested in
   `lib/brackets.test.mjs`. Moved out of `scorekeeper-live-game.jsx` on Dec 11.
 - `build.mjs`: one esbuild per page. `pwa/out/{live,staging}`: icons and manifests copied beside the pages.
-- `verify.mjs`, `run-tests.mjs`, `test/`: the guards.
+- `verify.mjs`, `verify-live-promoted.mjs`, `run-tests.mjs`, `test/`: the guards.
 
 ## Why this exists
 

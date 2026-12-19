@@ -2,3 +2,5 @@ node_modules/
 src/node_modules/
 src/out*/
 src/node_modules
+# A stray link to a working folder broke the GitHub Pages build on Dec 16; keep it out
+/scorekeeper-app
