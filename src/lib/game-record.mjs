@@ -3,7 +3,7 @@
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
 const str = (v) => (v == null ? "" : String(v));
-const STAT_KEYS = ["AB", "H", "2B", "3B", "HR", "BUNT", "BB", "K", "R", "RBI"];
+const STAT_KEYS = ["AB", "H", "2B", "3B", "HR", "BUNT", "BB", "K", "R", "RBI", "SF", "SH"];
 
 const person = (p) => ({ id: str(p && p.id), name: str(p && p.name), number: str(p && p.number), pos: str(p && p.pos) });
 
@@ -24,7 +24,7 @@ export function buildGameRecord(s) {
       for (const k of STAT_KEYS) row[k] = num(line[k]);
       return row;
     })
-    .filter((r) => r.AB > 0 || r.BB > 0 || r.R > 0); // R > 0: a courtesy runner who scored but never batted
+    .filter((r) => r.AB > 0 || r.BB > 0 || r.R > 0 || r.SF > 0 || r.SH > 0); // R > 0: a courtesy runner who scored but never batted; SF/SH: a sacrifice is a plate appearance with no AB
   const loc = s.location || {};
   return {
     teamId: str(s.teamId),

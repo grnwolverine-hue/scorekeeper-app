@@ -6,8 +6,10 @@
 // A player is entitled to their own stats because they signed up to Basepath and are linked to a
 // roster spot — no league licence is needed for this card.
 
+import { completeLine, obp, slg, rateText } from "./batting-stats.mjs";
+
 const CATS = ["hit", "hr", "out", "error"];
-const STAT_KEYS = ["AB", "H", "2B", "3B", "HR", "BUNT", "BB", "K", "R", "RBI"];
+const STAT_KEYS = ["AB", "H", "2B", "3B", "HR", "BUNT", "BB", "K", "R", "RBI", "SF"];
 
 const byDate = (a, b) => ((a.gameDate || "") < (b.gameDate || "") ? -1 : (a.gameDate || "") > (b.gameDate || "") ? 1 : 0);
 
@@ -36,7 +38,8 @@ export function statsFromTeamGames(records, rosterPlayerId) {
     const line = (r.playerStats || []).find((p) => p && p.id === rosterPlayerId);
     if (!line) continue;
     const g = { date: r.gameDate || "", opp: r.opponentName || "" };
-    for (const k of STAT_KEYS) { const v = Number(line[k]) || 0; totals[k] += v; g[k] = v; }
+    const full = completeLine(line, r.paLedger, rosterPlayerId); // SF from play-by-play for older games
+    for (const k of STAT_KEYS) { const v = Number(full[k]) || 0; totals[k] += v; g[k] = v; }
     gameLog.push(g);
   }
   return { totals, gameLog, games: gameLog.length };
@@ -127,7 +130,7 @@ export function makeMyTeamHits(deps) {
           "Stats and hits your coach records for you in team games show up here, with a replay."));
     }
     const t = stats.totals;
-    const grid = [["AVG", avgText(t.H, t.AB)], ["AB", t.AB], ["H", t.H], ["2B", t["2B"]], ["3B", t["3B"]], ["HR", t.HR], ["RBI", t.RBI], ["R", t.R], ["BB", t.BB], ["K", t.K]];
+    const grid = [["AVG", avgText(t.H, t.AB)], ["OBP", rateText(obp(t))], ["SLG", rateText(slg(t))], ["AB", t.AB], ["H", t.H], ["2B", t["2B"]], ["3B", t["3B"]], ["HR", t.HR], ["RBI", t.RBI], ["R", t.R], ["BB", t.BB], ["SF", t.SF], ["K", t.K]];
     return J("div", { className: "flex flex-col gap-4" },
       hasStats && J(Card, null,
         J(Eyebrow, null, `My stat line — ${stats.games} team game${stats.games === 1 ? "" : "s"}`),

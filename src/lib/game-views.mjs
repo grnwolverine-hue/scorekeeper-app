@@ -1,6 +1,8 @@
 // Calendar "played games" helpers + components (Scorekeeper coach calendar).
 // Pure helpers first (unit-tested), then makeGameViews(deps) which builds the React pieces.
 
+import { completeLine, obp, slg, rateText } from "./batting-stats.mjs";
+
 const norm = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
 // entries: calendar entries { id, source: "mine"|"league", date, opp }
@@ -62,8 +64,14 @@ export function pastRows(past, entries, records, today) {
 
 const AVG = (h, ab) => (ab > 0 ? (h / ab).toFixed(3).replace(/^0/, "") : "—");
 
+// Box score columns. SF is rebuilt from the game's play-by-play for games saved before it was counted.
+export const BOX_COLS = ["AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "SF", "K"];
+export function boxLines(record) {
+  return (record.playerStats || []).map((p) => completeLine(p, record.paLedger, p.id));
+}
+
 export function teamTotals(playerStats) {
-  const t = { AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, RBI: 0, R: 0, BB: 0, K: 0 };
+  const t = { AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, RBI: 0, R: 0, BB: 0, SF: 0, K: 0 };
   for (const p of playerStats || []) for (const k of Object.keys(t)) t[k] += Number(p[k]) || 0;
   return t;
 }
@@ -121,7 +129,8 @@ export function makeGameViews(deps) {
     const cols = Array.from({ length: innings }, (_, i) => i);
     const us = (r.lineScore && r.lineScore.us) || [];
     const them = (r.lineScore && r.lineScore.them) || [];
-    const tot = teamTotals(r.playerStats);
+    const lines = boxLines(r);
+    const tot = teamTotals(lines);
     const cell = { fontFamily: "IBM Plex Mono", color: C.chalk };
     const head = { fontFamily: "Inter", color: C.chalkDim };
     const lineRow = (name, arr, total) =>
@@ -132,8 +141,10 @@ export function makeGameViews(deps) {
     const statRow = (p, i) =>
       J("tr", { key: p.id || i },
         J("td", { style: { ...cell, fontFamily: "Inter", textAlign: "left" }, className: "text-xs py-1 pr-2" }, `${p.name || "Player"}${p.number !== "" && p.number != null ? " #" + p.number : ""}`),
-        ["AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "K"].map((k) => J("td", { key: k, style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, p[k] == null ? 0 : p[k])),
-        J("td", { style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, AVG(p.H, p.AB)));
+        BOX_COLS.map((k) => J("td", { key: k, style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, p[k] == null ? 0 : p[k])),
+        J("td", { style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, AVG(p.H, p.AB)),
+        J("td", { style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, rateText(obp(p))),
+        J("td", { style: { ...cell, textAlign: "center" }, className: "text-xs px-1" }, rateText(slg(p))));
 
     return J("div", { style: { background: C.bg }, className: "fixed inset-0 z-[120] overflow-y-auto px-3 py-4 no-print", "data-testid": "game-viewer" },
       J("div", { className: "max-w-md mx-auto flex flex-col gap-3" },
@@ -166,9 +177,9 @@ export function makeGameViews(deps) {
             : J("div", { className: "overflow-x-auto mt-2" },
                 J("table", { className: "w-full", "data-testid": "game-stats" },
                   J("thead", null, J("tr", null, J("th", null),
-                    ["AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "K", "AVG"].map((k) => J("th", { key: k, style: head, className: "text-[10px] font-normal px-1" }, k)))),
+                    [...BOX_COLS, "AVG", "OBP", "SLG"].map((k) => J("th", { key: k, style: head, className: "text-[10px] font-normal px-1" }, k)))),
                   J("tbody", null,
-                    r.playerStats.map(statRow),
+                    lines.map(statRow),
                     statRow({ id: "total", name: "Team", number: "", ...tot }, "t"))))),
         J(SprayChart, { data: sprayForChart(r) }),
         J("button", { onClick: onClose, style: { background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }, className: "w-full rounded-xl py-4 text-base font-semibold" }, "Back to calendar")));

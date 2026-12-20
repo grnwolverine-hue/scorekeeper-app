@@ -114,6 +114,20 @@ await t("Viewer tolerates a sparse record (manual game: no lineup, stats, spray,
   assert.match(txt, /No lineup saved/); assert.match(txt, /No at-bats recorded/); assert.match(txt, /@ Hawks/);
 });
 
+await t("Viewer shows SF, OBP and SLG; SF rebuilt from the ledger for an older record", async () => {
+  // Older record: no SF on the line. Ledger: 1B, HR, SF, GO for p1 (AB 3, H 2, HR 1, BB 0).
+  const P = { id: "p1", name: "Kim", number: "7", AB: 3, H: 2, "2B": 0, "3B": 0, HR: 1, RBI: 3, R: 1, BB: 0, K: 0 };
+  const led = ["1B", "HR", "SF", "GO"].map((o) => ({ id: "p1", outcome: o, rbi: 0, adr: 0, xbs: [] }));
+  await act(async () => root.render(J(Viewer, { game: R("g", "2026-06-03", "Hawks", { playerStats: [P], paLedger: led, lineup: [], spray: [] }), onClose() {} })));
+  const head = [...$("[data-testid=game-stats] thead tr").querySelectorAll("th")].map((th) => th.textContent);
+  assert.deepEqual(head.slice(-5), ["SF", "K", "AVG", "OBP", "SLG"]);
+  const row = [...$("[data-testid=game-stats] tbody tr").querySelectorAll("td")].map((td) => td.textContent);
+  // Kim: SF 1, AVG 2/3, OBP 2/4 = .500, SLG 5/3 = 1.667
+  assert.deepEqual(row.slice(-5), ["1", "0", ".667", ".500", "1.667"]);
+  const team = [...$$("[data-testid=game-stats] tbody tr")].pop().textContent;
+  assert.match(team, /^Team/); assert.match(team, /\.500/);
+});
+
 await t("no React warnings or errors", () => { assert.deepEqual(errs, [], errs.join("\n").slice(0, 500)); });
 
 console.log(`\n${n} tests passed`);

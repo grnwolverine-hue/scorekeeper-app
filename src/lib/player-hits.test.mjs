@@ -147,6 +147,9 @@ await t("component: stat card + log show for a linked player; league-licensed wi
   assert.match(document.querySelector("[data-testid=myhits-stats]").textContent, /\.667/);
   assert.match(document.querySelector("[data-testid=myhits-log]").textContent, /2026-06-03 vs Hawks2-3, 2 RBI/);
   assert.match(txt, /1 team game/);
+  // OBP / SLG / SF on the card: 2-for-3 with a double, 0 BB, 0 SF -> OBP .667, SLG 1.000
+  const cells = Object.fromEntries([...document.querySelectorAll("[data-testid=myhits-stats] > div")].map((d) => [d.lastChild.textContent, d.firstChild.textContent]));
+  assert.equal(cells.OBP, ".667"); assert.equal(cells.SLG, "1.000"); assert.equal(cells.SF, "0");
   // a courtesy runner who only ran: a run, no at-bat, no average damage, labelled in the log
   const ranOnly = { ...base, "teams/T1/games": [{ id: "g1", gameDate: "2026-06-03", opponentName: "Hawks", spray: [], playerStats: [{ id: "p1", AB: 0, H: 0, R: 1, RBI: 0, BB: 0, K: 0 }] }] };
   await render(ranOnly);

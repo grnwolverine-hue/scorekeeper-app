@@ -79,7 +79,7 @@ const OUTCOME_DEFS = [
 const OUTCOME_MAP = Object.fromEntries(OUTCOME_DEFS.map((d) => [d.code, d]));
 
 const NO_LOCATION_CODES = ["BB", "K"]; // walk and strikeout don't involve a ball actually put in play
-const EMPTY_STAT = { AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BUNT: 0, BB: 0, K: 0, R: 0, RBI: 0 };
+const EMPTY_STAT = { AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BUNT: 0, BB: 0, K: 0, R: 0, RBI: 0, SF: 0, SH: 0 };
 
 function fcOptions(bases) {
   // Which occupied bases are eligible to be the runner retired on a fielder's choice.
@@ -290,6 +290,9 @@ function applyToStatLine(line, code, rbi) {
     s.HR += 1;
   }
   if (advance === "BB") s.BB += 1;
+  // Sac flies feed OBP; sac bunts only count toward plate appearances. Older lines have neither key.
+  if (advance === "SF") s.SF = (s.SF || 0) + 1;
+  if (advance === "SH") s.SH = (s.SH || 0) + 1;
   if (code === "K") s.K += 1;
   if (code === "BUNT") s.BUNT += 1;
   // Runs that score on an error aren't credited as RBIs, by convention.

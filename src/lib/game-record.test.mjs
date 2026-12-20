@@ -113,4 +113,12 @@ await t("no team = no write", async () => {
   await tick(); assert.equal(w.length, 0);
 });
 
+await t("a player whose only plate appearance was a sac fly is kept, with SF saved", () => {
+  const s = state();
+  s.lineup = [...s.lineup, { id: "p9", name: "Flyer", number: 9 }];
+  s.ourStats = { ...s.ourStats, p9: { AB: 0, H: 0, BB: 0, R: 0, RBI: 1, SF: 1 } };
+  const row = buildGameRecord(s).playerStats.find((p) => p.id === "p9");
+  assert.ok(row); assert.equal(row.SF, 1); assert.equal(row.SH, 0); assert.equal(row.RBI, 1);
+});
+
 console.log(`\n${n} tests passed`);

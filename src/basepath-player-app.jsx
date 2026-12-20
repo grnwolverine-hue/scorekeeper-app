@@ -31,6 +31,7 @@ import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-
 import * as BPX from "./lib/basepath-extras.mjs";
 import { SprayDemo } from "./lib/spray-demo.jsx";
 import { countableGames, scheduleDocs } from "./lib/league-results.mjs";
+import { completeLine as bpCompleteLine, obp as bpObp, totalBases as bpTotalBases, rateText as bpRate } from "./lib/batting-stats.mjs";
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
@@ -112,7 +113,7 @@ const FONT_IMPORT = `
 
 /* ---------- Mock data ---------- */
 
-const OUTCOMES = ["1B", "2B", "3B", "HR", "BB", "K", "Out"];
+const OUTCOMES = ["1B", "2B", "3B", "HR", "BB", "SF", "K", "Out"]; // SF: no at-bat, counts against OBP
 const HIT_OUTCOMES = ["1B", "2B", "3B", "HR"];
 
 const initialLeagues = [
@@ -125,7 +126,7 @@ const initialLeagues = [
 
 const DEFAULT_LEAGUE = { id: "l-default", name: "My League", rules: "Custom", type: "league", timeSlots: [] };
 
-const emptyTally = () => ({ "1B": 0, "2B": 0, "3B": 0, HR: 0, BB: 0, K: 0, Out: 0, RBI: 0, R: 0 });
+const emptyTally = () => ({ "1B": 0, "2B": 0, "3B": 0, HR: 0, BB: 0, SF: 0, K: 0, Out: 0, RBI: 0, R: 0 });
 
 const initialGames = [];
 
@@ -354,7 +355,7 @@ const GOAL_CATALOG = [
   {
     id: "obp",
     label: "On-base %",
-    compute: (s) => (s.ab + s.bb > 0 ? (s.hits + s.bb) / (s.ab + s.bb) : 0),
+    compute: (s) => (s.ab + s.bb + (s.sf || 0) > 0 ? (s.hits + s.bb) / (s.ab + s.bb + (s.sf || 0)) : 0),
     format: fmt3,
     step: 0.001,
     min: 0,
@@ -442,7 +443,7 @@ function isCurrentSeason(g) {
 }
 
 function aggregate(games) {
-  const s = { ab: 0, hits: 0, doubles: 0, triples: 0, hr: 0, bb: 0, k: 0, rbi: 0, r: 0, g: games.length };
+  const s = { ab: 0, hits: 0, doubles: 0, triples: 0, hr: 0, bb: 0, sf: 0, k: 0, rbi: 0, r: 0, g: games.length };
   for (const g of games) {
     const t = g.tally;
     const hits = t["1B"] + t["2B"] + t["3B"] + t.HR;
@@ -452,6 +453,7 @@ function aggregate(games) {
     s.triples += t["3B"];
     s.hr += t.HR;
     s.bb += t.BB;
+    s.sf += t.SF || 0; // games logged before Dec 20 have no SF
     s.k += t.K;
     s.rbi += t.RBI;
     s.r += t.R;
@@ -473,6 +475,7 @@ function gameLine(tally) {
   if (tally.HR) parts.push(`${tally.HR}xHR`);
   if (tally.RBI) parts.push(`${tally.RBI} RBI`);
   if (tally.BB) parts.push(`${tally.BB} BB`);
+  if (tally.SF) parts.push(`${tally.SF} SF`);
   return parts.join(", ");
 }
 function xbhCount(t) {
@@ -623,6 +626,7 @@ function statsToTally(stats) {
   t["3B"] = triples;
   t.HR = hr;
   t.BB = stats.BB || 0;
+  t.SF = stats.SF || 0;
   t.K = stats.K || 0;
   t.RBI = stats.RBI || 0;
   t.R = stats.R || 0;
@@ -1301,7 +1305,7 @@ function LogGame({ games, leagues, teams, onSave, prefill, onClearPrefill }) {
 
   const totalAB =
     tally["1B"] + tally["2B"] + tally["3B"] + tally.HR + tally.K + tally.Out;
-  const hasEntries = totalAB > 0 || tally.BB > 0;
+  const hasEntries = totalAB > 0 || tally.BB > 0 || (tally.SF || 0) > 0;
   const runningStats = useMemo(() => aggregate(games), [games]);
 
   const leagueOptions = leagues.filter((l) => l.type !== "tournament");
@@ -1392,7 +1396,7 @@ function LogGame({ games, leagues, teams, onSave, prefill, onClearPrefill }) {
         </div>
         <div className="grid grid-cols-1 gap-2">
           {OUTCOMES.map((o) => (
-            <Stepper key={o} label={o} value={tally[o]} onChange={(v) => setField(o, v)} accent />
+            <Stepper key={o} label={o} value={tally[o] || 0} onChange={(v) => setField(o, v)} accent />
           ))}
         </div>
       </Card>
@@ -3195,7 +3199,13 @@ function MyLeagueStats({ authUser }) {
         setDivisionNameStr(divisions.find((d) => d.id === divisionId)?.name || "");
 
         function emptyTotals() {
-          return { AB: 0, H: 0, BUNT: 0, R: 0, RBI: 0, BB: 0, K: 0 };
+          return { AB: 0, H: 0, BUNT: 0, R: 0, RBI: 0, BB: 0, K: 0, SF: 0, slgAB: 0, TB: 0 };
+        }
+        // SF and the extra-base split are rebuilt from the game's play-by-play (paLedger) when
+        // the saved line lacks them; SLG counts only games where the split is known.
+        function addLine(tot, c) {
+          for (const k of ["AB", "H", "BUNT", "R", "RBI", "BB", "K", "SF"]) tot[k] += c[k] || 0;
+          if (c.xbhKnown) { tot.slgAB += c.AB || 0; tot.TB += bpTotalBases(c); }
         }
         const seasonTotals = emptyTotals();
         const careerTotals = emptyTotals();
@@ -3208,22 +3218,9 @@ function MyLeagueStats({ authUser }) {
               const mine = (g.playerStats || []).find((p) => p.id === rosterPlayerId);
               if (!mine) return;
               const gameSeasonId = g.seasonId || "season_legacy";
-              careerTotals.AB += mine.AB || 0;
-              careerTotals.H += mine.H || 0;
-              careerTotals.BUNT += mine.BUNT || 0;
-              careerTotals.R += mine.R || 0;
-              careerTotals.RBI += mine.RBI || 0;
-              careerTotals.BB += mine.BB || 0;
-              careerTotals.K += mine.K || 0;
-              if (gameSeasonId === activeSeasonId) {
-                seasonTotals.AB += mine.AB || 0;
-                seasonTotals.H += mine.H || 0;
-                seasonTotals.BUNT += mine.BUNT || 0;
-                seasonTotals.R += mine.R || 0;
-                seasonTotals.RBI += mine.RBI || 0;
-                seasonTotals.BB += mine.BB || 0;
-                seasonTotals.K += mine.K || 0;
-              }
+              const full = bpCompleteLine(mine, g.paLedger, rosterPlayerId);
+              addLine(careerTotals, full);
+              if (gameSeasonId === activeSeasonId) addLine(seasonTotals, full);
               log.push({ date: g.gameDate, opp: g.opponentName, ...mine });
             });
         }
@@ -3342,12 +3339,15 @@ function MyLeagueStats({ authUser }) {
           <div className="grid grid-cols-4 gap-2 mt-2">
             {[
               ["AVG", bpAvg(statLine.H, statLine.AB)],
+              ["OBP", bpRate(bpObp(statLine))],
+              ["SLG", bpRate(statLine.slgAB > 0 ? statLine.TB / statLine.slgAB : null)],
               ["AB", statLine.AB],
               ["H", statLine.H],
               ["Bunt", statLine.BUNT],
               ["R", statLine.R],
               ["RBI", statLine.RBI],
               ["BB", statLine.BB],
+              ["SF", statLine.SF],
               ["K", statLine.K],
             ].map(([label, val]) => (
               <div key={label} className="text-center">
@@ -3395,6 +3395,8 @@ function MyLeagueStats({ authUser }) {
           <div className="grid grid-cols-4 gap-2 mt-2 mb-3 pb-3" style={{ borderBottom: `1px solid ${C.line}` }}>
             {[
               ["AVG", bpAvg(careerStatLine.H, careerStatLine.AB)],
+              ["OBP", bpRate(bpObp(careerStatLine))],
+              ["SLG", bpRate(careerStatLine.slgAB > 0 ? careerStatLine.TB / careerStatLine.slgAB : null)],
               ["AB", careerStatLine.AB],
               ["H", careerStatLine.H],
               ["Bunt", careerStatLine.BUNT],
@@ -4429,7 +4431,7 @@ function slashLine(s) {
   const tb = s.hits + s.doubles + 2 * s.triples + 3 * s.hr;
   return {
     avg: s.ab ? s.hits / s.ab : 0,
-    obp: s.ab + s.bb ? (s.hits + s.bb) / (s.ab + s.bb) : 0,
+    obp: s.ab + s.bb + (s.sf || 0) ? (s.hits + s.bb) / (s.ab + s.bb + (s.sf || 0)) : 0,
     slg: s.ab ? tb / s.ab : 0,
   };
 }

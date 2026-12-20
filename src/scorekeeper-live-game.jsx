@@ -35,6 +35,7 @@ import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { TeamColoursPicker, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
+import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
@@ -5737,6 +5738,10 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
     .filter((p) => p.AB >= 5)
     .sort((a, b) => b.H / b.AB - a.H / a.AB)
     .slice(0, 5);
+  // OBP / SLG: min 2 plate appearances per game the player's team played (lib/batting-stats.mjs).
+  const battingRows = leagueBattingRows(gamesInSelectedSeason);
+  const topByOBP = topBy(battingRows, leagueObp);
+  const topBySLG = topBy(battingRows, leagueSlg);
   const topByRBI = [...statLeaders].sort((a, b) => b.RBI - a.RBI).slice(0, 5);
   const topByR = [...statLeaders].sort((a, b) => b.R - a.R).slice(0, 5);
   const topByBunt = [...statLeaders].filter((p) => p.BUNT > 0).sort((a, b) => b.BUNT - a.BUNT).slice(0, 5);
@@ -6410,6 +6415,10 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                 });
                 const avgRows = [["Player", "Team", "AVG", "AB", "H"]];
                 topByAvg.forEach((p) => avgRows.push([p.name, p.teamName, (p.H / p.AB).toFixed(3), p.AB, p.H]));
+                const obpRows = [["Player", "Team", "OBP", "PA", "H", "BB", "SF"]];
+                topByOBP.forEach((p) => obpRows.push([p.name, p.teamName, rateText(leagueObp(p)), p.AB + p.BB + p.SF + p.SH, p.H, p.BB, p.SF]));
+                const slgRows = [["Player", "Team", "SLG", "AB", "TB"]];
+                topBySLG.forEach((p) => slgRows.push([p.name, p.teamName, rateText(leagueSlg(p)), p.slgAB, p.TB]));
                 const rbiRows = [["Player", "Team", "RBI"]];
                 topByRBI.forEach((p) => rbiRows.push([p.name, p.teamName, p.RBI]));
                 const runsRows = [["Player", "Team", "R"]];
@@ -6419,6 +6428,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
                 downloadWorkbook(`${(league?.name || "league").replace(/\s+/g, "_")}_${seasonLabelStr.replace(/\s+/g, "_")}.xlsx`, [
                   { name: "Standings", rows: standingsRows },
                   { name: "Batting Avg Leaders", rows: avgRows },
+                  { name: "OBP Leaders", rows: obpRows },
+                  { name: "SLG Leaders", rows: slgRows },
                   { name: "RBI Leaders", rows: rbiRows },
                   { name: "Runs Leaders", rows: runsRows },
                   { name: "Bunt Leaders", rows: buntRows },
@@ -6545,6 +6556,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             <div className="flex flex-col gap-3 mt-2">
               {[
                 { label: "Batting average (min 5 AB)", rows: topByAvg, valueFn: (p) => (p.H / p.AB).toFixed(3) },
+                { label: "On-base % (min 2 PA per team game)", rows: topByOBP, valueFn: (p) => rateText(leagueObp(p)) },
+                { label: "Slugging % (min 2 PA per team game)", rows: topBySLG, valueFn: (p) => rateText(leagueSlg(p)) },
                 { label: "RBI", rows: topByRBI, valueFn: (p) => p.RBI },
                 { label: "Runs", rows: topByR, valueFn: (p) => p.R },
                 { label: "Bunts", rows: topByBunt, valueFn: (p) => p.BUNT },
@@ -7706,6 +7719,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               </div>
               {[
                 { label: "Batting average (min 5 AB)", rows: topByAvg, valueFn: (p) => (p.H / p.AB).toFixed(3) },
+                { label: "On-base % (min 2 PA per team game)", rows: topByOBP, valueFn: (p) => rateText(leagueObp(p)) },
+                { label: "Slugging % (min 2 PA per team game)", rows: topBySLG, valueFn: (p) => rateText(leagueSlg(p)) },
                 { label: "RBI", rows: topByRBI, valueFn: (p) => p.RBI },
                 { label: "Runs", rows: topByR, valueFn: (p) => p.R },
                 { label: "Bunts", rows: topByBunt, valueFn: (p) => p.BUNT },
@@ -12299,9 +12314,9 @@ export default function App() {
         const playerStats = allOurPlayers
           .map((p) => {
             const s = ourStats[p.id] || EMPTY_STAT;
-            return { id: p.id, name: p.name, number: p.number, AB: s.AB, H: s.H, BUNT: s.BUNT, R: s.R, RBI: s.RBI, BB: s.BB, K: s.K };
+            return { id: p.id, name: p.name, number: p.number, AB: s.AB, H: s.H, "2B": s["2B"] || 0, "3B": s["3B"] || 0, HR: s.HR || 0, BUNT: s.BUNT, R: s.R, RBI: s.RBI, BB: s.BB, K: s.K, SF: s.SF || 0, SH: s.SH || 0 };
           })
-          .filter((p) => p.AB > 0 || p.BB > 0 || p.R > 0);
+          .filter((p) => p.AB > 0 || p.BB > 0 || p.R > 0 || p.SF > 0 || p.SH > 0);
         const leagueSnap = await getDoc(doc(db, "leagues", teamLeagueId));
         const seasonId = (leagueSnap.exists() && leagueSnap.data().activeSeasonId) || "season_legacy";
         // Level (E–A) the organizer set on this team's division, for player ratings.
