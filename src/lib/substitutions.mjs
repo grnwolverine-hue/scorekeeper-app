@@ -86,7 +86,7 @@ export function makeSubPanel(deps) {
     const label = (p) => `${p.number !== "" && p.number != null ? "#" + p.number + " " : ""}${p.name}`;
     const runners = (lineup || []).filter((p) => BASES.some((b) => bases && bases[b] === p.id));
     const canCourtesy = !!onCourtesy && runners.length > 0;
-    const btn = { height: 56, borderRadius: 14, background: C.control || "#1A1C21", border: "1px solid " + (C.border || "#2A2D34"), color: disabled ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600 };
+    const btn = { flex: "1 1 0", minWidth: 0, padding: "0 10px", lineHeight: 1.15, textAlign: "center", height: 56, borderRadius: 14, background: C.control || "#1A1C21", border: "1px solid " + (C.border || "#2A2D34"), color: disabled ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600 };
     if (!open) {
       return J("button", { onClick: () => setOpen(true), disabled: !!disabled, style: btn, className: "flex items-center justify-center", "data-testid": "sub-open" }, canCourtesy ? "Substitute / courtesy runner" : "Substitute player");
     }
@@ -100,7 +100,7 @@ export function makeSubPanel(deps) {
       : (m === "cr" ? "Who are they running for?" : "Who is coming out?");
     const pickList = m === "cr" ? runners : (lineup || []);
     const choice = (text, testid, fn) => J("button", { onClick: fn, style: { ...row, color: C.chalk }, className: "rounded-xl px-3 py-3 text-sm text-left", "data-testid": testid }, text);
-    return J("div", { className: "rounded-2xl p-4 flex flex-col gap-2", style: { background: C.surface || "#161616", border: `1px solid ${C.line || "#2A2D34"}` }, "data-testid": "sub-panel" },
+    return J("div", { className: "rounded-2xl p-4 flex flex-col gap-2", style: { flexBasis: "100%", background: C.surface || "#161616", border: `1px solid ${C.line || "#2A2D34"}` }, "data-testid": "sub-panel" },
       J("div", { style: { color: C.gold, fontFamily: "Inter" }, className: "text-xs font-semibold uppercase tracking-wide" }, title),
       m === null && J("div", { className: "flex flex-col gap-1.5" },
         choice("Substitute a player (takes their lineup spot)", "mode-sub", () => setMode("sub")),

@@ -13916,11 +13916,15 @@ export default function App() {
               ) : (
                 <OutcomeButtons onRecord={handleOurOutcomeTap} disabled={gameEnded} anyOnBase={!!(bases.first || bases.second || bases.third)} />
               )}
+              {/* Substitute and Undo share one row (Jamie, Dec 20) to cut scrolling; an open sub panel takes the full row and Undo wraps below it. */}
+              <div className="flex flex-wrap gap-2">
               <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={true} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}
                 style={{
+                  flex: "1 1 0",
+                  minWidth: 0,
                   height: 56,
                   borderRadius: 14,
                   background: C.control,
@@ -13936,6 +13940,7 @@ export default function App() {
                 <RotateCcw size={20} />
                 Undo last play
               </button>
+              </div>
               <BattingOrderList title={`Batting order — ${ourLabel}`} players={lineup} currentIdx={batterIdx % lineup.length} logo={teamLogo} />
             </>
           ) : (
@@ -14028,11 +14033,15 @@ export default function App() {
               ) : (
                 <OutcomeButtons onRecord={handleTheirOutcomeTap} disabled={!theirCurrentBatter || gameEnded} anyOnBase={!!(theirBases.first || theirBases.second || theirBases.third)} />
               )}
+              {/* Substitute and Undo share one row (Jamie, Dec 20) to cut scrolling; an open sub panel takes the full row and Undo wraps below it. */}
+              <div className="flex flex-wrap gap-2">
               <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={false} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}
                 style={{
+                  flex: "1 1 0",
+                  minWidth: 0,
                   height: 56,
                   borderRadius: 14,
                   background: C.control,
@@ -14048,6 +14057,7 @@ export default function App() {
                 <RotateCcw size={20} />
                 Undo last play
               </button>
+              </div>
               <div style={themeVarStyle(brandThemeOverrides(oppTeamBrand))}>
               <BattingOrderList
                 title="Batting order — Opposition"
