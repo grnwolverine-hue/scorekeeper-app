@@ -13941,7 +13941,7 @@ export default function App() {
                 Undo last play
               </button>
               </div>
-              <BattingOrderList title={`Batting order — ${ourLabel}`} players={lineup} currentIdx={batterIdx % lineup.length} logo={teamLogo} />
+              <BattingOrderList title={`Batting order — ${ourLabel}`} players={lineup} currentIdx={batterIdx % lineup.length} logo={teamLogo} look={sideLook(teamBrand)} />
             </>
           ) : (
             <>
@@ -14060,6 +14060,7 @@ export default function App() {
               </div>
               <div style={themeVarStyle(brandThemeOverrides(oppTeamBrand))}>
               <BattingOrderList
+                look={sideLook(oppTeamBrand)}
                 title="Batting order — Opposition"
                 players={oppLineup}
                 currentIdx={oppBatterIdx}
@@ -14167,7 +14168,7 @@ export default function App() {
             </button>
           )}
 
-          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={inning} usLabel={ourLabel} themLabel={theirLabel} usName={ourTeamName} themName={opponentName} usColour={sideLook(teamBrand).colour} themColour={sideLook(oppTeamBrand).colour} />
+          <Linescore usRuns={usRuns} themRuns={themRuns} usHits={usHits} themHits={themHits} currentInning={inning} usLabel={ourLabel} themLabel={theirLabel} usName={ourTeamName} themName={opponentName} usColour={sideLook(teamBrand).colour} themColour={sideLook(oppTeamBrand).colour} usTrim={sideLook(teamBrand).trim} themTrim={sideLook(oppTeamBrand).trim} />
 
           <div className="flex gap-4 justify-center">
             <button

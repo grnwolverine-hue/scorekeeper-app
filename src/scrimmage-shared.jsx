@@ -307,10 +307,10 @@ function bumpRun(line) {
 
 /* ---------- Small building blocks ---------- */
 
-function Eyebrow({ children }) {
+function Eyebrow({ children, colour }) {
   return (
     <div
-      style={{ color: BOARD_ACCENT, fontFamily: "Inter", letterSpacing: "0.16em" }}
+      style={{ color: colour || BOARD_ACCENT, fontFamily: "Inter", letterSpacing: "0.16em" }}
       className="text-xs font-semibold uppercase mb-1.5"
     >
       {children}
@@ -961,6 +961,9 @@ function BaseDiamond({
   // The batting side's colour (Dec 16): runners, arrows and the at-bat name follow whoever is batting,
   // so the opposition shows gold unless their colours came through.
   const bat = ((awayBatting ? awayLook : homeLook) || {}).colour || BOARD_ACCENT;
+  // Small ON DECK / AT BAT labels in the batting team's second colour, if it has one (Dec 20, idea B).
+  const batLook = (awayBatting ? awayLook : homeLook) || {};
+  const batLabel = batLook.trim && batLook.trim !== batLook.colour ? batLook.trim : "#C9CED6";
   const teamLabel = {
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 15, letterSpacing: "0.06em",
     color: "#E6E9EE", lineHeight: 1.1, textTransform: "uppercase", whiteSpace: "nowrap",
@@ -1059,13 +1062,13 @@ function BaseDiamond({
 
       {/* On deck / at bat */}
       <div style={{ ...panel, left: 10 }}>
-        <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: "#C9CED6" }}>ON DECK</span>
+        <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: batLabel }}>ON DECK</span>
         <span style={{ fontFamily: "Inter", fontSize: 11, color: "#E6E9EE", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {onDeckLabel || "—"}
         </span>
       </div>
       <div style={{ ...panel, right: 10, alignItems: "flex-end" }}>
-        <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: "#C9CED6" }}>AT BAT</span>
+        <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: batLabel }}>AT BAT</span>
         <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 18, lineHeight: 1.05, color: bat, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
           {batterLabel || "—"}
         </span>
@@ -1077,12 +1080,17 @@ function BaseDiamond({
 /* ---------- Linescore ---------- */
 // Box score (Dec 16): each row shows the team name with a bar in its colour, and its runs total in
 // that colour. usName / themName fall back to the Home / Away labels; colours fall back to gold.
-function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel, themLabel, usName, themName, usColour, themColour }) {
+function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim }) {
   const cols = Math.max(usRuns.length, themRuns.length, currentInning);
-  const nameCell = (name, label, colour) => (
+  // Name bar: main colour, with the second colour as trim along the bottom when the team has one (Dec 20, idea C).
+  const barBg = (colour, trim) => {
+    const c = colour || C.gold;
+    return trim && trim !== colour ? `linear-gradient(to bottom, ${c} 0 62%, ${trim} 62% 100%)` : c;
+  };
+  const nameCell = (name, label, colour, trim) => (
     <td className="text-left px-2 py-1.5" style={{ color: "#F2F3F5", fontSize: 12, fontFamily: "Inter", fontWeight: 600, maxWidth: 120 }}>
       <div className="flex items-center gap-1.5 min-w-0">
-        <span style={{ width: 4, height: 16, borderRadius: 2, background: colour || C.gold, flexShrink: 0 }} />
+        <span data-testid="name-bar" style={{ width: 4, height: 16, borderRadius: 2, background: barBg(colour, trim), flexShrink: 0 }} />
         <span className="truncate">{(name && name.trim()) || label}</span>
       </div>
     </td>
@@ -1105,7 +1113,7 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
           </thead>
           <tbody>
             <tr style={{ borderTop: `1px solid ${C.line}` }}>
-              {nameCell(usName, usLabel, usColour)}
+              {nameCell(usName, usLabel, usColour, usTrim)}
               {Array.from({ length: cols }).map((_, i) => (
                 <td key={i} style={{ color: C.chalk, fontSize: 12 }} className="px-1.5 py-1.5">
                   {usRuns[i] ?? ""}
@@ -1117,7 +1125,7 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
               <td style={{ color: C.chalkDim, fontSize: 12 }} className="px-2 py-1.5">{usHits}</td>
             </tr>
             <tr style={{ borderTop: `1px solid ${C.line}` }}>
-              {nameCell(themName, themLabel, themColour)}
+              {nameCell(themName, themLabel, themColour, themTrim)}
               {Array.from({ length: cols }).map((_, i) => (
                 <td key={i} style={{ color: C.chalk, fontSize: 12 }} className="px-1.5 py-1.5">
                   {themRuns[i] ?? ""}
@@ -1138,14 +1146,23 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
 
 
 /* ---------- Live batting order, current batter highlighted ---------- */
-function BattingOrderList({ title, players, currentIdx, logo, onSelect }) {
+// look = sideLook(team brand). When the team has a second colour (Jamie, Dec 20, ideas B + C): the title
+// and the order numbers use it, and a main / second colour stripe runs across the top of the card.
+function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) {
+  const trim = look && look.trim && look.trim !== look.colour ? look.trim : null;
   return (
     <div>
       <div className="flex items-center gap-2 mb-1">
         {logo && <img src={logo.url} alt="" className="w-6 h-6 rounded object-cover shrink-0" />}
-        <Eyebrow>{title}</Eyebrow>
+        <Eyebrow colour={trim}>{title}</Eyebrow>
       </div>
       <Card style={{ padding: 0, position: "relative", overflow: "hidden" }}>
+        {trim && (
+          <div aria-hidden="true" data-testid="trim-stripe" style={{ position: "relative", display: "flex", height: 4 }}>
+            <div style={{ flex: 3, background: look.colour }} />
+            <div style={{ flex: 1, background: trim }} />
+          </div>
+        )}
         {logo && (
           <img
             src={logo.url}
@@ -1173,7 +1190,7 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect }) {
                   className="w-full flex items-center gap-3 px-4 py-3 text-left"
                 >
                   <span
-                    style={{ color: isCurrent ? BOARD_ACCENT : "#8A909C", fontFamily: DISPLAY_FONT, fontWeight: 700 }}
+                    style={{ color: isCurrent ? BOARD_ACCENT : trim || "#8A909C", fontFamily: DISPLAY_FONT, fontWeight: 700 }}
                     className="text-base w-5 shrink-0"
                   >
                     {i + 1}
