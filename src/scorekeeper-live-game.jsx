@@ -33,7 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { TeamColoursPicker, LookPicker, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, useLookArea, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -10667,6 +10667,8 @@ export default function App() {
   const [leagueEntryMode, setLeagueEntryMode] = useState(null); // null | "login" | "newManager" | "request"
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false);
   const [showTournamentMode, setShowTournamentMode] = useState(false);
+  // Each area has its own skin (Jamie, Dec 20): League and Tournament screens show theirs while open.
+  useLookArea(showLeagueMode ? "league" : showTournamentMode ? "tournament" : null);
   const [tournamentEntryMode, setTournamentEntryMode] = useState(null); // null | "organize" | "join"
   const [tournamentDropdownOpen, setTournamentDropdownOpen] = useState(false);
 

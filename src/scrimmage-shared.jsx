@@ -6,7 +6,7 @@ import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor } from "./lib/brand.mjs";
-import { SKIN_PACKS, ALL_SKINS, readLook, writeLook, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
+import { SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
@@ -41,29 +41,54 @@ function useBrand(brand, priority = 1) {
   }, [key, priority]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-// Look (Jamie, Dec 20): page mode + background skin, saved on this device. Applied once at load so the first
+// Look (Jamie, Dec 20): page mode + background skins, saved on this device. Applied once at load so the first
 // paint already has it; useLook() lets a screen read and change it. PAGE_BG goes on the page-level wrappers only:
 // the skin tile over the page colour. Cards keep their own solid background, so the skin shows in the gaps.
-let lookState = typeof window !== "undefined" ? applyLookToPage(readLook()) : readLook(null);
+// Each area (Scorekeeper, Basepath, League, Tournament) has its own dark and light skin. The app entry sets the
+// base area; League and Tournament screens push their area with useLookArea while they are open.
+let lookState = readLook(typeof window !== "undefined" ? undefined : null);
+let baseArea = "coach";
+const areaLayers = new Map();
+let areaSeq = 0;
+const lookArea = () => {
+  let top = null;
+  for (const l of areaLayers.values()) if (!top || l.seq > top.seq) top = l;
+  return top ? top.area : baseArea;
+};
 const lookListeners = new Set();
-function setLookGlobal(next) {
-  lookState = applyLookToPage(writeLook({ ...lookState, ...next }));
+const notifyLook = () => { for (const fn of lookListeners) fn({ look: lookState, area: lookArea() }); };
+function repaintLook() {
+  applyLookToPage(lookState, lookArea());
   applyThemeNow();
-  for (const fn of lookListeners) fn(lookState);
+  notifyLook();
 }
-// Called by the app entry right after installTheme(), so the saved mode is on before the first paint.
-function applyLookAndTheme() {
-  lookState = applyLookToPage(readLook());
-  applyThemeNow();
+function setLookGlobal(next) {
+  lookState = writeLook(typeof next === "function" ? next(lookState) : { ...lookState, ...next });
+  repaintLook();
+}
+// Called by the app entry right after installTheme(), so the saved mode and skin are on before the first paint.
+function applyLookAndTheme(area = "coach") {
+  baseArea = area;
+  lookState = readLook();
+  repaintLook();
+}
+function useLookArea(area) {
+  useEffect(() => {
+    if (!area) return undefined;
+    const id = ++areaSeq;
+    areaLayers.set(id, { seq: id, area });
+    repaintLook();
+    return () => { areaLayers.delete(id); repaintLook(); };
+  }, [area]);
 }
 function useLook() {
-  const [look, setLook] = useState(lookState);
+  const [st, setSt] = useState({ look: lookState, area: lookArea() });
   useEffect(() => {
-    lookListeners.add(setLook);
-    setLook(lookState);
-    return () => lookListeners.delete(setLook);
+    lookListeners.add(setSt);
+    setSt({ look: lookState, area: lookArea() });
+    return () => lookListeners.delete(setSt);
   }, []);
-  return [look, setLookGlobal];
+  return [st.look, setLookGlobal, st.area];
 }
 const PAGE_BG = pageBackground(C.bg);
 
@@ -1289,10 +1314,15 @@ function ScrimmageRoot({ onExit }) {
 // second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
 // title / owner let the same picker serve leagues, tournaments and Basepath (Dec 16): owner is "team",
 // "league", "tournament" or "profile" and only changes the wording.
-// Skin picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choice
-// is saved on this phone only. "None" = the plain page.
-function LookPicker() {
-  const [look, setLook] = useLook();
+// Look picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choices
+// are saved on this phone only. Mode is one switch for the phone; each area has its own skin for dark and for light,
+// so picking here sets the skin for the chosen area in the mode that is on. "None" = the plain page.
+function LookPicker({ area: startArea }) {
+  const [look, setLook, liveArea] = useLook();
+  const [area, setArea] = useState(startArea || liveArea || "coach");
+  const mode = look.mode;
+  const chosen = look.skins[area][mode];
+  const pick = (id) => setLook((l) => withSkin(l, area, mode, id));
   const sw = (on) => ({
     width: "100%",
     aspectRatio: "1 / 1",
@@ -1301,21 +1331,37 @@ function LookPicker() {
     padding: 0,
     cursor: "pointer",
   });
-  const current = ALL_SKINS.find((k) => k.id === look.skin);
+  const name = (id) => (ALL_SKINS.find((k) => k.id === id) || {}).name || "None";
+  const areaName = (LOOK_AREAS.find((a) => a.id === area) || {}).name;
   return (
     <div data-testid="look-picker">
       <Eyebrow>Mode</Eyebrow>
       <div className="mb-4" data-testid="look-mode">
-        <SegButtons options={[{ v: "dark", l: "Dark" }, { v: "light", l: "Light" }]} value={look.mode} onChange={(v) => setLook({ mode: v })} />
+        <SegButtons options={[{ v: "dark", l: "Dark" }, { v: "light", l: "Light" }]} value={mode} onChange={(v) => setLook({ mode: v })} />
       </div>
-      <Eyebrow>Background skin</Eyebrow>
+      <Eyebrow>Skin for</Eyebrow>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }} className="mb-2" data-testid="look-area">
+        {LOOK_AREAS.map((a) => {
+          const on = a.id === area;
+          return (
+            <button
+              key={a.id}
+              onClick={() => setArea(a.id)}
+              aria-pressed={on}
+              style={{ minHeight: 44, borderRadius: 12, fontFamily: "Inter", fontWeight: 600, fontSize: 14, background: on ? C.accent : C.control, color: on ? C.inkOnAccent : C.chalk, border: `1px solid ${on ? C.accent : C.border}` }}
+            >
+              {a.name}
+            </button>
+          );
+        })}
+      </div>
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
-        Preview: skins aren't for sale yet. Your pick is saved on this phone only.
+        {areaName}: dark skin {name(look.skins[area].dark)}, light skin {name(look.skins[area].light)}. You're picking the {mode} skin; switch Mode to pick the other.
       </div>
       <button
-        onClick={() => setLook({ skin: null })}
-        aria-pressed={!look.skin}
-        style={{ background: C.control, color: C.chalk, border: !look.skin ? `3px solid ${C.accent}` : `1px solid ${C.border}`, borderRadius: 12, fontFamily: "Inter", minHeight: 44 }}
+        onClick={() => pick(null)}
+        aria-pressed={!chosen}
+        style={{ background: C.control, color: C.chalk, border: !chosen ? `3px solid ${C.accent}` : `1px solid ${C.border}`, borderRadius: 12, fontFamily: "Inter", minHeight: 44 }}
         className="w-full text-sm font-semibold mb-3"
       >
         None (plain)
@@ -1327,18 +1373,18 @@ function LookPicker() {
             {p.skins.map((k) => (
               <button
                 key={k.id}
-                onClick={() => setLook({ skin: k.id })}
+                onClick={() => pick(k.id)}
                 aria-label={k.name}
-                aria-pressed={look.skin === k.id}
+                aria-pressed={chosen === k.id}
                 title={k.name}
-                style={{ ...sw(look.skin === k.id), background: `url("${skinThumbUrl(k.id)}") center / cover` }}
+                style={{ ...sw(chosen === k.id), background: `url("${skinThumbUrl(k.id)}") center / cover` }}
               />
             ))}
           </div>
         </div>
       ))}
-      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs" aria-live="polite">
-        {current ? `On: ${current.name}` : "No skin"}
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+        Preview: skins aren't for sale yet. Saved on this phone only.
       </div>
     </div>
   );
@@ -1448,4 +1494,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, useLook, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

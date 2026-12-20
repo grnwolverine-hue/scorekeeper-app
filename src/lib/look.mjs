@@ -24,15 +24,47 @@ export const isSkinId = (id) => ALL_SKINS.some((s) => s.id === id);
 export const skinTileUrl = (id, mode = "dark") => `skins/${id}-${mode === "light" ? "light" : "dark"}.jpg`;
 export const skinThumbUrl = (id) => `skins/${id}-thumb.png`;
 
-export const DEFAULT_LOOK = Object.freeze({ mode: "dark", skin: null });
+// Each area of the app keeps its own skin for dark mode and for light mode (Jamie, Dec 20: "light ball stitch and
+// dark tiger print in BP, but light wood and dark grass in SK"). The mode itself is one switch for the phone.
+export const LOOK_AREAS = Object.freeze([
+  { id: "coach", name: "Scorekeeper" },
+  { id: "player", name: "Basepath" },
+  { id: "league", name: "League" },
+  { id: "tournament", name: "Tournament" },
+]);
+const AREA_IDS = LOOK_AREAS.map((a) => a.id);
+export const isLookArea = (a) => AREA_IDS.includes(a);
+const emptySkins = () => Object.fromEntries(AREA_IDS.map((a) => [a, { dark: null, light: null }]));
+
+export const DEFAULT_LOOK = Object.freeze({ mode: "dark", skins: emptySkins() });
 
 // Anything unknown falls back to the default, so a bad saved value can never break the page.
+// The first preview (Dec 20) saved one skin for everything: it becomes Scorekeeper's and Basepath's skin for that mode.
 export function normalizeLook(v) {
   const o = v && typeof v === "object" ? v : {};
-  return {
-    mode: LOOK_MODES.includes(o.mode) ? o.mode : DEFAULT_LOOK.mode,
-    skin: isSkinId(o.skin) ? o.skin : null,
-  };
+  const mode = LOOK_MODES.includes(o.mode) ? o.mode : DEFAULT_LOOK.mode;
+  const skins = emptySkins();
+  const src = o.skins && typeof o.skins === "object" ? o.skins : {};
+  for (const a of AREA_IDS) for (const m of LOOK_MODES) {
+    const id = src[a] && src[a][m];
+    if (isSkinId(id)) skins[a][m] = id;
+  }
+  if (!o.skins && isSkinId(o.skin)) { skins.coach[mode] = o.skin; skins.player[mode] = o.skin; }
+  return { mode, skins };
+}
+
+// The skin showing in an area right now (follows the mode), or null.
+export const skinFor = (look, area) => {
+  const l = normalizeLook(look);
+  return isLookArea(area) ? l.skins[area][l.mode] : null;
+};
+
+// A copy of look with one area's skin set for one mode (id null = no skin).
+export function withSkin(look, area, mode, id) {
+  const l = normalizeLook(look);
+  if (!isLookArea(area) || !LOOK_MODES.includes(mode)) return l;
+  l.skins[area][mode] = isSkinId(id) ? id : null;
+  return l;
 }
 
 export function readLook(storage) {
@@ -61,20 +93,22 @@ export function writeLook(look, storage) {
 export const PAGE_IMAGE_VAR = "--dhq-page-image";
 export const pageBackground = (bgColour) => `var(${PAGE_IMAGE_VAR}, none) 0 0 / ${SKIN_TILE_PX}px ${SKIN_TILE_PX}px repeat, ${bgColour}`;
 
-export function pageImageValue(look) {
+export function pageImageValue(look, area) {
   const l = normalizeLook(look);
-  return l.skin ? `url("${skinTileUrl(l.skin, l.mode)}")` : "none";
+  const id = skinFor(l, area);
+  return id ? `url("${skinTileUrl(id, l.mode)}")` : "none";
 }
 
-// Writes the skin onto <html> and marks it with data-look-mode / data-skin for CSS and tests.
-export function applyLookToPage(look, root) {
+// Writes the area's skin onto <html> and marks it with data-look-mode / data-skin for CSS and tests.
+export function applyLookToPage(look, area, root) {
   const l = normalizeLook(look);
+  const id = skinFor(l, area);
   const el = root || (typeof document !== "undefined" ? document.documentElement : null);
   if (el && el.style) {
-    el.style.setProperty(PAGE_IMAGE_VAR, pageImageValue(l));
+    el.style.setProperty(PAGE_IMAGE_VAR, pageImageValue(l, area));
     if (el.setAttribute) {
       el.setAttribute("data-look-mode", l.mode);
-      if (l.skin) el.setAttribute("data-skin", l.skin);
+      if (id) el.setAttribute("data-skin", id);
       else if (el.removeAttribute) el.removeAttribute("data-skin");
     }
   }
