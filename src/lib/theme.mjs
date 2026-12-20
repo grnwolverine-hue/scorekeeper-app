@@ -49,6 +49,74 @@ export const THEME_DEFAULTS = Object.freeze({
   trim: "#E3B93C",
   stripeMain: "transparent",
   stripeTrim: "transparent",
+  // Light mode (Dec 20): greys that were typed in as hex are theme colours now, so light mode can swap them.
+  text: "#F2F3F5", // main labels on buttons and cards
+  textSoft: "#C9CED6",
+  textMuted: "#A9AFBA",
+  textFaint: "#8A909C",
+  // Action pad (OUTCOME_STYLE): hits green, outs red, other blue.
+  hitBg: "#14211A",
+  hitBorder: "#28543A",
+  hitFg: "#5BD68A",
+  outBg: "#241617",
+  outBorder: "#5A2B2B",
+  outFg: "#FF7B7B",
+  otherBg: "#141C2B",
+  otherBorder: "#2D4670",
+  otherFg: "#7DB3FF",
+  // Panels and name chips laid over the field picture (ON DECK / AT BAT, runner names).
+  glass: "rgba(15,16,19,0.82)",
+  glassSoft: "rgba(15,16,19,0.75)",
+  rowOn: "rgba(36,31,20,0.9)", // the current batter's row in the batting order
+  errBg: "#241414", // warning panels
+  errBorder: "#5A2A2A",
+});
+
+// Light mode (Jamie, Dec 20): cream page, white cards, dark ink. Same layout, sizes and colour meanings as dark.
+// The field art does not change. Team colours are made dark enough to read on cream by brandThemeOverrides.
+export const LIGHT_PAGE_BG = "#F3ECDB";
+export const LIGHT_THEME = Object.freeze({
+  bg: LIGHT_PAGE_BG,
+  surface: "#FBF7EC",
+  surfaceAlt: "#F0E8D4",
+  line: "rgba(28,26,21,0.14)",
+  chalk: "#1C1A15",
+  chalkDim: "#5C564A",
+  silver: "#3F3A31",
+  silverDim: "#6B6455",
+  gold: "#765A0B",
+  goldDim: "#B89B57",
+  card: "#FFFDF7",
+  border: "#D8CDB2",
+  field: "#F7F1E2",
+  fieldAlt: "#EFE6D0",
+  control: "#FFFDF7",
+  controlAlt: "#F4EDDC",
+  panel: "#FBF7EC",
+  well: "#EFE7D3",
+  goldCard: "#F4E7C2",
+  goldEdge: "#C9A94A",
+  accent: "#765A0B",
+  inkOnAccent: "#FFFDF7",
+  trim: "#765A0B",
+  text: "#1C1A15",
+  textSoft: "#2E2A22",
+  textMuted: "#4A4438",
+  textFaint: "#6B6455",
+  hitBg: "#FFFDF7",
+  hitBorder: "#166534",
+  hitFg: "#166534",
+  outBg: "#FFFDF7",
+  outBorder: "#B91C1C",
+  outFg: "#B91C1C",
+  otherBg: "#FFFDF7",
+  otherBorder: "#1D4ED8",
+  otherFg: "#1D4ED8",
+  glass: "rgba(255,253,247,0.92)",
+  glassSoft: "rgba(255,253,247,0.88)",
+  rowOn: "#F4E7C2",
+  errBg: "#FBE9E7",
+  errBorder: "#E2A9A2",
 });
 
 export const STATUS_COLOURS = Object.freeze({

@@ -35,7 +35,7 @@ ${name==="gift"?'<meta name="robots" content="noindex, nofollow" />\n':""}
 <meta name="apple-mobile-web-app-title" content="${variant==="staging"?h.sshort:h.short}" />
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
-  html, body { margin: 0; padding: 0; background: #0A0A0A; }
+  html, body { margin: 0; padding: 0; background: var(--dhq-bg, #0A0A0A); }
 </style>
 </head>
 <body>

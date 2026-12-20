@@ -71,7 +71,7 @@ const functions = getFunctions(firebaseApp);
 const VAPID_KEY = "BL06hvZcR4WlrLVl-uGEmPXv6z-oj-Kq1hvs1R27ThG6FUQDfzSjo2KDpUhN_-UUYpylQKspD54pdDYNApOCFeI";
 
 /* ---------- Design tokens (shared with Basepath / Diamond Athletics) ---------- */
-function Chevron({ dir = "right", color = "#9AA0AB", size = 22 }) {
+function Chevron({ dir = "right", color = C.textFaint, size = 22 }) {
   const d = { right: "M9 5l7 7-7 7", left: "M15 5l-7 7 7 7", down: "M5 9l7 7 7-7", up: "M5 15l7-7 7 7" }[dir];
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ color }} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -146,16 +146,16 @@ function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }
   const money = (n) => `$${n}`;
   const total = t ? plainCount * t.plain + coachCount * t.coach : 0;
   const teams = plainCount + coachCount;
-  const stepBtn = { background: C.control, color: "#F2F3F5", border: "1px solid " + C.border, width: 44, height: 44, fontSize: 22 };
+  const stepBtn = { background: C.control, color: C.text, border: "1px solid " + C.border, width: 44, height: 44, fontSize: 22 };
   const row = (label, sub, val, set, min) => (
     <div className="flex items-center justify-between gap-3">
       <div className="flex flex-col">
-        <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontSize: 15, fontWeight: 600 }}>{label}</div>
-        <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 13 }}>{sub}</div>
+        <div style={{ color: C.text, fontFamily: "Inter", fontSize: 15, fontWeight: 600 }}>{label}</div>
+        <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 13 }}>{sub}</div>
       </div>
       <div className="flex items-center gap-2">
         <button type="button" aria-label={"Fewer: " + label} onClick={(e) => { e.isTrusted && set((x) => Math.max(min, x - 1)); }} style={stepBtn} className="rounded-xl font-bold">−</button>
-        <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 28, fontWeight: 700 }} className="w-10 text-center">{val}</div>
+        <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontSize: 28, fontWeight: 700 }} className="w-10 text-center">{val}</div>
         <button type="button" aria-label={"More: " + label} onClick={(e) => { e.isTrusted && set((x) => Math.min(200, x + 1)); }} style={stepBtn} className="rounded-xl font-bold">+</button>
       </div>
     </div>
@@ -167,9 +167,9 @@ function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }
           const o = TIERS[k];
           return (
             <button key={k} type="button" onClick={(e) => { e.isTrusted && (setTier(k), setPlainCount(1), setCoachCount(0)); }} style={{ ...SCREEN_CARD, minHeight: 84, borderRadius: 14 }} className="px-4 py-3 flex flex-col items-start justify-center text-left">
-              <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: "#F2F3F5" }}>{o.name}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: C.text }}>{o.name}</span>
               <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{early ? money(o.plain) + " per team early bird" : money(o.plain) + " per team"}</span>
-              <span style={{ fontFamily: "Inter", fontSize: 12, color: "#9AA0AB" }}>{early ? "Regular " + money(o.reg[0]) + " per team" : "+" + money(o.coach - o.plain) + " with coach pass"}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 12, color: C.textFaint }}>{early ? "Regular " + money(o.reg[0]) + " per team" : "+" + money(o.coach - o.plain) + " with coach pass"}</span>
             </button>
           );
         })}
@@ -180,25 +180,25 @@ function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }
     <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
       {!fixedTier && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
         {["core", "pro"].map((k) => (
-          <button key={k} type="button" aria-pressed={tier === k} onClick={(e) => { e.isTrusted && setTier(k); }} style={{ background: tier === k ? BOARD_ACCENT : C.control, color: tier === k ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (tier === k ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
+          <button key={k} type="button" aria-pressed={tier === k} onClick={(e) => { e.isTrusted && setTier(k); }} style={{ background: tier === k ? BOARD_ACCENT : C.control, color: tier === k ? INK_ON_GOLD : C.text, border: "1px solid " + (tier === k ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
             {TIERS[k].name}
           </button>
         ))}
       </div>}
-      <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">How many teams?</div>
+      <div style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 15 }} className="text-center">How many teams?</div>
       {row("Without coach pass", early ? money(t.plain) + " each (was " + money(t.reg[0]) + ")" : money(t.plain) + " each", plainCount, setPlainCount, 0)}
       {row("With 1 coach pass", early ? money(t.coach) + " each (was " + money(t.reg[1]) + ")" : money(t.coach) + " each", coachCount, setCoachCount, 0)}
       <div style={{ borderTop: "1px solid " + C.border }} className="pt-3 flex items-baseline justify-between">
-        <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 14 }}>{teams + (teams === 1 ? " team" : " teams")}</div>
-        <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }} aria-live="polite">{money(total)}</div>
+        <div style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 14 }}>{teams + (teams === 1 ? " team" : " teams")}</div>
+        <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }} aria-live="polite">{money(total)}</div>
       </div>
-      <div style={{ color: "#9AA0AB", fontFamily: "Inter", fontSize: 12 }} className="text-center">
+      <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12 }} className="text-center">
         {"CAD, before GST. Each team includes 15 player passes." + (early ? " Early-bird price applies to every team you pay for on or before " + earlyBirdEndsLabel() + ", including teams you add later." : "") + (tier === "pro" ? " Managed is subject to availability." : "")}
       </div>
       <button type="button" disabled={!!busy || teams < 1} onClick={(e) => { e.isTrusted && teams >= 1 && onCheckout(t.key, [{ lookupKey: t.key, quantity: plainCount }, { lookupKey: t.key + "_coach", quantity: coachCount }]); }} style={{ background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: fixedTier ? 18 : 22, letterSpacing: "0.06em", height: 54, borderRadius: 14, opacity: busy || teams < 1 ? 0.6 : 1 }} className="w-full uppercase">
         {busy ? "Starting checkout…" : "Continue to checkout"}
       </button>
-      {!fixedTier && <button type="button" onClick={(e) => { e.isTrusted && (setTier(null), setPlainCount(1), setCoachCount(0)); }} style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }} className="underline">Back</button>}
+      {!fixedTier && <button type="button" onClick={(e) => { e.isTrusted && (setTier(null), setPlainCount(1), setCoachCount(0)); }} style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 16, minHeight: 44 }} className="underline">Back</button>}
       {error && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs text-center">{error}</div>}
     </div>
   );
@@ -1151,10 +1151,10 @@ class ScreenBoundary extends React.Component {
         <div className="max-w-md mx-auto flex flex-col gap-3">
           <ScreenHeader title={this.props.title || "Something went wrong"} onBack={this.props.onClose} />
           <Card>
-            <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">
+            <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
               This screen couldn't load. Screenshot this and send it over so it can be fixed:
             </div>
-            <div style={{ color: "#FF7B7B", fontFamily: "IBM Plex Mono" }} className="text-sm mt-2 break-words">
+            <div style={{ color: C.outFg, fontFamily: "IBM Plex Mono" }} className="text-sm mt-2 break-words">
               {String(this.state.err && this.state.err.message ? this.state.err.message : this.state.err).slice(0, 300)}
             </div>
           </Card>
@@ -1178,10 +1178,10 @@ function NavRow({ title, sub, onClick, accent }) {
       className="w-full flex items-center justify-between gap-3"
     >
       <span className="min-w-0">
-        <span style={{ display: "block", color: accent ? BOARD_ACCENT : "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>{title}</span>
-        {sub && <span style={{ display: "block", color: "#A9AFBA", fontFamily: "Inter", fontSize: 14, marginTop: 2 }}>{sub}</span>}
+        <span style={{ display: "block", color: accent ? BOARD_ACCENT : C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>{title}</span>
+        {sub && <span style={{ display: "block", color: C.textMuted, fontFamily: "Inter", fontSize: 14, marginTop: 2 }}>{sub}</span>}
       </span>
-      <Chevron dir="right" color={accent ? BOARD_ACCENT : "#9AA0AB"} size={22} />
+      <Chevron dir="right" color={accent ? BOARD_ACCENT : C.textFaint} size={22} />
     </button>
   );
 }
@@ -1218,7 +1218,7 @@ function SprayChart({ data }) {
           <select
             value={filterPlayer}
             onChange={(e) => setFilterPlayer(e.target.value)}
-            style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+            style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
             className="rounded-xl px-2 py-1 text-sm outline-none"
           >
             <option value="all" style={{ background: C.surface }}>
@@ -1730,7 +1730,7 @@ function AddPlayerForm({ initial, onAdd, onCancel, title = "Add player", submitL
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name"
-          style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+          style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
           className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
         />
         <input
@@ -1739,7 +1739,7 @@ function AddPlayerForm({ initial, onAdd, onCancel, title = "Add player", submitL
           value={number}
           onChange={(e) => setNumber(e.target.value)}
           placeholder="Jersey #"
-          style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "IBM Plex Mono" }}
+          style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "IBM Plex Mono" }}
           className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
         />
         {showPosition && (
@@ -2099,7 +2099,7 @@ function LineupManager({
                     onOpponentNameChange(e.target.value);
                   }
                 }}
-                style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+                style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
                 className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
               >
                 <option value="" disabled>
@@ -2122,7 +2122,7 @@ function LineupManager({
                 value={opponentName}
                 onChange={(e) => onOpponentNameChange(e.target.value)}
                 placeholder="Opposition team name"
-                style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+                style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
                 className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
               />
               {leagueTeamsList && leagueTeamsList.length > 0 && (
@@ -2146,7 +2146,7 @@ function LineupManager({
             value={oppManagerName}
             onChange={(e) => onOppManagerNameChange(e.target.value)}
             placeholder="Opposing manager name"
-            style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+            style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
             className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
           />
         </div>
@@ -2312,16 +2312,16 @@ function LineupManager({
                         {i + 1}
                       </span>
                       <div className="min-w-0">
-                        <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-lg truncate">
+                        <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-lg truncate">
                           {p.name}
                         </div>
-                        <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm">
+                        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">
                           #{p.number} · {p.pos}
                         </div>
                       </div>
                     </div>
                     <button onClick={() => setConfirmRemove(confirmRemove?.t === "lineup" && confirmRemove.i === i ? null : { t: "lineup", i })} className="shrink-0" aria-label="Remove">
-                      <IconHit><X size={22} color="#C9CED6" /></IconHit>
+                      <IconHit><X size={22} style={{ color: C.textSoft }} /></IconHit>
                     </button>
                   </div>
                   <div className="flex gap-2">
@@ -2342,7 +2342,7 @@ function LineupManager({
                           borderRadius: 14,
                           ...SCREEN_CARD,
                           background: C.field,
-                          color: !b.on ? "#4A4F59" : b.gold ? BOARD_ACCENT : "#F2F3F5",
+                          color: !b.on ? C.textFaint : b.gold ? BOARD_ACCENT : C.text,
                           fontFamily: "Inter",
                           fontWeight: 600,
                           fontSize: 15,
@@ -2355,8 +2355,8 @@ function LineupManager({
                     ))}
                   </div>
                   {confirmRemove && confirmRemove.t === "lineup" && confirmRemove.i === i && (
-                  <div style={{ background: "#241414", border: "1px solid #5A2A2A", borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-0">
-                    <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">
+                  <div style={{ background: C.errBg, border: "1px solid " + C.errBorder, borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-0">
+                    <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
                       Remove {p.name} from the batting order?
                     </div>
                     <div className="flex gap-2">
@@ -2369,7 +2369,7 @@ function LineupManager({
                       </button>
                       <button
                         onClick={() => setConfirmRemove(null)}
-                        style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
+                        style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
                         className="flex-1"
                       >
                         Keep
@@ -2473,8 +2473,8 @@ function LineupManager({
                 </div>
               )}
               {confirmRemove && confirmRemove.t === "spares" && confirmRemove.i === i && (
-                  <div style={{ background: "#241414", border: "1px solid #5A2A2A", borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-2">
-                    <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">
+                  <div style={{ background: C.errBg, border: "1px solid " + C.errBorder, borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-2">
+                    <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
                       Remove {p.name} from the spares?
                     </div>
                     <div className="flex gap-2">
@@ -2487,7 +2487,7 @@ function LineupManager({
                       </button>
                       <button
                         onClick={() => setConfirmRemove(null)}
-                        style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
+                        style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
                         className="flex-1"
                       >
                         Keep
@@ -2729,8 +2729,8 @@ function LineupManager({
                         </div>
                       )}
                       {confirmRemove && confirmRemove.t === "roster" && confirmRemove.i === i && (
-                  <div style={{ background: "#241414", border: "1px solid #5A2A2A", borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-2">
-                    <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">
+                  <div style={{ background: C.errBg, border: "1px solid " + C.errBorder, borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-2">
+                    <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
                       Remove {p.name} from the team roster?
                     </div>
                     <div className="flex gap-2">
@@ -2743,7 +2743,7 @@ function LineupManager({
                       </button>
                       <button
                         onClick={() => setConfirmRemove(null)}
-                        style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
+                        style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", fontWeight: 600, minHeight: 56, borderRadius: 16, fontSize: 17 }}
                         className="flex-1"
                       >
                         Keep
@@ -2852,7 +2852,7 @@ function LineupManager({
                   setRosterLoadError(null);
                 }}
                 placeholder="Paste a saved roster code here"
-                style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "IBM Plex Mono" }}
+                style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "IBM Plex Mono" }}
                 className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
                 rows={2}
               />
@@ -2890,16 +2890,16 @@ function LineupManager({
       {roster && (
         <Card>
           <Eyebrow>Team info</Eyebrow>
-          <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team name</div>
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team name</div>
           <input
             value={ourTeamName}
             onChange={(e) => onOurTeamNameChange(e.target.value)}
             placeholder="Team name"
-            style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+            style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
             className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
           />
-          <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Team manager</div>
-          <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Team manager</div>
+          <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
             Included on the PDF export, so league administrators have someone to reach if needed.
           </div>
           <div className="flex flex-col gap-2">
@@ -2907,7 +2907,7 @@ function LineupManager({
               value={managerName}
               onChange={(e) => onManagerNameChange(e.target.value)}
               placeholder="Manager name"
-              style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+              style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
               className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
             />
             <input
@@ -2915,7 +2915,7 @@ function LineupManager({
               onChange={(e) => onManagerPhoneChange(e.target.value)}
               placeholder="Contact phone #"
               type="tel"
-              style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "IBM Plex Mono", minHeight: 56 }}
+              style={{ ...SCREEN_CARD, color: C.text, fontFamily: "IBM Plex Mono", minHeight: 56 }}
               className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
             />
           </div>
@@ -2972,7 +2972,7 @@ function AccountHomeCard({ authUser, onOpen }) {
   }
   return (
     <div className="w-full max-w-md mb-5">
-      <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase mb-2 px-1">
+      <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase mb-2 px-1">
         Your passes
       </div>
       <div className="flex flex-col gap-2">
@@ -2985,8 +2985,8 @@ function AccountHomeCard({ authUser, onOpen }) {
             className="w-full px-4 py-2 flex items-center justify-between text-left"
           >
             <span className="flex flex-col">
-              <span style={{ fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: "#F2F3F5" }}>{r.title}</span>
-              <span style={{ fontFamily: "Inter", fontSize: 13, color: r.active ? "#C9CED6" : "#A9AFBA" }}>
+              <span style={{ fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: C.text }}>{r.title}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 13, color: r.active ? C.textSoft : C.textMuted }}>
                 {r.active ? r.detail : r.detail + " · tap to renew"}
               </span>
             </span>
@@ -3018,10 +3018,10 @@ function CoachTierToggle({ tier, setTier }) {
             }}
             className="flex flex-col items-center justify-center px-2"
           >
-            <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em", fontSize: 20, color: on ? BOARD_ACCENT : "#F2F3F5" }} className="uppercase">
+            <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em", fontSize: 20, color: on ? BOARD_ACCENT : C.text }} className="uppercase">
               Coach {t === "core" ? "Core" : "Pro"}
             </span>
-            <span style={{ fontFamily: "Inter", fontSize: 13, color: "#C9CED6" }}>Up to {COACH_TEAM_LIMITS[t]} teams</span>
+            <span style={{ fontFamily: "Inter", fontSize: 13, color: C.textSoft }}>Up to {COACH_TEAM_LIMITS[t]} teams</span>
           </button>
         );
       })}
@@ -3086,9 +3086,9 @@ function AuthScreen({
     }
   }
 
-  const authFieldLabel = { fontFamily: "Inter", fontSize: 14, color: "#C9CED6", marginBottom: 6 };
+  const authFieldLabel = { fontFamily: "Inter", fontSize: 14, color: C.textSoft, marginBottom: 6 };
   const authInput = {
-    ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", fontSize: 17, height: 54, borderRadius: 14, padding: "0 16px", width: "100%", outline: "none",
+    ...SCREEN_CARD, color: C.text, fontFamily: "Inter", fontSize: 17, height: 54, borderRadius: 14, padding: "0 16px", width: "100%", outline: "none",
   };
   const submitDisabled = busy || !email.trim() || !password || (mode === "signup" && !confirmPassword);
   const coachPlans = COACH_PLANS[coachTier].map((pl) => ({ ...pl, price: `$${pl.price}` }));
@@ -3100,23 +3100,23 @@ function AuthScreen({
           {onBack && (
             <button
               onClick={onBack}
-              style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 17, minHeight: 44, paddingRight: 16 }}
+              style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 17, minHeight: 44, paddingRight: 16 }}
               className="flex items-center gap-1"
             >
-              <Chevron dir="left" color="#C9CED6" size={22} />
+              <Chevron dir="left" color={C.textSoft} size={22} />
               {backLabel}
             </button>
           )}
         </div>
         <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
         <div
-          style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 40, lineHeight: 1.05 }}
+          style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 40, lineHeight: 1.05 }}
           className={`uppercase text-center ${subtitle || showFallSpecialOffer ? "mb-2" : "mb-6"}`}
         >
           {showFallSpecialOffer ? "Coach Access" : mode === "login" ? `${roleLabel} login` : `Create ${roleLabel.toLowerCase()} account`}
         </div>
         {showFallSpecialOffer && (
-          <div style={{ color: "#A9AFBA", fontFamily: "Inter", fontSize: 16 }} className="text-center mb-5">
+          <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 16 }} className="text-center mb-5">
             Choose a plan to get started, or log in below if you already have an account.
           </div>
         )}
@@ -3146,10 +3146,10 @@ function AuthScreen({
                 className="w-full px-5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
               >
                 <span className="flex flex-col">
-                  <span style={{ fontFamily: "Inter", fontSize: 19, fontWeight: 600, color: "#F2F3F5" }}>
+                  <span style={{ fontFamily: "Inter", fontSize: 19, fontWeight: 600, color: C.text }}>
                     {fallPassBusy === pl.key ? "Starting checkout…" : pl.name}
                   </span>
-                  <span style={{ fontFamily: "Inter", fontSize: 14, color: "#A9AFBA" }}>
+                  <span style={{ fontFamily: "Inter", fontSize: 14, color: C.textMuted }}>
                     {earlyBird(pl.key) ? `${earlyBird(pl.key).pct}% off your first payment` : pl.sub}
                   </span>
                 </span>
@@ -3159,30 +3159,30 @@ function AuthScreen({
                     {pl.unit && <span style={{ fontSize: 18, color: "#C9A93A" }}>{pl.unit}</span>}
                   </span>
                   {earlyBird(pl.key) && (
-                    <span style={{ fontFamily: "Inter", fontSize: 13, color: "#8A909C", textDecoration: "line-through" }}>
+                    <span style={{ fontFamily: "Inter", fontSize: 13, color: C.textFaint, textDecoration: "line-through" }}>
                       {pl.price}{pl.unit}
                     </span>
                   )}
                 </span>
               </button>
             ))}
-            <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-xs text-center mt-2 leading-snug">
+            <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs text-center mt-2 leading-snug">
               {renewalNote(coachTier)}
             </div>
-            <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-xs text-center mt-1">
+            <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs text-center mt-1">
               Already subscribed?{" "}
               <a href={MANAGE_PLAN_URL} target="_blank" rel="noopener" style={{ color: BOARD_ACCENT }} className="underline">
                 Manage or cancel your plan.
               </a>
             </div>
             {fallPassError && (
-              <div style={{ color: "#FF7B7B", fontFamily: "Inter" }} className="text-sm text-center mt-1">
+              <div style={{ color: C.outFg, fontFamily: "Inter" }} className="text-sm text-center mt-1">
                 {fallPassError}
               </div>
             )}
             <div className="flex items-center gap-3 mt-3">
               <div style={{ background: C.border }} className="h-px flex-1" />
-              <div style={{ color: "#A9AFBA", fontFamily: "Inter", letterSpacing: "0.2em", fontSize: 12 }} className="uppercase">
+              <div style={{ color: C.textMuted, fontFamily: "Inter", letterSpacing: "0.2em", fontSize: 12 }} className="uppercase">
                 Or log in
               </div>
               <div style={{ background: C.border }} className="h-px flex-1" />
@@ -3190,7 +3190,7 @@ function AuthScreen({
           </div>
         )}
         {subtitle && (
-          <div style={{ color: "#A9AFBA", fontFamily: "Inter", fontSize: 16 }} className="text-center mb-5">
+          <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 16 }} className="text-center mb-5">
             {subtitle}
           </div>
         )}
@@ -3232,7 +3232,7 @@ function AuthScreen({
             </label>
           )}
           {error && (
-            <div style={{ color: "#FF7B7B", fontFamily: "Inter", fontSize: 14 }}>
+            <div style={{ color: C.outFg, fontFamily: "Inter", fontSize: 14 }}>
               {error}
             </div>
           )}
@@ -3242,7 +3242,7 @@ function AuthScreen({
             style={{
               background: submitDisabled ? C.control : BOARD_ACCENT,
               border: submitDisabled ? "1px solid " + C.border : "1px solid " + BOARD_ACCENT,
-              color: submitDisabled ? "#8A909C" : INK_ON_GOLD,
+              color: submitDisabled ? C.textFaint : INK_ON_GOLD,
               fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, letterSpacing: "0.08em", height: 58, borderRadius: 16,
             }}
             className="w-full uppercase mt-1 active:scale-[0.99] transition-transform"
@@ -3256,7 +3256,7 @@ function AuthScreen({
             setConfirmPassword("");
             setError(null);
           }}
-          style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 17, minHeight: 48 }}
+          style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 17, minHeight: 48 }}
           className="mt-3 underline"
         >
           {mode === "login" ? "Need an account? Sign up" : "Already have an account? Log in"}
@@ -3491,7 +3491,7 @@ function CoachProUpgrade({ myUid, card, setCard }) {
               type="button"
               disabled={step === "busy"}
               onClick={(e) => { e.isTrusted && upgrade(); }}
-              style={{ background: C.gold, color: "#0A0A0A", fontFamily: "Inter", minHeight: 44, opacity: step === "busy" ? 0.6 : 1 }}
+              style={{ background: C.gold, color: C.inkOnAccent, fontFamily: "Inter", minHeight: 44, opacity: step === "busy" ? 0.6 : 1 }}
               className="rounded-xl text-sm font-bold"
             >
               {step === "busy" ? "Upgrading…" : "Upgrade"}
@@ -3733,7 +3733,7 @@ function LocationPicker({ value, onChange, sharedLocations, onAddLocation }) {
         if (e.target.value === "__add__") setAdding(true);
         else onChange(e.target.value);
       }}
-      style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter" }}
+      style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter" }}
       className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
     >
       <option value="" style={{ background: C.surface }}>
@@ -3874,7 +3874,7 @@ function MyCalendarScreen({
           <select
             value={source}
             onChange={(e) => setSource(e.target.value)}
-            style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+            style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
             className="w-full rounded-xl px-4 text-base outline-none"
           >
             <option value="mine" style={{ background: C.surface }}>
@@ -3896,9 +3896,9 @@ function MyCalendarScreen({
               style={{ width: 56, height: 52, display: "flex", alignItems: "center", justifyContent: "center" }}
               aria-label="Previous month"
             >
-              <Chevron dir="left" color="#C9CED6" size={24} />
+              <Chevron dir="left" color={C.textSoft} size={24} />
             </button>
-            <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 26 }} className="uppercase">
+            <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 26 }} className="uppercase">
               {calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             </div>
             <button
@@ -3906,7 +3906,7 @@ function MyCalendarScreen({
               style={{ width: 56, height: 52, display: "flex", alignItems: "center", justifyContent: "center" }}
               aria-label="Next month"
             >
-              <Chevron dir="right" color="#C9CED6" size={24} />
+              <Chevron dir="right" color={C.textSoft} size={24} />
             </button>
           </div>
           <div className="grid grid-cols-7 gap-1.5 mb-1.5">
@@ -3964,10 +3964,10 @@ function MyCalendarScreen({
                 <div key={`${g.source}-${g.id}`}>
                   <div className="flex items-center justify-between">
                     <div>
-                      <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-lg">
+                      <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-lg">
                         {g.source === "league" ? (g.isHome ? "vs" : "@") : "vs"} {g.opp || "TBD"}
                       </div>
-                      <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm">
+                      <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">
                         {g.date}
                         {g.time ? ` · ${g.time}` : ""}
                         {g.location ? ` · ${g.location}` : ""}
@@ -3999,10 +3999,10 @@ function MyCalendarScreen({
                             setEditForm({ date: g.date, time: g.time || "", location: g.location || "" });
                           }}
                         >
-                          <IconHit><Pencil size={22} color="#C9CED6" /></IconHit>
+                          <IconHit><Pencil size={22} style={{ color: C.textSoft }} /></IconHit>
                         </button>
                         <button onClick={() => onRemove(g.id)}>
-                          <IconHit><X size={22} color="#C9CED6" /></IconHit>
+                          <IconHit><X size={22} style={{ color: C.textSoft }} /></IconHit>
                         </button>
                       </div>
                     )}
@@ -4013,14 +4013,14 @@ function MyCalendarScreen({
                         type="date"
                         value={editForm.date}
                         onChange={(e) => setEditForm((f) => ({ ...f, date: e.target.value }))}
-                        style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                        style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                         className="w-full rounded-xl px-4 text-base outline-none"
                       />
                       <input
                         type="time"
                         value={editForm.time}
                         onChange={(e) => setEditForm((f) => ({ ...f, time: e.target.value }))}
-                        style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                        style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                         className="w-full rounded-xl px-4 text-base outline-none"
                       />
                       <LocationPicker
@@ -4040,7 +4040,7 @@ function MyCalendarScreen({
                         >
                           Save
                         </button>
-                        <button onClick={() => setEditingId(null)} style={{ color: "#C9CED6", fontFamily: "Inter" }} className="text-base px-4 py-3">
+                        <button onClick={() => setEditingId(null)} style={{ color: C.textSoft, fontFamily: "Inter" }} className="text-base px-4 py-3">
                           Cancel
                         </button>
                       </div>
@@ -4060,7 +4060,7 @@ function MyCalendarScreen({
                 setShowAddForm((v) => !v);
               }}
               style={showAddForm
-                ? { ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17, minHeight: 58, borderRadius: 20 }
+                ? { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17, minHeight: 58, borderRadius: 20 }
                 : { background: BOARD_ACCENT, color: INK_ON_GOLD, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, letterSpacing: "0.05em", minHeight: 62, borderRadius: 20 }}
               className={`w-full ${showAddForm ? "" : "uppercase"}`}
             >
@@ -4072,21 +4072,21 @@ function MyCalendarScreen({
                   type="date"
                   value={form.date}
                   onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-                  style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                  style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                   className="w-full rounded-xl px-4 text-base outline-none"
                 />
                 <input
                   type="time"
                   value={form.time}
                   onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
-                  style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                  style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                   className="w-full rounded-xl px-4 text-base outline-none"
                 />
                 <input
                   value={form.opponentName}
                   onChange={(e) => setForm((f) => ({ ...f, opponentName: e.target.value }))}
                   placeholder="Opponent"
-                  style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                  style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                   className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
                 />
                 <LocationPicker
@@ -4610,7 +4610,7 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
     }
   }
 
-  const linkBtn = { color: "#C9CED6", fontFamily: "Inter", fontSize: 17, minHeight: 48 };
+  const linkBtn = { color: C.textSoft, fontFamily: "Inter", fontSize: 17, minHeight: 48 };
   return (
     <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
       <style>{FONT_IMPORT}</style>
@@ -4618,16 +4618,16 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
         <div className="w-full" style={{ minHeight: 44 }}>
           <button
             onClick={showJoin ? () => setShowJoin(false) : onBack}
-            style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 17, minHeight: 44, paddingRight: 16 }}
+            style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 17, minHeight: 44, paddingRight: 16 }}
             className="flex items-center gap-1"
           >
-            <Chevron dir="left" color="#C9CED6" size={22} />
+            <Chevron dir="left" color={C.textSoft} size={22} />
             Back
           </button>
         </div>
         <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
         <div
-          style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 32, lineHeight: 1.1 }}
+          style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 32, lineHeight: 1.1 }}
           className="uppercase text-center mb-6"
         >
           {showJoin ? "Join a team" : "Starting a new team, or joining one?"}
@@ -4644,7 +4644,7 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
                 <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 30, lineHeight: 1.05, letterSpacing: "0.04em", color: INK_ON_GOLD }} className="uppercase">
                   {busy ? "Please wait…" : "Create a new team"}
                 </span>
-                <span style={{ fontFamily: "Inter", fontSize: 15, color: "rgba(20,18,16,0.7)" }}>I'm the coach</span>
+                <span style={{ fontFamily: "Inter", fontSize: 15, color: C.inkOnAccentCC }}>I'm the coach</span>
               </span>
               <Chevron dir="right" color={INK_ON_GOLD} />
             </button>
@@ -4654,10 +4654,10 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
               className="w-full px-5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
             >
               <span className="flex flex-col">
-                <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26, lineHeight: 1.05, letterSpacing: "0.04em", color: "#F2F3F5" }} className="uppercase">
+                <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26, lineHeight: 1.05, letterSpacing: "0.04em", color: C.text }} className="uppercase">
                   Join with a code
                 </span>
-                <span style={{ fontFamily: "Inter", fontSize: 15, color: "#A9AFBA" }}>I have an invite code from my coach</span>
+                <span style={{ fontFamily: "Inter", fontSize: 15, color: C.textMuted }}>I have an invite code from my coach</span>
               </span>
               <Chevron dir="right" />
             </button>
@@ -4673,12 +4673,12 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Paste your coach's invite code here"
-              style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "IBM Plex Mono" }}
+              style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "IBM Plex Mono" }}
               className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
               rows={3}
             />
             {error && (
-              <div style={{ color: "#FF7B7B", fontFamily: "Inter", fontSize: 14 }}>
+              <div style={{ color: C.outFg, fontFamily: "Inter", fontSize: 14 }}>
                 {error}
               </div>
             )}
@@ -4688,7 +4688,7 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
               style={{
                 background: busy || !code.trim() ? C.control : BOARD_ACCENT,
                 border: busy || !code.trim() ? "1px solid " + C.border : "1px solid " + BOARD_ACCENT,
-                color: busy || !code.trim() ? "#8A909C" : INK_ON_GOLD,
+                color: busy || !code.trim() ? C.textFaint : INK_ON_GOLD,
                 fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, letterSpacing: "0.08em", height: 58, borderRadius: 16,
               }}
               className="w-full uppercase active:scale-[0.99] transition-transform"
@@ -4698,7 +4698,7 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
           </div>
         )}
         {error && !showJoin && (
-          <div style={{ color: "#FF7B7B", fontFamily: "Inter", fontSize: 14 }} className="mt-3 text-center">
+          <div style={{ color: C.outFg, fontFamily: "Inter", fontSize: 14 }} className="mt-3 text-center">
             {error}
           </div>
         )}
@@ -4909,7 +4909,7 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
     <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto no-print">
       <style>{FONT_IMPORT}</style>
       <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
-      <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 36, lineHeight: 1.1 }} className="uppercase mb-6 text-center">
+      <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 36, lineHeight: 1.1 }} className="uppercase mb-6 text-center">
         League management
       </div>
       {!mode && (
@@ -6348,7 +6348,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             <button
               key={x.l}
               onClick={x.f}
-              style={{ ...SCREEN_CARD, color: x.gold ? BOARD_ACCENT : "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, borderRadius: 16 }}
+              style={{ ...SCREEN_CARD, color: x.gold ? BOARD_ACCENT : C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, borderRadius: 16 }}
               className="flex-1"
             >
               {x.l}
@@ -6649,9 +6649,9 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               style={{ width: 56, height: 52, display: "flex", alignItems: "center", justifyContent: "center" }}
               aria-label="Previous month"
             >
-              <Chevron dir="left" color="#C9CED6" size={24} />
+              <Chevron dir="left" color={C.textSoft} size={24} />
             </button>
-            <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 24 }} className="uppercase">
+            <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 24 }} className="uppercase">
               {calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             </div>
             <button
@@ -6659,7 +6659,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               style={{ width: 56, height: 52, display: "flex", alignItems: "center", justifyContent: "center" }}
               aria-label="Next month"
             >
-              <Chevron dir="right" color="#C9CED6" size={24} />
+              <Chevron dir="right" color={C.textSoft} size={24} />
             </button>
           </div>
 
@@ -12519,7 +12519,7 @@ export default function App() {
             {(splashPull > 0 || splashRefreshing) && <span className="pb-3">{pullLabel(splashPull, splashRefreshing)}</span>}
           </div>
           <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 150, height: "auto" }} className="object-contain mb-3" />
-          <div style={{ color: "#A9AFBA", fontFamily: "Inter", fontSize: 13, letterSpacing: "0.22em" }} className="uppercase text-center mb-6">
+          <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 13, letterSpacing: "0.22em" }} className="uppercase text-center mb-6">
             Who's opening the app?
           </div>
           <div aria-live="polite" style={{ color: C.chalkDim, fontFamily: "Inter", fontSize: 13, minHeight: 18 }} className="text-center -mt-4 mb-4">
@@ -12565,7 +12565,7 @@ export default function App() {
             >
               <span className="flex flex-col">
                 <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 34, lineHeight: 1.05, letterSpacing: "0.04em", color: INK_ON_GOLD }}>COACH</span>
-                <span style={{ fontFamily: "Inter", fontSize: 15, color: "rgba(20,18,16,0.7)" }}>Open Scorekeeper</span>
+                <span style={{ fontFamily: "Inter", fontSize: 15, color: C.inkOnAccentCC }}>Open Scorekeeper</span>
               </span>
               <Chevron dir="right" color={INK_ON_GOLD} />
             </button>
@@ -12579,12 +12579,12 @@ export default function App() {
               className="w-full px-5 flex items-center justify-between text-left active:scale-[0.99] transition-transform"
             >
               <span className="flex flex-col">
-                <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1.05, letterSpacing: "0.04em", color: "#F2F3F5" }}>PLAYER</span>
-                <span style={{ fontFamily: "Inter", fontSize: 15, color: "#A9AFBA" }}>Open Basepath</span>
+                <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1.05, letterSpacing: "0.04em", color: C.text }}>PLAYER</span>
+                <span style={{ fontFamily: "Inter", fontSize: 15, color: C.textMuted }}>Open Basepath</span>
               </span>
               <Chevron dir="right" />
             </button>
-            <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase mt-3 px-1">
+            <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase mt-3 px-1">
               Organizers
             </div>
             <button
@@ -12596,7 +12596,7 @@ export default function App() {
               style={{ ...SCREEN_CARD, minHeight: 52, borderRadius: 16 }}
               className="w-full px-5 flex items-center justify-between text-left"
             >
-              <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.05em", color: "#F2F3F5" }} className="uppercase">League</span>
+              <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.05em", color: C.text }} className="uppercase">League</span>
               <Chevron dir={leagueDropdownOpen ? "up" : "down"} />
             </button>
             {leagueDropdownOpen && (
@@ -12610,7 +12610,7 @@ export default function App() {
                     setShowLeagueMode(true);
                     setShowSplash(false);
                   }}
-                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: "#F2F3F5" }}
+                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: C.text }}
                   className="w-full px-4 flex items-center justify-between text-left"
                 >
                   Login
@@ -12618,7 +12618,7 @@ export default function App() {
                 </button>
                 {!leaguePendingLookupKey ? (
                   <>
-                    <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
+                    <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
                       FULL SEASON
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -12637,7 +12637,7 @@ export default function App() {
                           style={{ ...SCREEN_CARD, minHeight: 84, borderRadius: 14 }}
                           className="px-4 py-3 flex flex-col items-start justify-center text-left"
                         >
-                          <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: "#F2F3F5" }}>{opt.title}</span>
+                          <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: C.text }}>{opt.title}</span>
                           <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{opt.price}</span>
                         </button>
                       ))}
@@ -12647,12 +12647,12 @@ export default function App() {
                   <div style={{ ...SCREEN_CARD, borderRadius: 14 }} className="p-3 flex flex-col gap-3">
                     <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tier">
                       {[["league_full_core", "Self-serve"], ["league_full_pro", "Managed"]].map(([k, n]) => (
-                        <button key={k} type="button" aria-pressed={leaguePendingLookupKey === k} onClick={(e) => { e.isTrusted && setLeaguePendingLookupKey(k); }} style={{ background: leaguePendingLookupKey === k ? BOARD_ACCENT : C.control, color: leaguePendingLookupKey === k ? INK_ON_GOLD : "#F2F3F5", border: "1px solid " + (leaguePendingLookupKey === k ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
+                        <button key={k} type="button" aria-pressed={leaguePendingLookupKey === k} onClick={(e) => { e.isTrusted && setLeaguePendingLookupKey(k); }} style={{ background: leaguePendingLookupKey === k ? BOARD_ACCENT : C.control, color: leaguePendingLookupKey === k ? INK_ON_GOLD : C.text, border: "1px solid " + (leaguePendingLookupKey === k ? BOARD_ACCENT : C.border), fontFamily: "Inter", fontSize: 15, fontWeight: 700, minHeight: 44, borderRadius: 12 }}>
                           {n}
                         </button>
                       ))}
                     </div>
-                    <div style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }} className="text-center">
+                    <div style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 15 }} className="text-center">
                       How many teams?
                     </div>
                     <div className="flex items-center justify-center gap-3">
@@ -12662,12 +12662,12 @@ export default function App() {
                           if (!e.isTrusted) return;
                           setLeagueTeamCount((n) => Math.max(1, n - 1));
                         }}
-                        style={{ background: C.control, color: "#F2F3F5", border: "1px solid " + C.border, width: 52, height: 52, fontSize: 24 }}
+                        style={{ background: C.control, color: C.text, border: "1px solid " + C.border, width: 52, height: 52, fontSize: 24 }}
                         className="rounded-xl font-bold"
                       >
                         −
                       </button>
-                      <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: 700 }} className="w-12 text-center">
+                      <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: 700 }} className="w-12 text-center">
                         {leagueTeamCount}
                       </div>
                       <button
@@ -12676,7 +12676,7 @@ export default function App() {
                           if (!e.isTrusted) return;
                           setLeagueTeamCount((n) => n + 1);
                         }}
-                        style={{ background: C.control, color: "#F2F3F5", border: "1px solid " + C.border, width: 52, height: 52, fontSize: 24 }}
+                        style={{ background: C.control, color: C.text, border: "1px solid " + C.border, width: 52, height: 52, fontSize: 24 }}
                         className="rounded-xl font-bold"
                       >
                         +
@@ -12690,10 +12690,10 @@ export default function App() {
                       return (
                         <div style={{ borderTop: "1px solid " + C.border, paddingTop: 10 }} className="flex flex-col gap-1">
                           <div className="flex items-baseline justify-between">
-                            <span style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 15 }}>{(pro ? "Managed" : "Self-serve") + " · " + leagueTeamCount + (leagueTeamCount === 1 ? " team" : " teams")}</span>
-                            <span style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }}>{fmtPrice(leagueTeamCount * (early ? first : regular))}</span>
+                            <span style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 15 }}>{(pro ? "Managed" : "Self-serve") + " · " + leagueTeamCount + (leagueTeamCount === 1 ? " team" : " teams")}</span>
+                            <span style={{ color: C.text, fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }}>{fmtPrice(leagueTeamCount * (early ? first : regular))}</span>
                           </div>
-                          <div style={{ color: "#9AA0AC", fontFamily: "Inter", fontSize: 12 }} className="text-center">
+                          <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12 }} className="text-center">
                             {"CAD, before GST. " + (early ? "First season only: " + fmtPrice(first) + " per team if you pay by " + earlyBirdEndsLabel() + ", then " + fmtPrice(regular) + " per team each year. " : fmtPrice(regular) + " per team, per season. ") + "Up to 20 players per team; $10 per player over 20."}
                           </div>
                         </div>
@@ -12722,7 +12722,7 @@ export default function App() {
                         if (!e.isTrusted) return;
                         setLeaguePendingLookupKey(null);
                       }}
-                      style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 16, minHeight: 44 }}
+                      style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 16, minHeight: 44 }}
                       className="underline"
                     >
                       Back
@@ -12745,7 +12745,7 @@ export default function App() {
               style={{ ...SCREEN_CARD, minHeight: 52, borderRadius: 16 }}
               className="w-full px-5 flex items-center justify-between text-left"
             >
-              <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.05em", color: "#F2F3F5" }} className="uppercase">Tournament</span>
+              <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.05em", color: C.text }} className="uppercase">Tournament</span>
               <Chevron dir={tournamentDropdownOpen ? "up" : "down"} />
             </button>
             {tournamentDropdownOpen && (
@@ -12759,7 +12759,7 @@ export default function App() {
                     setShowTournamentMode(true);
                     setShowSplash(false);
                   }}
-                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: "#F2F3F5" }}
+                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: C.text }}
                   className="w-full px-4 flex items-center justify-between text-left"
                 >
                   Join with a code
@@ -12774,7 +12774,7 @@ export default function App() {
                     setShowTournamentMode(true);
                     setShowSplash(false);
                   }}
-                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: "#F2F3F5" }}
+                  style={{ ...SCREEN_CARD, minHeight: 48, borderRadius: 14, fontFamily: "Inter", fontSize: 16, fontWeight: 600, color: C.text }}
                   className="w-full px-4 flex items-center justify-between text-left"
                 >
                   Organizer login
@@ -12782,7 +12782,7 @@ export default function App() {
                 </button>
 
                 <>
-                  <div style={{ color: "#7A808C", fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
+                  <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12, letterSpacing: "0.2em" }} className="uppercase px-1 pt-1">
                     ORGANIZE A TOURNAMENT
                   </div>
                   <OrganizerTournamentPicker onCheckout={startTournamentCheckout} busy={tournamentCheckoutBusy} error={tournamentCheckoutError} />
@@ -12917,7 +12917,7 @@ export default function App() {
           <div className="max-w-md mx-auto flex flex-col gap-3">
             <ScreenHeader title="Calendar" onBack={() => setShowMyCalendar(false)} />
             <Card>
-              <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">
+              <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
                 Log in to see and edit your team calendar. Open the menu with the home icon, then choose Coach.
               </div>
             </Card>
@@ -13080,7 +13080,7 @@ export default function App() {
               onOurTeamNameChange={setOurTeamName}
               teamLogoNode={lineupTab === "us" ? (
               <div>
-                <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team logo</div>
+                <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team logo</div>
                 {teamLogo ? (
                   <div style={{ background: C.surfaceAlt }} className="flex items-center justify-between rounded-xl px-3 py-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -13113,7 +13113,7 @@ export default function App() {
                   </label>
                 )}
                 <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
-                  {logoSaveState === "saving" ? "Saving…" : logoSaveState === "error" ? <span style={{ color: "#FF7B7B" }}>{logoSaveError}</span> : teamId && !isTeamManager ? (teamLogo ? "Only the team manager can change the logo." : "") : teamId ? "Saved to your team — it stays after you close the app and shows for everyone on the team." : "Join or create a team to save this logo."}
+                  {logoSaveState === "saving" ? "Saving…" : logoSaveState === "error" ? <span style={{ color: C.outFg }}>{logoSaveError}</span> : teamId && !isTeamManager ? (teamLogo ? "Only the team manager can change the logo." : "") : teamId ? "Saved to your team — it stays after you close the app and shows for everyone on the team." : "Join or create a team to save this logo."}
                 </div>
                 {(!teamId || myTeamRole === "coach") && (
                   <TeamColoursPicker
@@ -13432,13 +13432,13 @@ export default function App() {
             {authUser && (
               <Card>
                 <Eyebrow>Account</Eyebrow>
-                <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm">Logged in as</div>
-                <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 500 }} className="text-base truncate mb-3">
+                <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">Logged in as</div>
+                <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 500 }} className="text-base truncate mb-3">
                   {authUser.email}
                 </div>
                 <button
                   onClick={signOutAndReset}
-                  style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56, fontWeight: 600 }}
+                  style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56, fontWeight: 600 }}
                   className="w-full rounded-2xl text-base"
                 >
                   Sign out
@@ -13470,7 +13470,7 @@ export default function App() {
 
             <Card>
               <Eyebrow>This game</Eyebrow>
-              <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Home or away</div>
+              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Home or away</div>
               {!teamLeagueId || manualGameEntry ? (
                 <SegButtons
                   value={weAreHome}
@@ -13478,12 +13478,12 @@ export default function App() {
                   options={[{ v: true, l: "Home" }, { v: false, l: "Away" }]}
                 />
               ) : (
-                <div style={{ ...SCREEN_CARD, color: "#C9CED6", fontFamily: "Inter", minHeight: 56 }} className="rounded-2xl px-4 py-3 flex items-center text-base font-medium">
+                <div style={{ ...SCREEN_CARD, color: C.textSoft, fontFamily: "Inter", minHeight: 56 }} className="rounded-2xl px-4 py-3 flex items-center text-base font-medium">
                   {appliedScheduledGame ? (weAreHome ? "Home" : "Away") : "Pick a scheduled game, or use Unscheduled game below"}
                 </div>
               )}
 
-              <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5 mb-2">Run-limit rule</div>
+              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5 mb-2">Run-limit rule</div>
               <SegButtons
                 value={runCapOn}
                 onChange={setRunCapOn}
@@ -13491,13 +13491,13 @@ export default function App() {
               />
               {runCapOn && (
                 <div className="flex items-center justify-between mt-3" style={{ ...SCREEN_CARD, borderRadius: 16, padding: "6px 8px" }}>
-                  <button onClick={() => setRunCap((c) => Math.max(1, c - 1))} style={{ width: 64, height: 56, color: "#F2F3F5", fontSize: 30, fontFamily: "Inter" }} aria-label="Fewer runs">
+                  <button onClick={() => setRunCap((c) => Math.max(1, c - 1))} style={{ width: 64, height: 56, color: C.text, fontSize: 30, fontFamily: "Inter" }} aria-label="Fewer runs">
                     −
                   </button>
                   <span style={{ color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26, letterSpacing: "0.03em" }}>
                     {runCap} RUNS / INNING
                   </span>
-                  <button onClick={() => setRunCap((c) => c + 1)} style={{ width: 64, height: 56, color: "#F2F3F5", fontSize: 30, fontFamily: "Inter" }} aria-label="More runs">
+                  <button onClick={() => setRunCap((c) => c + 1)} style={{ width: 64, height: 56, color: C.text, fontSize: 30, fontFamily: "Inter" }} aria-label="More runs">
                     +
                   </button>
                 </div>
@@ -13525,17 +13525,17 @@ export default function App() {
                     style={{
                       width: 40, height: 40, borderRadius: 20, flexShrink: 0,
                       background: manualGameEntry ? BOARD_ACCENT : C.controlAlt,
-                      color: manualGameEntry ? INK_ON_GOLD : "#C9CED6",
+                      color: manualGameEntry ? INK_ON_GOLD : C.textSoft,
                       display: "flex", alignItems: "center", justifyContent: "center",
                     }}
                   >
                     <Pencil size={20} strokeWidth={2.2} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span style={{ display: "block", color: manualGameEntry ? BOARD_ACCENT : "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>
+                    <span style={{ display: "block", color: manualGameEntry ? BOARD_ACCENT : C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>
                       Unscheduled game
                     </span>
-                    <span style={{ display: "block", color: "#A9AFBA", fontFamily: "Inter", fontSize: 14, marginTop: 2 }}>
+                    <span style={{ display: "block", color: C.textMuted, fontFamily: "Inter", fontSize: 14, marginTop: 2 }}>
                       {manualGameEntry
                         ? "On — fill in home/away, field and time below. Tap to switch back to the league schedule."
                         : "Not on the league schedule? Tap to enter home/away, field and time yourself."}
@@ -13545,8 +13545,8 @@ export default function App() {
                     style={{
                       flexShrink: 0, borderRadius: 999, padding: "6px 12px", fontFamily: "Inter", fontWeight: 700, fontSize: 13, letterSpacing: "0.04em",
                       background: manualGameEntry ? BOARD_ACCENT : "transparent",
-                      color: manualGameEntry ? INK_ON_GOLD : "#C9CED6",
-                      border: `1px solid ${manualGameEntry ? BOARD_ACCENT : "#4A4F59"}`,
+                      color: manualGameEntry ? INK_ON_GOLD : C.textSoft,
+                      border: `1px solid ${manualGameEntry ? BOARD_ACCENT : C.textFaint}`,
                     }}
                   >
                     {manualGameEntry ? "ON" : "OFF"}
@@ -13555,13 +13555,13 @@ export default function App() {
               )}
               {(!teamLeagueId || manualGameEntry) && !appliedScheduledGame && (
                 <>
-                  <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base">Field / location</div>
-                  <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Included on the PDF export.</div>
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">Field / location</div>
+                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Included on the PDF export.</div>
                   <div className="flex flex-col gap-2">
                     <DA_CityProvinceSelect
                       value={locCity}
                       onChange={(e) => { setLocCity(e.target.value); setLocBallpark(""); setLocField(""); }}
-                      style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                      style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                       className="w-full rounded-xl px-4 text-base outline-none"
                       cities={Object.keys(LOCATIONS)}
                       dimColor="#8A909C"
@@ -13570,7 +13570,7 @@ export default function App() {
                       value={locBallpark}
                       onChange={(e) => { setLocBallpark(e.target.value); setLocField(""); }}
                       disabled={!locCity}
-                      style={{ ...SCREEN_CARD, color: locCity ? "#F2F3F5" : "#8A909C", fontFamily: "Inter", minHeight: 56, opacity: locCity ? 1 : 0.5 }}
+                      style={{ ...SCREEN_CARD, color: locCity ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 56, opacity: locCity ? 1 : 0.5 }}
                       className="w-full rounded-xl px-4 text-base outline-none"
                     >
                       <option value="">Ball park</option>
@@ -13580,7 +13580,7 @@ export default function App() {
                       value={locField}
                       onChange={(e) => setLocField(e.target.value)}
                       disabled={!locBallpark}
-                      style={{ ...SCREEN_CARD, color: locBallpark ? "#F2F3F5" : "#8A909C", fontFamily: "Inter", minHeight: 56, opacity: locBallpark ? 1 : 0.5 }}
+                      style={{ ...SCREEN_CARD, color: locBallpark ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 56, opacity: locBallpark ? 1 : 0.5 }}
                       className="w-full rounded-xl px-4 text-base outline-none"
                     >
                       <option value="">Field #</option>
@@ -13588,23 +13588,23 @@ export default function App() {
                     </select>
                     <LocScoreExtras onPick={(c, b, f) => { setLocCity(c); setLocBallpark(b); setLocField(f || ""); }} />
                   </div>
-                  <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Game time</div>
-                  <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Optional.</div>
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Game time</div>
+                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Optional.</div>
                   <input
                     type="time"
                     value={gameTime}
                     onChange={(e) => setGameTime(e.target.value)}
-                    style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                    style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                     className="w-full rounded-xl px-4 text-base outline-none"
                   />
                 </>
               )}
               {registeredTournaments.length > 0 && (
                 <>
-                  <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base">
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">
                     Tournament game?
                   </div>
-                  <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
+                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
                     Tag this game to a tournament so it counts toward that tournament's player ratings instead of your league's.
                   </div>
                   <select
@@ -13635,7 +13635,7 @@ export default function App() {
                       setRatingTournament({ id, name: reg ? reg.name : "Tournament", level });
                     }}
                     aria-label="Tournament this game belongs to"
-                    style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                    style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                     className="w-full rounded-xl px-4 text-base outline-none mb-4"
                   >
                     <option value="">Not a tournament game</option>
@@ -13669,17 +13669,17 @@ export default function App() {
                     };
                     return (
                       <>
-                        <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base">
+                        <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">
                           Bracket game
                         </div>
-                        <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
+                        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
                           Pick the game and the final score goes on the tournament bracket when you end the game.
                         </div>
                         <select
                           value={bg ? bg.key : ""}
                           onChange={(e) => pick(e.target.value)}
                           aria-label="Bracket game"
-                          style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                          style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                           className="w-full rounded-xl px-4 text-base outline-none mb-2"
                         >
                           <option value="">Don't send the score</option>
@@ -13695,7 +13695,7 @@ export default function App() {
                             value={bg.ourSide}
                             onChange={(e) => pick(bg.key, e.target.value)}
                             aria-label="Which team are you in this bracket game"
-                            style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                            style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                             className="w-full rounded-xl px-4 text-base outline-none mb-2"
                           >
                             <option value="first">We are {bg.first}</option>
@@ -13713,15 +13713,15 @@ export default function App() {
                   )}
                 </>
               )}
-              <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className={`text-base ${(!teamLeagueId || manualGameEntry) && !appliedScheduledGame ? "mt-5" : ""}`}>Umpire name</div>
-              <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
+              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className={`text-base ${(!teamLeagueId || manualGameEntry) && !appliedScheduledGame ? "mt-5" : ""}`}>Umpire name</div>
+              <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
                 Included on the PDF export so league administrators can reach the official.
               </div>
               <input
                 value={umpireName}
                 onChange={(e) => setUmpireName(e.target.value)}
                 placeholder="e.g. J. Carver"
-                style={{ ...SCREEN_CARD, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56 }}
+                style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
                 className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
               />
             </Card>
@@ -13788,13 +13788,13 @@ export default function App() {
                 <div className="flex flex-col gap-3">
                   <Card>
                     <Eyebrow>Before the first pitch</Eyebrow>
-                    <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 28 }} className="uppercase">
+                    <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 28 }} className="uppercase">
                       {left.length} left to fill in
                     </div>
                     <div style={{ background: C.border, height: 8, borderRadius: 999 }} className="mt-3 overflow-hidden">
                       <div style={{ background: BOARD_ACCENT, height: 8, width: `${(done / items.length) * 100}%` }} />
                     </div>
-                    <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-2">
+                    <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-2">
                       Scoring starts as soon as these are filled in. Tap one to go straight there.
                     </div>
                   </Card>
@@ -13814,8 +13814,8 @@ export default function App() {
             <>
               {!pendingOutcome && (
                 <div className="flex items-center justify-between px-1">
-                  <span style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 14 }}>
-                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: "#F2F3F5" }}>{runCap} / inning</span></>) : "Run cap off"}
+                  <span style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 14 }}>
+                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: C.text }}>{runCap} / inning</span></>) : "Run cap off"}
                   </span>
                   <button
                     onClick={() => canSetOpenInning && setOpenInning((v) => !v)}
@@ -13826,7 +13826,7 @@ export default function App() {
                       borderRadius: 17,
                       background: openInning ? BOARD_ACCENT : C.card,
                       border: `1px solid ${openInning ? BOARD_ACCENT : C.border}`,
-                      color: openInning ? INK_ON_GOLD : "#8A909C",
+                      color: openInning ? INK_ON_GOLD : C.textFaint,
                       fontFamily: "Inter",
                       fontSize: 14,
                       fontWeight: 500,
@@ -13947,7 +13947,7 @@ export default function App() {
                   borderRadius: 14,
                   background: C.control,
                   border: "1px solid " + C.border,
-                  color: history.length === 0 ? "#6B7280" : "#F2F3F5",
+                  color: history.length === 0 ? C.textFaint : C.text,
                   fontFamily: "Inter",
                   fontSize: 16,
                   fontWeight: 600,
@@ -13970,8 +13970,8 @@ export default function App() {
               )}
               {!theirPendingRunnerChoice && (
                 <div className="flex items-center justify-between px-1">
-                  <span style={{ color: "#C9CED6", fontFamily: "Inter", fontSize: 14 }}>
-                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: "#F2F3F5" }}>{runCap} / inning</span></>) : "Run cap off"}
+                  <span style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 14 }}>
+                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: C.text }}>{runCap} / inning</span></>) : "Run cap off"}
                   </span>
                   <button
                     onClick={() => canSetOpenInning && setOpenInning((v) => !v)}
@@ -13982,7 +13982,7 @@ export default function App() {
                       borderRadius: 17,
                       background: openInning ? BOARD_ACCENT : C.card,
                       border: `1px solid ${openInning ? BOARD_ACCENT : C.border}`,
-                      color: openInning ? INK_ON_GOLD : "#8A909C",
+                      color: openInning ? INK_ON_GOLD : C.textFaint,
                       fontFamily: "Inter",
                       fontSize: 14,
                       fontWeight: 500,
@@ -14064,7 +14064,7 @@ export default function App() {
                   borderRadius: 14,
                   background: C.control,
                   border: "1px solid " + C.border,
-                  color: history.length === 0 ? "#6B7280" : "#F2F3F5",
+                  color: history.length === 0 ? C.textFaint : C.text,
                   fontFamily: "Inter",
                   fontSize: 16,
                   fontWeight: 600,

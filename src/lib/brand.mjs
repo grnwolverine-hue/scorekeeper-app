@@ -140,39 +140,48 @@ export const inkFor = (hex) => (contrast(hex, ACCENT_INKS.dark) >= contrast(hex,
 
 // A team colour too dark to see on the black page (navy, maroon, black) is lifted toward white,
 // keeping its hue, until it reaches MIN_ACCENT_CONTRAST. Colours already readable are unchanged.
+// On a light page (light mode) the colour is darkened toward black instead.
 export function readableAccent(hex, bg = PAGE_BG, min = MIN_ACCENT_CONTRAST) {
   if (contrast(hex, bg) >= min) return hex.toUpperCase();
+  const toward = luminance(bg) > 0.4 ? "#000000" : "#FFFFFF";
   for (let t = 0.05; t <= 1; t += 0.05) {
-    const lifted = mixHex(hex, "#FFFFFF", t);
+    const lifted = mixHex(hex, toward, t);
     if (contrast(lifted, bg) >= min) return lifted;
   }
-  return "#FFFFFF";
+  return toward;
 }
+
+// Light mode (Dec 20): team colours sit on cream, so they need to be dark enough to read as text.
+export const LIGHT_PAGE_BG = "#F3ECDB"; // theme.mjs LIGHT_PAGE_BG
+export const MIN_ACCENT_CONTRAST_LIGHT = 4.5;
+const pageFor = (mode) => (mode === "light" ? { bg: LIGHT_PAGE_BG, min: MIN_ACCENT_CONTRAST_LIGHT, accent: "#765A0B" } : { bg: PAGE_BG, min: MIN_ACCENT_CONTRAST, accent: "#E3B93C" });
 
 // Theme overrides for a brand (for setThemeColours). No usable primary -> {} = today's gold on black.
 // The second colour (Dec 20) sets trim + the card stripe; it works with or without a main colour.
 const DEFAULT_ACCENT = "#E3B93C"; // theme.mjs THEME_DEFAULTS.accent
-function trimOverrides(b, accent) {
+function trimOverrides(b, accent, page = pageFor("dark")) {
   if (!b.secondary) return {};
-  const t = readableAccent(b.secondary);
+  const t = readableAccent(b.secondary, page.bg, page.min);
   if (t === accent) return {}; // same as the main colour: nothing to trim with
   return { trim: t, stripeMain: accent, stripeTrim: t };
 }
-export function brandThemeOverrides(brand) {
+// mode "light" (Dec 20) makes the colours readable on the cream page instead of the black one.
+export function brandThemeOverrides(brand, mode = "dark") {
   const b = normalizeBrand(brand);
   if (!b) return {};
-  if (!b.primary) return trimOverrides(b, DEFAULT_ACCENT);
-  const a = readableAccent(b.primary);
+  const page = pageFor(mode);
+  if (!b.primary) return trimOverrides(b, mode === "light" ? page.accent : DEFAULT_ACCENT, page);
+  const a = readableAccent(b.primary, page.bg, page.min);
   const [r, g, bl] = hexToRgb(a);
   return {
     trim: a,
-    ...trimOverrides(b, a),
+    ...trimOverrides(b, a, page),
     gold: a,
     accent: a,
-    goldDim: mixHex(a, "#000000", 0.4),
+    goldDim: mode === "light" ? mixHex(a, page.bg, 0.45) : mixHex(a, "#000000", 0.4),
     line: `rgba(${r},${g},${bl},0.16)`,
-    goldCard: mixHex(PAGE_BG, a, 0.12),
-    goldEdge: mixHex(PAGE_BG, a, 0.45),
+    goldCard: mixHex(page.bg, a, 0.12),
+    goldEdge: mixHex(page.bg, a, 0.45),
     inkOnAccent: inkFor(a),
     // gold14..goldBB and inkOnAccentCC are rebuilt from gold / inkOnAccent by resolveTheme
   };

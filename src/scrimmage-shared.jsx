@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from "react";
 import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
-import { makeC, getThemeHex, installTheme, setThemeColours } from "./lib/theme.mjs";
+import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor } from "./lib/brand.mjs";
 import { SKIN_PACKS, ALL_SKINS, readLook, writeLook, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
@@ -21,16 +21,22 @@ const SCREEN_CARD = { background: C.card, border: "1px solid " + C.border };
 // Priority: 1 = the team's brand, 2 = the league's (league screens win while they are open).
 const brandLayers = new Map();
 let brandLayerSeq = 0;
+// Light mode (Dec 20): the page mode is a layer under the brand. A layer keeps the brand itself, and the theme is
+// rebuilt from (mode, top brand) whenever either changes, so team colours stay readable in both modes.
+function applyThemeNow() {
+  const mode = lookState.mode;
+  setThemeColours({ ...(mode === "light" ? LIGHT_THEME : {}), ...brandThemeOverrides(pickBrandLayer(brandLayers.values()), mode) });
+}
 function useBrand(brand, priority = 1) {
   const b = normalizeBrand(brand);
   const key = b ? `${b.primary || ""}|${b.secondary || ""}|${b.mode || ""}` : "";
   useEffect(() => {
     const id = ++brandLayerSeq;
-    brandLayers.set(id, { priority, seq: id, overrides: brandThemeOverrides(b) });
-    setThemeColours(pickBrandLayer(brandLayers.values()));
+    brandLayers.set(id, { priority, seq: id, overrides: b || {} });
+    applyThemeNow();
     return () => {
       brandLayers.delete(id);
-      setThemeColours(pickBrandLayer(brandLayers.values()));
+      applyThemeNow();
     };
   }, [key, priority]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -42,7 +48,13 @@ let lookState = typeof window !== "undefined" ? applyLookToPage(readLook()) : re
 const lookListeners = new Set();
 function setLookGlobal(next) {
   lookState = applyLookToPage(writeLook({ ...lookState, ...next }));
+  applyThemeNow();
   for (const fn of lookListeners) fn(lookState);
+}
+// Called by the app entry right after installTheme(), so the saved mode is on before the first paint.
+function applyLookAndTheme() {
+  lookState = applyLookToPage(readLook());
+  applyThemeNow();
 }
 function useLook() {
   const [look, setLook] = useState(lookState);
@@ -356,7 +368,7 @@ function ScreenHeader({ title, onBack, backLabel = "Done" }) {
   return (
     <div className="flex items-center justify-between gap-3 px-1 pt-1">
       <div
-        style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 30, lineHeight: 1.1 }}
+        style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 30, lineHeight: 1.1 }}
         className="uppercase min-w-0"
       >
         {title}
@@ -387,7 +399,7 @@ function SegButtons({ options, value, onChange }) {
               borderRadius: 16,
               background: on ? BOARD_ACCENT : C.card,
               border: `1px solid ${on ? BOARD_ACCENT : C.border}`,
-              color: on ? INK_ON_GOLD : "#C9CED6",
+              color: on ? INK_ON_GOLD : C.textSoft,
               fontFamily: "Inter",
               fontWeight: 600,
               fontSize: 17,
@@ -447,22 +459,22 @@ function ScrimmageInner({ onExit }) {
         <ScreenHeader title="Scrimmage" onBack={onExit} backLabel="Exit" />
         <Card>
           <Eyebrow>Practice scoring</Eyebrow>
-          <div style={{ color: "#C9CED6", fontFamily: "Inter" }} className="text-base">
+          <div style={{ color: C.textSoft, fontFamily: "Inter" }} className="text-base">
             Score a pretend game with the exact same buttons and field you use on game day. No login, no league, no tournament — nothing is saved. Only your own at-bats are counted.
           </div>
         </Card>
         <Card className="flex flex-col gap-3">
-          <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>Innings</div>
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>Innings</div>
           <SegButtons options={[5, 6, 7].map((n) => ({ l: String(n), v: n }))} value={setup.innings} onChange={(v) => setSetup((s) => ({ ...s, innings: v }))} />
-          <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17 }} className="mt-1">We are</div>
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }} className="mt-1">We are</div>
           <SegButtons options={[{ l: "Away (bat first)", v: false }, { l: "Home (bat second)", v: true }]} value={setup.weAreHome} onChange={(v) => setSetup((s) => ({ ...s, weAreHome: v }))} />
-          <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 17 }} className="mt-1">Where do you bat in the order?</div>
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }} className="mt-1">Where do you bat in the order?</div>
           <div className="grid grid-cols-5 gap-2">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
               const on = setup.mySpot === n;
               return (
                 <button key={n} onClick={() => setSetup((s) => ({ ...s, mySpot: n }))}
-                  style={{ minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : C.card, border: `1px solid ${on ? BOARD_ACCENT : C.border}`, color: on ? INK_ON_GOLD : "#C9CED6", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>
+                  style={{ minHeight: 56, borderRadius: 16, background: on ? BOARD_ACCENT : C.card, border: `1px solid ${on ? BOARD_ACCENT : C.border}`, color: on ? INK_ON_GOLD : C.textSoft, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>
                   {n}
                 </button>
               );
@@ -498,8 +510,8 @@ function ScrimmageInner({ onExit }) {
   const header = (
     <div className="flex items-center justify-between px-1">
       <div>
-        <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em" }} className="uppercase leading-none">Scrimmage</div>
-        <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-sm mt-1">Practice game · nothing is saved</div>
+        <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.06em" }} className="uppercase leading-none">Scrimmage</div>
+        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-1">Practice game · nothing is saved</div>
       </div>
       <button onClick={onExit} style={{ ...SCREEN_CARD, color: BOARD_ACCENT, fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, padding: "0 20px", borderRadius: 16 }}>Exit</button>
     </div>
@@ -511,8 +523,8 @@ function ScrimmageInner({ onExit }) {
         <div className="grid grid-cols-4 gap-2 text-center">
           {[["AVG", SCR.avg(stats)], ["H-AB", `${stats.H}-${stats.AB}`], ["RBI", stats.RBI], ["R", stats.R], ["HR", stats.HR], ["BB", stats.BB], ["K", stats.K], ["2B/3B", `${stats["2B"]}/${stats["3B"]}`]].map(([k, v]) => (
             <div key={k}>
-              <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>{v}</div>
-              <div style={{ color: "#A9AFBA", fontFamily: "Inter" }} className="text-xs">{k}</div>
+              <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26 }}>{v}</div>
+              <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs">{k}</div>
             </div>
           ))}
         </div>
@@ -531,7 +543,7 @@ function ScrimmageInner({ onExit }) {
         {header}
         <Card className="text-center">
           <div style={{ color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 38, letterSpacing: "0.04em" }} className="uppercase">{result}</div>
-          <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 64, lineHeight: 1 }}>{usTotal} – {themTotal}</div>
+          <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 64, lineHeight: 1 }}>{usTotal} – {themTotal}</div>
         </Card>
         {linescore}
         {statsCard}
@@ -576,7 +588,7 @@ function ScrimmageInner({ onExit }) {
           <div className="grid grid-cols-1 gap-2">
             {fcOptions(g.bases).map((base) => (
               <button key={base} onClick={() => setFcChoice(base)}
-                style={{ background: C.card, border: "1px solid " + C.border, color: "#F2F3F5", fontFamily: "Inter", minHeight: 56, borderRadius: 16, fontSize: 17, fontWeight: 600 }} className="capitalize">
+                style={{ background: C.card, border: "1px solid " + C.border, color: C.text, fontFamily: "Inter", minHeight: 56, borderRadius: 16, fontSize: 17, fontWeight: 600 }} className="capitalize">
                 {base} base — {nameOf(g.bases[base])}
               </button>
             ))}
@@ -598,7 +610,7 @@ function ScrimmageInner({ onExit }) {
       <button
         onClick={() => { clearPending(); setG((cur) => SCR.undo(cur)); }}
         disabled={!SCR.canUndo(g)}
-        style={{ height: 56, borderRadius: 14, background: C.control, border: "1px solid " + C.border, color: !SCR.canUndo(g) ? "#6B7280" : "#F2F3F5", fontFamily: "Inter", fontSize: 16, fontWeight: 600, gap: 10 }}
+        style={{ height: 56, borderRadius: 14, background: C.control, border: "1px solid " + C.border, color: !SCR.canUndo(g) ? C.textFaint : C.text, fontFamily: "Inter", fontSize: 16, fontWeight: 600, gap: 10 }}
         className="flex items-center justify-center"
       >
         <RotateCcw size={20} />
@@ -618,9 +630,9 @@ function ScrimmageInner({ onExit }) {
 const RUNNER_REQUIRED_CODES = ["DP", "SF", "SH", "FC"];
 
 const OUTCOME_STYLE = {
-  hits: { bg: "#14211A", border: "#28543A", fg: "#5BD68A" },
-  outs: { bg: "#241617", border: "#5A2B2B", fg: "#FF7B7B" },
-  other: { bg: "#141C2B", border: "#2D4670", fg: "#7DB3FF" },
+  hits: { bg: C.hitBg, border: C.hitBorder, fg: C.hitFg },
+  outs: { bg: C.outBg, border: C.outBorder, fg: C.outFg },
+  other: { bg: C.otherBg, border: C.otherBorder, fg: C.otherFg },
 };
 const OUTCOME_COLOR_OVERRIDE = { E: "other", BB: "hits", FC: "outs" };
 function OutcomeButtons({ onRecord, disabled, anyOnBase }) {
@@ -647,7 +659,7 @@ function OutcomeButtons({ onRecord, disabled, anyOnBase }) {
               fontFamily: "Inter",
               fontSize: 13,
               fontWeight: 500,
-              color: "#C9CED6",
+              color: C.textSoft,
             }}
             className="flex flex-col items-center justify-center active:scale-95 transition-transform"
           >
@@ -958,11 +970,11 @@ function BaseDiamond({
     maxWidth: 170,
     padding: "3px 8px",
     borderRadius: 8,
-    background: "rgba(15,16,19,0.82)",
+    background: C.glass,
     fontFamily: "Inter",
     fontSize: 12,
     fontWeight: 600,
-    color: "#F2F3F5",
+    color: C.text,
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -976,7 +988,7 @@ function BaseDiamond({
     boxSizing: "border-box",
     padding: "4px 8px",
     borderRadius: 8,
-    background: "rgba(15,16,19,0.75)",
+    background: C.glassSoft,
     display: "flex",
     flexDirection: "column",
     pointerEvents: "none",
@@ -988,10 +1000,10 @@ function BaseDiamond({
   const bat = ((awayBatting ? awayLook : homeLook) || {}).colour || BOARD_ACCENT;
   // Small ON DECK / AT BAT labels in the batting team's second colour, if it has one (Dec 20, idea B).
   const batLook = (awayBatting ? awayLook : homeLook) || {};
-  const batLabel = batLook.trim && batLook.trim !== batLook.colour ? batLook.trim : "#C9CED6";
+  const batLabel = batLook.trim && batLook.trim !== batLook.colour ? batLook.trim : C.textSoft;
   const teamLabel = {
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 15, letterSpacing: "0.06em",
-    color: "#E6E9EE", lineHeight: 1.1, textTransform: "uppercase", whiteSpace: "nowrap",
+    color: C.text, lineHeight: 1.1, textTransform: "uppercase", whiteSpace: "nowrap",
     overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%",
   };
   const logoThumb = (url) => (
@@ -1000,7 +1012,7 @@ function BaseDiamond({
   // Each side's colour (Dec 15): ours from our brand, theirs gold unless their colours came through.
   const bigScore = (batting, look) => ({
     fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 46, lineHeight: 1,
-    color: batting ? (look && look.colour) || BOARD_ACCENT : "#F2F3F5",
+    color: batting ? (look && look.colour) || BOARD_ACCENT : C.text,
   });
 
   return (
@@ -1058,11 +1070,11 @@ function BaseDiamond({
         <span style={bigScore(!awayBatting, homeLook)}>{homeScore}</span>
       </div>
       <div style={{ position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, pointerEvents: "none" }}>
-        <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1, letterSpacing: "0.04em", color: "#F2F3F5", textTransform: "uppercase" }}>
+        <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1, letterSpacing: "0.04em", color: C.text, textTransform: "uppercase" }}>
           {half === "top" ? "Top" : "Bot"} {inning}
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontFamily: "Inter", fontSize: 11, letterSpacing: "0.1em", color: "#C9CED6" }}>OUTS</span>
+          <span style={{ fontFamily: "Inter", fontSize: 11, letterSpacing: "0.1em", color: C.textSoft }}>OUTS</span>
           <div role="img" aria-label={`${outs} out`} style={{ display: "flex", gap: 5 }}>
             {[0, 1, 2].map((k) => (
               <span
@@ -1070,7 +1082,7 @@ function BaseDiamond({
                 style={{
                   width: 12, height: 12, borderRadius: "50%", boxSizing: "border-box",
                   background: k < outs ? "#FF6B6B" : "transparent",
-                  border: `2px solid ${k < outs ? "#FF6B6B" : "#7A808C"}`,
+                  border: `2px solid ${k < outs ? "#FF6B6B" : C.textFaint}`,
                 }}
               />
             ))}
@@ -1088,7 +1100,7 @@ function BaseDiamond({
       {/* On deck / at bat */}
       <div style={{ ...panel, left: 10 }}>
         <span style={{ fontFamily: "Inter", fontSize: 9, letterSpacing: "0.1em", color: batLabel }}>ON DECK</span>
-        <span style={{ fontFamily: "Inter", fontSize: 11, color: "#E6E9EE", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span style={{ fontFamily: "Inter", fontSize: 11, color: C.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {onDeckLabel || "—"}
         </span>
       </div>
@@ -1113,7 +1125,7 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
     return trim && trim !== colour ? `linear-gradient(to bottom, ${c} 0 62%, ${trim} 62% 100%)` : c;
   };
   const nameCell = (name, label, colour, trim) => (
-    <td className="text-left px-2 py-1.5" style={{ color: "#F2F3F5", fontSize: 12, fontFamily: "Inter", fontWeight: 600, maxWidth: 120 }}>
+    <td className="text-left px-2 py-1.5" style={{ color: C.text, fontSize: 12, fontFamily: "Inter", fontWeight: 600, maxWidth: 120 }}>
       <div className="flex items-center gap-1.5 min-w-0">
         <span data-testid="name-bar" style={{ width: 4, height: 16, borderRadius: 2, background: barBg(colour, trim), flexShrink: 0 }} />
         <span className="truncate">{(name && name.trim()) || label}</span>
@@ -1132,7 +1144,7 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
                   {i + 1}
                 </th>
               ))}
-              <th style={{ color: "#C9CED6", fontSize: 10 }} className="px-2 py-1.5">R</th>
+              <th style={{ color: C.textSoft, fontSize: 10 }} className="px-2 py-1.5">R</th>
               <th style={{ color: C.chalkDim, fontSize: 10 }} className="px-2 py-1.5">H</th>
             </tr>
           </thead>
@@ -1204,23 +1216,23 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) 
                   onClick={onSelect ? () => onSelect(p, i) : undefined}
                   style={{
                     borderTop: i > 0 ? "1px solid " + C.border : "none",
-                    background: isCurrent ? "rgba(36,31,20,0.9)" : "transparent",
+                    background: isCurrent ? C.rowOn : "transparent",
                   }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left"
                 >
                   <span
-                    style={{ color: isCurrent ? BOARD_ACCENT : trim || "#8A909C", fontFamily: DISPLAY_FONT, fontWeight: 700 }}
+                    style={{ color: isCurrent ? BOARD_ACCENT : trim || C.textFaint, fontFamily: DISPLAY_FONT, fontWeight: 700 }}
                     className="text-base w-5 shrink-0"
                   >
                     {i + 1}
                   </span>
                   <span
-                    style={{ color: isCurrent ? BOARD_ACCENT : "#F2F3F5", fontFamily: "Inter" }}
+                    style={{ color: isCurrent ? BOARD_ACCENT : C.text, fontFamily: "Inter" }}
                     className={`text-[15px] ${isCurrent ? "font-semibold" : "font-medium"}`}
                   >
                     {p.name} #{p.number}
                   </span>
-                  <span style={{ color: "#8A909C", fontFamily: "Inter" }} className="text-xs">
+                  <span style={{ color: C.textFaint, fontFamily: "Inter" }} className="text-xs">
                     {p.pos}
                   </span>
                   {isCurrent && (
@@ -1255,8 +1267,8 @@ class ScrimmageBoundary extends React.Component {
         <div className="max-w-md mx-auto flex flex-col gap-3">
           <ScreenHeader title="Scrimmage" onBack={this.props.onExit} backLabel="Exit" />
           <Card>
-            <div style={{ color: "#F2F3F5", fontFamily: "Inter" }} className="text-base">This screen couldn't load. Screenshot this and send it over so it can be fixed:</div>
-            <div style={{ color: "#FF7B7B", fontFamily: "IBM Plex Mono" }} className="text-sm mt-2 break-words">
+            <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">This screen couldn't load. Screenshot this and send it over so it can be fixed:</div>
+            <div style={{ color: C.outFg, fontFamily: "IBM Plex Mono" }} className="text-sm mt-2 break-words">
               {String(this.state.err && this.state.err.message ? this.state.err.message : this.state.err).slice(0, 300)}
             </div>
           </Card>
@@ -1292,6 +1304,10 @@ function LookPicker() {
   const current = ALL_SKINS.find((k) => k.id === look.skin);
   return (
     <div data-testid="look-picker">
+      <Eyebrow>Mode</Eyebrow>
+      <div className="mb-4" data-testid="look-mode">
+        <SegButtons options={[{ v: "dark", l: "Dark" }, { v: "light", l: "Light" }]} value={look.mode} onChange={(v) => setLook({ mode: v })} />
+      </div>
       <Eyebrow>Background skin</Eyebrow>
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
         Preview: skins aren't for sale yet. Your pick is saved on this phone only.
@@ -1338,7 +1354,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
   const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
   return (
     <div className={title ? "mt-5" : "mt-2"}>
-      {title && <div style={{ color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">{title}</div>}
+      {title && <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">{title}</div>}
       {/* Live preview: main colour like a jersey, second colour as the trim */}
       <div
         aria-hidden="true"
@@ -1360,7 +1376,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               type="button"
               aria-pressed={on}
               onClick={() => setWhich(w)}
-              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: "#F2F3F5", border: on ? "2px solid #F2F3F5" : "1px solid " + C.border, fontFamily: "Inter" }}
+              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: C.text, border: on ? "2px solid #F2F3F5" : "1px solid " + C.border, fontFamily: "Inter" }}
               className="flex items-center gap-3 px-3 text-left"
             >
               <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
@@ -1391,7 +1407,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               >
                 {on && <Check size={24} strokeWidth={3} style={{ color: inkFor(c.hex) }} />}
               </span>
-              <span style={{ color: on ? "#F2F3F5" : C.chalkDim, fontSize: 12, fontWeight: on ? 600 : 400 }}>{c.name}</span>
+              <span style={{ color: on ? C.text : C.chalkDim, fontSize: 12, fontWeight: on ? 600 : 400 }}>{c.name}</span>
             </button>
           );
         })}
@@ -1401,7 +1417,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
           <button
             type="button"
             onClick={onClearSecondary}
-            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
           >
             No second colour
           </button>
@@ -1410,7 +1426,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
           <button
             type="button"
             onClick={onReset}
-            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: "#F2F3F5", fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
+            style={{ ...SCREEN_CARD, flex: 1, minHeight: 52, borderRadius: 16, color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 15 }}
           >
             Reset to gold
           </button>
@@ -1420,7 +1436,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
         {saveState === "saving"
           ? "Saving…"
           : saveState === "error"
-            ? <span style={{ color: "#FF7B7B" }}>{error}</span>
+            ? <span style={{ color: C.outFg }}>{error}</span>
             : saveState === "saved"
               ? "Saved to " + ownerWord + "."
               : which === "primary"
@@ -1432,4 +1448,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, useLook, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, useLook, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
