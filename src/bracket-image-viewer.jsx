@@ -16,7 +16,8 @@ const tourTheme = (t) => brandThemeOverrides(t && t.brand);
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
 // view: "rr" | "elim" (one stage) | "fields" (every stage by field) | "bracket" (whatever bracketType holds)
-export function bracketImage(tournament, results, schedule, view = "bracket") {
+// stacked: pools one above the other (upright phone, Dec 20). The saved picture matches what's on screen.
+export function bracketImage(tournament, results, schedule, view = "bracket", stacked = false) {
   const stages = stageList(tournament);
   const st = stages.find((x) => x.key === view);
   if (st) tournament = withStage(tournament, st);
@@ -34,6 +35,7 @@ export function bracketImage(tournament, results, schedule, view = "bracket") {
     subtitle: `Updated ${today}`,
     colors: resolveTheme(tourTheme(tournament)),
     logoDataUrl: DIAMOND_HQ_PLATE_LOGO,
+    stacked,
   });
 }
 
@@ -67,6 +69,14 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   // Landscape = full screen (Jamie, Dec 15): only the picture, fitted to the screen, and the browser's
   // full-screen mode where the phone allows it. Back to normal when the phone turns upright.
   const [landscape, setLandscape] = useState(() => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(orientation: landscape)").matches && window.innerHeight < 600);
+  // Upright phone (narrow window): pools stack, A on top (Jamie, Dec 20). Turned sideways: side by side.
+  const isNarrow = () => typeof window !== "undefined" && window.innerWidth < 700;
+  const [narrow, setNarrow] = useState(isNarrow);
+  useEffect(() => {
+    const onSize = () => setNarrow(isNarrow());
+    window.addEventListener("resize", onSize);
+    return () => window.removeEventListener("resize", onSize);
+  }, []);
   useEffect(() => {
     if (!window.matchMedia) return undefined;
     const mq = window.matchMedia("(orientation: landscape)");
@@ -96,11 +106,11 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   }, []);
   const built = useMemo(() => {
     try {
-      return { ...bracketImage(tournament, results, schedule, view), error: null };
+      return { ...bracketImage(tournament, results, schedule, view, narrow && !landscape), error: null };
     } catch (err) {
       return { error: err.message || "Couldn't draw the bracket." };
     }
-  }, [tournament, results, schedule, view]);
+  }, [tournament, results, schedule, view, narrow, landscape]);
   const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
   const count = Object.keys(results || {}).length;
 

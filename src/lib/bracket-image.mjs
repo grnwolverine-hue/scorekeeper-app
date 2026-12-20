@@ -426,7 +426,7 @@ export function placingsSingle(data, games, results) {
 }
 
 function placingsBox(pl, x, y, C) {
-  let s = `<text x="${x}" y="${y}" font-family="${FONT}" font-size="12" font-weight="700" letter-spacing="1" fill="${C.gold}">FINAL PLACINGS</text>`;
+  let s = `<text x="${x}" y="${y}" font-family="${FONT}" font-size="12" font-weight="700" letter-spacing="1" fill="${headCol(C)}">FINAL PLACINGS</text>`;
   const top = y + 8;
   s += `<rect x="${x}" y="${top}" width="${BOX_W}" height="${pl.length * 22 + 8}" rx="8" fill="${C.card}" stroke="${C.border}"/>`;
   pl.forEach((row, i) => {
@@ -495,6 +495,35 @@ function greyWas(x, y, planWhen, C, anchor) {
 }
 
 const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
+
+// Second tournament colour (Jamie, Dec 20). Headings use it; the standings tables get a main / second colour
+// stripe and the title rule turns two-tone. No second colour = today's look (headings in the main colour).
+const hasTrim = (C) => !!(C && C.stripeTrim && C.stripeTrim !== "transparent");
+const headCol = (C) => (hasTrim(C) ? C.trim : C.gold);
+let CLIP_N = 0;
+function topStripe(C, x, y, w, h, rx) {
+  if (!hasTrim(C)) return "";
+  const id = `dhqclip${++CLIP_N}`;
+  const main = Math.round(w * 0.75);
+  return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/></clipPath>` +
+    `<g clip-path="url(#${id})"><rect x="${x}" y="${y}" width="${main}" height="4" fill="${C.stripeMain}"/><rect x="${x + main}" y="${y}" width="${w - main}" height="4" fill="${C.stripeTrim}"/></g>`;
+}
+function titleRule(C, x1, x2, y) {
+  if (!hasTrim(C)) return `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  const mid = x1 + Math.round((x2 - x1) * 0.75);
+  return `<line x1="${x1}" y1="${y}" x2="${mid}" y2="${y}" stroke="${C.stripeMain}" stroke-width="2"/><line x1="${mid}" y1="${y}" x2="${x2}" y2="${y}" stroke="${C.stripeTrim}" stroke-width="2"/>`;
+}
+// Wrap the details line into lines that fit maxW (approx. 6.4 px per character at 12 px).
+function wrapParts(parts, maxW) {
+  const lines = [];
+  let cur = "";
+  for (const p of parts) {
+    const next = cur ? `${cur} · ${p}` : p;
+    if (cur && next.length * 6.4 > maxW) { lines.push(cur); cur = p; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
 const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
 const BOX_W = 196, ROW_H = 24, BOX_H = ROW_H * 2, COL_GAP = 44, ROW_UNIT = 78, PAD = 28;
 
@@ -535,7 +564,7 @@ function elimSection(title, rounds, roundName, games, results, C, x0, y0) {
   const lay = layoutSection(rounds);
   const pos = {};
   lay.items.forEach((it) => (pos[it.game.id] = { x: x0 + it.col * (BOX_W + COL_GAP), y: y0 + 50 + it.y * ROW_UNIT }));
-  let s = title ? `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(title)}</text>` : "";
+  let s = title ? `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">${esc(title)}</text>` : "";
   for (let i = 0; i < lay.cols; i++)
     s += `<text x="${x0 + i * (BOX_W + COL_GAP)}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${esc(roundName(i, lay.cols))}</text>`;
   // connectors from each feeder to the slot it fills
@@ -554,12 +583,13 @@ function elimSection(title, rounds, roundName, games, results, C, x0, y0) {
 }
 
 function rrBlock(title, teams, games, results, C, x0, y0, width) {
-  let s = `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(title)}</text>`;
+  let s = `<text x="${x0}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">${esc(title)}</text>`;
   let y = y0 + 22;
   if (teams && teams.length) {
     const table = standings(teams, games, results);
     const cols = [["GP", "gp"], ["W", "w"], ["L", "l"], ["T", "tie"], ["RF", "rf"], ["RA", "ra"]];
     s += `<rect x="${x0}" y="${y}" width="${width}" height="${24 + table.length * 22 + 8}" rx="10" fill="${C.card}" stroke="${C.border}"/>`;
+    s += topStripe(C, x0, y, width, 24 + table.length * 22 + 8, 10);
     s += `<text x="${x0 + 12}" y="${y + 17}" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">SEED / TEAM</text>`;
     cols.forEach(([h], i) => (s += `<text x="${x0 + width - 12 - (cols.length - 1 - i) * 38}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${C.chalkDim}">${h}</text>`));
     table.forEach((row, ri) => {
@@ -614,7 +644,9 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "" }) {
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "", stacked = false }) {
+  // stacked: pools one above the other for an upright phone (Jamie, Dec 20); side by side otherwise.
+  CLIP_N = 0;
   SCHED = {};
   UMPS = {};
   try {
@@ -627,7 +659,22 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   const games = gameIndex(type, data);
   SEED = {};
   (Array.isArray(data.seeds) ? data.seeds : []).forEach((t, i) => typeof t === "string" && SEED[t] == null && (SEED[t] = i + 1));
-  const headerH = 48; // tightened Dec 15: title and details on one line
+  // Header: title and details on one line when they fit; otherwise the details wrap under the title (Dec 20).
+  const shownTitle = clip(title, 48);
+  const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
+  const detailParts = [FORMAT_NAMES[type], subtitle, Array.isArray(data.seeds) && data.seeds.length ? "Gold number = seed" : "", rrNote].filter(Boolean);
+  const detailX = PAD + Math.ceil(shownTitle.length * 11.5) + 16;
+  const moved = Object.values(SCHED).some((x) => x.changed);
+  let detailLines = null; // set below once the width is known
+  let headerH = 48; // tightened Dec 15: title and details on one line
+  const layoutHeader = (width) => {
+    const oneLine = detailParts.join(" · ");
+    const movedW = moved ? 140 : 0; // "Orange = time moved" at the right of the title line
+    if (detailX + oneLine.length * 6.4 + movedW <= width - PAD) { detailLines = null; headerH = 48; return; }
+    detailLines = wrapParts(detailParts, width - PAD * 2);
+    headerH = 58 + (detailLines.length + (moved ? 1 : 0)) * 16; // 10 px more air between the rule and the first heading
+  };
+  if (stacked && type === "roundRobinPools") layoutHeader(460);
   let body = "", w = 0, h = 0;
   if (type === "singleElim") {
     const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
@@ -658,7 +705,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       const gfX = colX(col);
       const gfY = wbFinal ? wbFinal.y : PAD + headerH + 50;
       const headY = PAD + headerH + 18;
-      body += `<text x="${gfX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="700" fill="${C.gold}">Championship</text>`;
+      body += `<text x="${gfX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="700" fill="${headCol(C)}">Championship</text>`;
       const line = (d, dashed) => `<path d="${d}" fill="none" stroke="${C.border}" stroke-width="2"${dashed ? ' stroke-dasharray="6 5"' : ""}/>`;
       // winners final → championship (top slot)
       if (wbFinal) {
@@ -699,7 +746,19 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     body = blk.svg; w = 420; h = blk.height;
   } else {
     const all = rrGamesWithKeys(type, data);
-    const colW = 400, gap = 36;
+    const colW = stacked ? 460 - PAD * 2 : 400, gap = 36; // stacked: fill the 460 px picture evenly
+    if (stacked) {
+      // one column: Pool A, then Pool B, ... then cross-pool games
+      let y = PAD + headerH;
+      const blocks = (data.pools || []).map((p) => [String(p.name).toUpperCase(), p.teams, all.filter((g) => g.group === p.name)]);
+      const cross = all.filter((g) => g.group === "Cross-pool");
+      if (cross.length) blocks.push(["CROSS-POOL GAMES", null, cross]);
+      blocks.forEach(([name, teams, gs], i) => {
+        const blk = rrBlock(name, teams, gs, results, C, PAD, y, colW);
+        body += blk.svg; y += blk.height + (i < blocks.length - 1 ? 30 : 0);
+      });
+      w = colW; h = y - (PAD + headerH);
+    } else {
     let x = PAD, maxH = 0;
     (data.pools || []).forEach((p) => {
       const blk = rrBlock(String(p.name).toUpperCase(), p.teams, all.filter((g) => g.group === p.name), results, C, x, PAD + headerH, colW);
@@ -711,20 +770,28 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       body += blk.svg; maxH = Math.max(maxH, blk.height); x += colW + gap;
     }
     w = x - gap - PAD; h = maxH;
+    }
   }
   const width = Math.max(Math.ceil(w + PAD * 2), 460);
+  if (!(stacked && type === "roundRobinPools")) {
+    // other layouts: the body was placed under a 48 px header; if the details must wrap, push the body down
+    const before = headerH;
+    layoutHeader(width);
+    if (headerH !== before) body = `<g transform="translate(0 ${headerH - before})">${body}</g>`;
+  } else layoutHeader(width);
   const footerH = 46;
   const height = Math.ceil(PAD + headerH + h + 30 + footerH);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
-  const shownTitle = clip(title, 48);
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
-  const detailX = PAD + Math.ceil(shownTitle.length * 11.5) + 16;
-  const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
-  svg += `<text x="${detailX}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc([FORMAT_NAMES[type], subtitle, Object.keys(SEED).length ? "Gold number = seed" : "", rrNote].filter(Boolean).join(" · "))}</text>`;
-  svg += `<line x1="${PAD}" y1="${PAD + 30}" x2="${width - PAD}" y2="${PAD + 30}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
-  if (Object.values(SCHED).some((x) => x.changed))
-    svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+  if (!detailLines) {
+    svg += `<text x="${detailX}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(detailParts.join(" · "))}</text>`;
+    if (moved) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+  } else {
+    detailLines.forEach((ln, i) => (svg += `<text x="${PAD}" y="${PAD + 38 + i * 16}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(ln)}</text>`));
+    if (moved) svg += `<text x="${PAD}" y="${PAD + 38 + detailLines.length * 16}" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+  }
+  svg += titleRule(C, PAD, width - PAD, PAD + 30 + (detailLines ? (detailLines.length + (moved ? 1 : 0)) * 16 + 4 : 0));
   svg += body;
   const fy = height - footerH + 8;
   svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
@@ -766,7 +833,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
   let anyChanged = false;
   days.forEach((d) => {
     const dt = new Date(d + "T12:00:00Z");
-    body += `<text x="${PAD}" y="${y}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${C.gold}">${esc(DAY_NAMES[dt.getUTCDay()].toUpperCase())}</text>`;
+    body += `<text x="${PAD}" y="${y}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">${esc(DAY_NAMES[dt.getUTCDay()].toUpperCase())}</text>`;
     y += 22;
     let colMax = 0;
     fields.forEach((f, fi) => {
@@ -807,7 +874,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
   svg += `<text x="${PAD + Math.ceil(shownTitle.length * 11.5) + 16}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(["Schedule by field", subtitle, `${Number(gameLengthMin) || DEFAULT_GAME_LENGTH}-min games`].filter(Boolean).join(" · "))}</text>`;
   if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
-  svg += `<line x1="${PAD}" y1="${PAD + 30}" x2="${width - PAD}" y2="${PAD + 30}" stroke="${C.gold}" stroke-opacity="0.5"/>`;
+  svg += titleRule(C, PAD, width - PAD, PAD + 30);
   svg += body;
   const fy = height - footerH + 8;
   svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;

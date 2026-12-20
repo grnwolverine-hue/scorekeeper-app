@@ -330,3 +330,55 @@ test("the lowest seed knocked out first places last right away", () => {
   assert.deepEqual(sp.find((r) => r.team === "Team 8").place, "8th");
   assert.equal(sp.filter((r) => r.place === "5th–7th").length, 3); // the rest share what is left
 });
+
+// ---------- Dec 20: pools stacked on an upright phone; second tournament colour ----------
+import { resolveTheme } from "./theme.mjs";
+import { brandThemeOverrides } from "./brand.mjs";
+const headingPos = (svg, name) => {
+  const m = svg.match(new RegExp(`<text x="(\\d+(?:\\.\\d+)?)" y="(\\d+(?:\\.\\d+)?)"[^>]*>${name}</text>`));
+  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+};
+test("stacked: Pool A on top, Pool B below at the same x, one column wide; side by side otherwise", () => {
+  const pp = generatePooledRoundRobin(T(8), 2);
+  const side = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: C, title: "Winter Tournament", subtitle: "Updated Dec 20, 2026" });
+  const a1 = headingPos(side.svg, "POOL A"), b1 = headingPos(side.svg, "POOL B");
+  assert.ok(b1.x > a1.x && b1.y === a1.y, "side by side");
+  const st = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: C, title: "Winter Tournament", subtitle: "Updated Dec 20, 2026", stacked: true });
+  const a2 = headingPos(st.svg, "POOL A"), b2 = headingPos(st.svg, "POOL B");
+  assert.ok(a2.x === b2.x && b2.y > a2.y + 200, "stacked");
+  assert.ok(st.width <= 460 && st.width < side.width, `narrow (${st.width})`);
+  assert.ok(st.height > side.height);
+});
+test("details that don't fit beside the title wrap under it and stay inside the picture", () => {
+  const pp = generatePooledRoundRobin(T(8), 2);
+  const st = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: C, title: "Winter Tournament", subtitle: "Updated Dec 20, 2026", stacked: true });
+  const lines = [...st.svg.matchAll(/<text x="(\d+)" y="\d+" font-family="[^"]+" font-size="12" fill="[^"]+">([^<]*)<\/text>/g)]
+    .filter((m) => /Round robin|Updated|seed|Scores read/.test(m[2]));
+  assert.ok(lines.length >= 2, "wrapped onto 2+ lines");
+  for (const m of lines) assert.ok(Number(m[1]) + m[2].length * 6.4 <= st.width - 16, `fits: ${m[2]}`);
+  const a = headingPos(st.svg, "POOL A");
+  const lastDetailY = Math.max(...[...st.svg.matchAll(/y="(\d+)" font-family="[^"]+" font-size="12" fill="[^"]+">[^<]*(Scores read|seed)/g)].map((m) => Number(m[1])));
+  assert.ok(a.y > lastDetailY + 15, "pool heading below the details");
+  // a single round robin (460 wide) wraps too, and its body moves down with it
+  const rr = buildBracketSVG({ type: "roundRobin", data: generateRoundRobin(T(4)), colors: C, title: "Winter Tournament", subtitle: "Updated Dec 20, 2026" });
+  assert.match(rr.svg, /<g transform="translate\(0 \d+\)">/);
+});
+test("second colour: headings, standings stripe and two-tone rule; none = today's look", () => {
+  const pp = generatePooledRoundRobin(T(8), 2);
+  const branded = resolveTheme(brandThemeOverrides({ primary: "#4F7BFF", secondary: "#FFC72C" }));
+  const s = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: branded, stacked: true }).svg;
+  assert.match(s, /fill="#FFC72C">POOL A</);
+  assert.equal((s.match(/<clipPath id="dhqclip\d+">/g) || []).length, 2, "one stripe per standings table");
+  assert.match(s, /stroke="#4F7BFF" stroke-width="2"\/><line[^>]*stroke="#FFC72C"/);
+  const mainOnly = resolveTheme(brandThemeOverrides({ primary: "#4F7BFF" }));
+  const s2 = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: mainOnly }).svg;
+  assert.match(s2, /fill="#4F7BFF">POOL A</);
+  assert.doesNotMatch(s2, /clipPath/);
+  const plain = buildBracketSVG({ type: "roundRobinPools", data: pp, colors: C }).svg;
+  assert.match(plain, new RegExp(`fill="${C.gold}">POOL A<`));
+  assert.doesNotMatch(plain, /clipPath/);
+  // elimination headings follow too
+  const de = buildBracketSVG({ type: "doubleElim", data: generateDoubleElim(T(8)), colors: branded }).svg;
+  assert.match(de, /fill="#FFC72C">WINNERS BRACKET</);
+  assert.match(de, /fill="#FFC72C">Championship</);
+});
