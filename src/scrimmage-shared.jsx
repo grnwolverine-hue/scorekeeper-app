@@ -1314,6 +1314,49 @@ function ScrimmageRoot({ onExit }) {
 // second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
 // title / owner let the same picker serve leagues, tournaments and Basepath (Dec 16): owner is "team",
 // "league", "tournament" or "profile" and only changes the wording.
+// Fold (Jamie, Dec 20): long pickers (team colours, Look & skins) start closed as one row that shows what's set.
+// Tap the row to open the full picker; Done or the row closes it. This phone remembers open / closed per picker.
+function useFold(id) {
+  const key = "dhq.fold." + id;
+  const [open, setOpenState] = useState(() => {
+    try { return typeof localStorage !== "undefined" && localStorage.getItem(key) === "1"; } catch { return false; }
+  });
+  const setOpen = (v) => {
+    setOpenState(v);
+    try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* not saved; fine */ }
+  };
+  return [open, setOpen];
+}
+function FoldRow({ title, summary, open, onToggle, testId }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(!open)}
+      aria-expanded={open}
+      data-testid={testId}
+      style={{ width: "100%", minHeight: 52, background: "transparent", color: C.text, fontFamily: "Inter", textAlign: "left" }}
+      className="flex items-center justify-between gap-3"
+    >
+      <span className="min-w-0 flex-1">
+        {title && <span style={{ fontWeight: 600, fontSize: 16 }} className="block">{title}</span>}
+        <span style={{ color: title ? C.chalkDim : C.text, fontSize: title ? 13 : 15, fontWeight: title ? 400 : 600 }} className="flex items-center gap-2 min-w-0">
+          {summary}
+        </span>
+      </span>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: C.textFaint, flexShrink: 0, transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
+        <path d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+  );
+}
+function FoldDone({ onClose }) {
+  return (
+    <button type="button" onClick={() => onClose(false)} style={{ ...SCREEN_CARD, width: "100%", minHeight: 48, borderRadius: 14, color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 15 }} className="mt-3">
+      Done
+    </button>
+  );
+}
+
 // Look picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choices
 // are saved on this phone only. Mode is one switch for the phone; each area has its own skin for dark and for light,
 // so picking here sets the skin for the chosen area in the mode that is on. "None" = the plain page.
@@ -1333,8 +1376,19 @@ function LookPicker({ area: startArea }) {
   });
   const name = (id) => (ALL_SKINS.find((k) => k.id === id) || {}).name || "None";
   const areaName = (LOOK_AREAS.find((a) => a.id === area) || {}).name;
+  const [open, setOpen] = useFold("look");
+  const showing = look.skins[liveArea || area][mode];
+  const summary = (
+    <>
+      {showing && <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, flexShrink: 0, background: `url("${skinThumbUrl(showing)}") center / cover`, border: "1px solid " + C.border }} />}
+      <span className="truncate">{mode === "light" ? "Light" : "Dark"} · {showing ? name(showing) : "No skin"}</span>
+    </>
+  );
+  if (!open) return <div data-testid="look-picker"><FoldRow title="Light mode & skins" summary={summary} open={false} onToggle={setOpen} testId="look-fold" /></div>;
   return (
     <div data-testid="look-picker">
+      <FoldRow title="Light mode & skins" summary={summary} open onToggle={setOpen} testId="look-fold" />
+      <div className="mt-3" />
       <Eyebrow>Mode</Eyebrow>
       <div className="mb-4" data-testid="look-mode">
         <SegButtons options={[{ v: "dark", l: "Dark" }, { v: "light", l: "Light" }]} value={mode} onChange={(v) => setLook({ mode: v })} />
@@ -1386,6 +1440,7 @@ function LookPicker({ area: startArea }) {
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
         Preview: skins aren't for sale yet. Saved on this phone only.
       </div>
+      <FoldDone onClose={setOpen} />
     </div>
   );
 }
@@ -1398,9 +1453,21 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
   const second = (brand && brand.secondary) || null;
   const label = { primary: "Main", secondary: "Second" };
   const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
+  const [open, setOpen] = useFold("colours-" + owner);
+  const dot = (hex) => <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 999, flexShrink: 0, background: hex, boxShadow: "inset 0 0 0 1px " + C.border }} />;
+  const summary = (
+    <>
+      {dot(main)}
+      {second && dot(second)}
+      <span className="truncate">{(brand && brand.primary) ? nameOf(brand.primary) : "Gold (default)"}{second ? " / " + nameOf(second) : ""}</span>
+    </>
+  );
+  const row = <FoldRow title={title} summary={summary} open={open} onToggle={setOpen} testId={"colours-fold-" + owner} />;
+  if (!open) return <div className={title ? "mt-4" : "mt-1"}>{row}</div>;
   return (
-    <div className={title ? "mt-5" : "mt-2"}>
-      {title && <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">{title}</div>}
+    <div className={title ? "mt-4" : "mt-1"}>
+      {row}
+      <div className="mb-3" />
       {/* Live preview: main colour like a jersey, second colour as the trim */}
       <div
         aria-hidden="true"
@@ -1422,7 +1489,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               type="button"
               aria-pressed={on}
               onClick={() => setWhich(w)}
-              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: C.text, border: on ? "2px solid #F2F3F5" : "1px solid " + C.border, fontFamily: "Inter" }}
+              style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: C.text, border: on ? "2px solid " + C.text : "1px solid " + C.border, fontFamily: "Inter" }}
               className="flex items-center gap-3 px-3 text-left"
             >
               <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
@@ -1448,7 +1515,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               className="flex flex-col items-center justify-start gap-1"
             >
               <span
-                style={{ width: 52, height: 52, borderRadius: 999, background: c.hex, boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px #F2F3F5" : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
+                style={{ width: 52, height: 52, borderRadius: 999, background: c.hex, boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px " + C.text : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
                 className="flex items-center justify-center"
               >
                 {on && <Check size={24} strokeWidth={3} style={{ color: inkFor(c.hex) }} />}
@@ -1489,6 +1556,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
                 ? "The main colour is used across the app for " + ownerWord + "."
                 : "The second colour is the trim beside your main colour."}
       </div>
+      <FoldDone onClose={setOpen} />
     </div>
   );
 }

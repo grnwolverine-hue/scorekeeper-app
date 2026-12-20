@@ -12792,12 +12792,9 @@ export default function App() {
               </div>
             )}
             {/* Look (Jamie, Dec 20): background skin preview, saved on this phone. */}
-            <details data-testid="look-settings" style={{ ...SCREEN_CARD, borderRadius: 14, padding: "12px 16px" }} className="w-full">
-              <summary style={{ color: C.chalk, fontFamily: "Inter", fontSize: 16, fontWeight: 600, minHeight: 24, cursor: "pointer" }}>Light mode &amp; skins</summary>
-              <div className="mt-3">
-                <LookPicker />
-              </div>
-            </details>
+            <div data-testid="look-settings" style={{ ...SCREEN_CARD, borderRadius: 14, padding: "4px 16px" }} className="w-full">
+              <LookPicker />
+            </div>
           </div>
         </div>
       )}
