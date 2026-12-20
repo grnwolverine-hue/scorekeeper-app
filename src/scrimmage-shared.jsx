@@ -9,6 +9,10 @@ import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, i
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
+// Card (not SCREEN_CARD, which buttons, inputs and menu rows also use) carries a main / second colour stripe along
+// the top when the brand has a second colour (Dec 20, idea C); the stripe colours are transparent otherwise.
+// One background shorthand, so a card's own background still wins.
+const CARD_BG = `linear-gradient(90deg, ${C.stripeMain} 0 75%, ${C.stripeTrim} 75% 100%) top / 100% 4px no-repeat, ${C.card}`;
 const SCREEN_CARD = { background: C.card, border: "1px solid " + C.border };
 
 // Brand step 6: useBrand(brand, priority) applies a team or league brand to the theme while the
@@ -310,7 +314,7 @@ function bumpRun(line) {
 function Eyebrow({ children, colour }) {
   return (
     <div
-      style={{ color: colour || BOARD_ACCENT, fontFamily: "Inter", letterSpacing: "0.16em" }}
+      style={{ color: colour || C.trim, fontFamily: "Inter", letterSpacing: "0.16em" }}
       className="text-xs font-semibold uppercase mb-1.5"
     >
       {children}
@@ -320,7 +324,7 @@ function Eyebrow({ children, colour }) {
 function Card({ children, style, className = "" }) {
   return (
     <div
-      style={{ background: C.card, border: "1px solid " + C.border, ...style }}
+      style={{ background: CARD_BG, border: "1px solid " + C.border, ...style }}
       className={`rounded-2xl p-4 ${className}`}
     >
       {children}
@@ -1147,7 +1151,7 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
 
 /* ---------- Live batting order, current batter highlighted ---------- */
 // look = sideLook(team brand). When the team has a second colour (Jamie, Dec 20, ideas B + C): the title
-// and the order numbers use it, and a main / second colour stripe runs across the top of the card.
+// and the order numbers use it. The card's stripe comes from the theme (CARD_BG).
 function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) {
   const trim = look && look.trim && look.trim !== look.colour ? look.trim : null;
   return (
@@ -1157,12 +1161,6 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) 
         <Eyebrow colour={trim}>{title}</Eyebrow>
       </div>
       <Card style={{ padding: 0, position: "relative", overflow: "hidden" }}>
-        {trim && (
-          <div aria-hidden="true" data-testid="trim-stripe" style={{ position: "relative", display: "flex", height: 4 }}>
-            <div style={{ flex: 3, background: look.colour }} />
-            <div style={{ flex: 1, background: trim }} />
-          </div>
-        )}
         {logo && (
           <img
             src={logo.url}
@@ -1362,4 +1360,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

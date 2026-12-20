@@ -43,6 +43,12 @@ export const THEME_DEFAULTS = Object.freeze({
   accent: "#E3B93C",
   inkOnAccent: "#141210",
   inkOnAccentCC: "#141210cc",
+  // Second team colour (Dec 20, ideas B + C). trim = section titles; follows the accent when there is no
+  // second colour. stripeMain / stripeTrim = the two-colour stripe on top of cards: transparent (no stripe)
+  // unless the brand has a second colour.
+  trim: "#E3B93C",
+  stripeMain: "transparent",
+  stripeTrim: "transparent",
 });
 
 export const STATUS_COLOURS = Object.freeze({

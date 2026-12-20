@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -595,7 +595,7 @@ function diamondPoint(pct) {
 function Eyebrow({ children }) {
   return (
     <div
-      style={{ color: BOARD_ACCENT, fontFamily: "Inter", letterSpacing: "0.16em" }}
+      style={{ color: C.trim, fontFamily: "Inter", letterSpacing: "0.16em" }}
       className="text-xs font-semibold uppercase mb-1.5"
     >
       {children}
@@ -606,7 +606,7 @@ function Eyebrow({ children }) {
 function Card({ children, style, className = "" }) {
   return (
     <div
-      style={{ ...SCREEN_CARD, ...style }}
+      style={{ ...SCREEN_CARD, background: CARD_BG, ...style }}
       className={`rounded-2xl p-4 ${className}`}
     >
       {children}

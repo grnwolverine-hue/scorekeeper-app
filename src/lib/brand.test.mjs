@@ -129,6 +129,18 @@ t("primary drives the whole accent family", () => {
   assert.ok(!("bg" in o) && !("card" in o) && !("chalk" in o), "only the accent family changes");
 });
 
+t("second colour (Dec 20): trim + card stripe; none = no stripe, trim follows the accent", () => {
+  const both = brandThemeOverrides({ primary: "#4F7BFF", secondary: "#FFC72C" });
+  assert.equal(both.trim, "#FFC72C"); assert.equal(both.stripeMain, "#4F7BFF"); assert.equal(both.stripeTrim, "#FFC72C");
+  const main = brandThemeOverrides({ primary: "#4F7BFF" });
+  assert.equal(main.trim, "#4F7BFF"); assert.ok(!("stripeMain" in main) && !("stripeTrim" in main));
+  const same = brandThemeOverrides({ primary: "#4F7BFF", secondary: "#4f7bff" });
+  assert.equal(same.trim, "#4F7BFF"); assert.ok(!("stripeTrim" in same), "same colour twice: no stripe");
+  const goldMain = brandThemeOverrides({ secondary: "#38BDF8" }); // Reset to gold, second colour kept
+  assert.deepEqual(goldMain, { trim: "#38BDF8", stripeMain: "#E3B93C", stripeTrim: "#38BDF8" });
+  assert.ok(contrast(brandThemeOverrides({ primary: "#4F7BFF", secondary: "#000000" }).trim, "#0A0A0A") >= 3, "dark second colour lifted");
+});
+
 t("ink switches for readability", () => {
   assert.equal(inkFor("#FFFFFF"), ACCENT_INKS.dark);
   assert.equal(inkFor("#D4AF37"), ACCENT_INKS.dark);

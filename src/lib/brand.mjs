@@ -150,12 +150,23 @@ export function readableAccent(hex, bg = PAGE_BG, min = MIN_ACCENT_CONTRAST) {
 }
 
 // Theme overrides for a brand (for setThemeColours). No usable primary -> {} = today's gold on black.
+// The second colour (Dec 20) sets trim + the card stripe; it works with or without a main colour.
+const DEFAULT_ACCENT = "#E3B93C"; // theme.mjs THEME_DEFAULTS.accent
+function trimOverrides(b, accent) {
+  if (!b.secondary) return {};
+  const t = readableAccent(b.secondary);
+  if (t === accent) return {}; // same as the main colour: nothing to trim with
+  return { trim: t, stripeMain: accent, stripeTrim: t };
+}
 export function brandThemeOverrides(brand) {
   const b = normalizeBrand(brand);
-  if (!b || !b.primary) return {};
+  if (!b) return {};
+  if (!b.primary) return trimOverrides(b, DEFAULT_ACCENT);
   const a = readableAccent(b.primary);
   const [r, g, bl] = hexToRgb(a);
   return {
+    trim: a,
+    ...trimOverrides(b, a),
     gold: a,
     accent: a,
     goldDim: mixHex(a, "#000000", 0.4),
