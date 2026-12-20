@@ -33,7 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { TeamColoursPicker, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -1147,7 +1147,7 @@ class ScreenBoundary extends React.Component {
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
         <div className="max-w-md mx-auto flex flex-col gap-3">
           <ScreenHeader title={this.props.title || "Something went wrong"} onBack={this.props.onClose} />
           <Card>
@@ -1697,7 +1697,7 @@ function ScoresheetGrid({ title, rows, innings, playsFor, runsPerInning }) {
 function InningRecapView({ maxInning, ourRows, theirRows, getOurPlay, getTheirPlay, usLabel, themLabel, usRuns, themRuns, onClose }) {
   const innings = Array.from({ length: Math.max(9, maxInning) }, (_, i) => i + 1);
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-50 flex justify-center overflow-y-auto no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-50 flex justify-center overflow-y-auto no-print">
       <div className="w-full max-w-sm flex flex-col px-5 py-6">
         <div className="flex items-center justify-between mb-4">
           <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em" }} className="text-xl uppercase">
@@ -3093,7 +3093,7 @@ function AuthScreen({
   const submitDisabled = busy || !email.trim() || !password || (mode === "signup" && !confirmPassword);
   const coachPlans = COACH_PLANS[coachTier].map((pl) => ({ ...pl, price: `$${pl.price}` }));
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
       <style>{FONT_IMPORT}</style>
       <div className="w-full max-w-md flex flex-col items-center">
         <div className="w-full" style={{ minHeight: 44 }}>
@@ -3865,7 +3865,7 @@ function MyCalendarScreen({
   const selectedDayGames = selectedDate ? gamesByDate[selectedDate] || [] : [];
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-3">
         <ScreenHeader title="Calendar" onBack={onClose} />
@@ -4612,7 +4612,7 @@ function TeamSetupScreen({ onCreateTeam, onJoinTeam, onBack, onLoginInstead, hid
 
   const linkBtn = { color: "#C9CED6", fontFamily: "Inter", fontSize: 17, minHeight: 48 };
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 no-print overflow-y-auto">
       <style>{FONT_IMPORT}</style>
       <div className="w-full max-w-md flex flex-col items-center">
         <div className="w-full" style={{ minHeight: 44 }}>
@@ -4906,7 +4906,7 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
   }
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto no-print">
       <style>{FONT_IMPORT}</style>
       <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
       <div style={{ color: "#F2F3F5", fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em", fontSize: 36, lineHeight: 1.1 }} className="uppercase mb-6 text-center">
@@ -6095,7 +6095,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
 
   if (!loaded) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center gap-3 px-5 pt-10 pb-10 overflow-y-auto no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center gap-3 px-5 pt-10 pb-10 overflow-y-auto no-print">
         <style>{FONT_IMPORT}</style>
         {loadError ? (
           <>
@@ -6124,7 +6124,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
 
   if (showTeamsScreen) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[110] overflow-y-auto px-4 py-6 no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[110] overflow-y-auto px-4 py-6 no-print">
         <style>{FONT_IMPORT}</style>
         <div className="max-w-md mx-auto flex flex-col gap-4">
           <ScreenHeader title="Teams & numbers" onBack={() => setShowTeamsScreen(false)} backLabel="Done" />
@@ -6212,7 +6212,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
 
   if (showPulseScreen) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
         <style>{FONT_IMPORT}</style>
         <div className="max-w-md mx-auto flex flex-col gap-4">
           <ScreenHeader title={league?.name || "League"} onBack={onExit} backLabel="Exit" />
@@ -6326,7 +6326,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
 
   return (
     <>
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-4">
         <div className="flex items-center justify-between">
@@ -7842,7 +7842,7 @@ function LeagueRequestScreen({ authUser, onExit }) {
   }
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto flex flex-col items-center px-5 py-10 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto flex flex-col items-center px-5 py-10 no-print">
       <style>{FONT_IMPORT}</style>
       <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em" }} className="text-xl uppercase mb-1 text-center">
         Request league access
@@ -8081,7 +8081,7 @@ function TournamentJoinScreen({ authUser, onExit }) {
   }
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-4">
         <ScreenHeader title={"Join a Tournament"} onBack={onExit} backLabel="Close" />
@@ -8203,7 +8203,7 @@ export function TournamentOrganizerHome({ authUser, onSelectTournament, onExit, 
   }
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-4">
         <ScreenHeader title={"My Tournaments"} onBack={onExit} backLabel="Close" />
@@ -8523,7 +8523,7 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
 
   if (loading || !tournament) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex items-center justify-center">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex items-center justify-center">
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
           Loading…
         </div>
@@ -8734,7 +8734,7 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   );
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-4">
         <ScreenHeader title={tournament.name} onBack={onBack} backLabel="Back" />
@@ -10128,7 +10128,7 @@ function TournamentBracketView({ type, data }) {
 // switch, instead of silently carrying the existing (often coach) account into organizer mode. Dec 8.
 function SignedInAsScreen({ email, roleLabel, onContinue, onSwitch, onBack }) {
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto">
       <style>{FONT_IMPORT}</style>
       <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
       <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-xl uppercase text-center mb-2">
@@ -10249,12 +10249,12 @@ function TournamentModeRoot({
   }
 
   if (canCreateTournament === null) {
-    return <div style={{ background: C.bg, minHeight: "100vh" }} />;
+    return <div style={{ background: PAGE_BG, minHeight: "100vh" }} />;
   }
 
   if (canCreateTournament === false) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto">
         <style>{FONT_IMPORT}</style>
         <img src={DIAMOND_HQ_PLATE_LOGO} alt="Diamond HQ" style={{ width: 96, height: "auto" }} className="object-contain mb-3" />
         <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-xl uppercase text-center mb-2">
@@ -10440,7 +10440,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
 
   if (!resolved) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex items-center justify-center no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex items-center justify-center no-print">
         <style>{FONT_IMPORT}</style>
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
           Loading…
@@ -12394,7 +12394,7 @@ export default function App() {
     const s = resumePrompt;
     const savedAgo = Math.max(1, Math.round((Date.now() - (s.savedAt || Date.now())) / 60000));
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[200] flex flex-col items-center justify-center px-8 no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[200] flex flex-col items-center justify-center px-8 no-print">
         <style>{FONT_IMPORT}</style>
         <img src={DIAMOND_ATHLETICS_LOGO} alt="Diamond HQ" className="w-20 h-20 object-contain mb-4" />
         <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em" }} className="text-lg uppercase text-center mb-2">
@@ -12500,7 +12500,7 @@ export default function App() {
     <>
       {showSplash && (
         <div
-          style={{ background: C.bg }}
+          style={{ background: PAGE_BG }}
           className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-10 pb-10 overflow-y-auto no-print"
           {...splashTouch}
         >
@@ -12789,6 +12789,13 @@ export default function App() {
                 </>
               </div>
             )}
+            {/* Look (Jamie, Dec 20): background skin preview, saved on this phone. */}
+            <details data-testid="look-settings" style={{ ...SCREEN_CARD, borderRadius: 14, padding: "12px 16px" }} className="w-full">
+              <summary style={{ color: C.chalk, fontFamily: "Inter", fontSize: 16, fontWeight: 600, minHeight: 24, cursor: "pointer" }}>Look &amp; skins</summary>
+              <div className="mt-3">
+                <LookPicker />
+              </div>
+            </details>
           </div>
         </div>
       )}
@@ -12840,7 +12847,7 @@ export default function App() {
           { enforcementEnabled, subscriptionTier: mySubscriptionTier, subscriptionStatus: mySubscriptionStatus, promoExpiresAt: myPromoExpiresAt },
           "basic"
         ) && (
-          <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8">
+          <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8">
             <style>{FONT_IMPORT}</style>
             <img src={DIAMOND_ATHLETICS_LOGO} alt="Diamond HQ" className="w-24 h-24 object-contain mb-2" />
             <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-xl uppercase text-center mb-2">
@@ -12906,7 +12913,7 @@ export default function App() {
           </div>
         )}
       {showMyCalendar && !authUser && (
-        <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+        <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
           <div className="max-w-md mx-auto flex flex-col gap-3">
             <ScreenHeader title="Calendar" onBack={() => setShowMyCalendar(false)} />
             <Card>
@@ -12979,7 +12986,7 @@ export default function App() {
           onClose={() => setShowRecap(false)}
         />
       )}
-    <div style={{ background: C.bg, minHeight: "100vh" }} className="flex justify-center overflow-x-hidden no-print">
+    <div style={{ background: PAGE_BG, minHeight: "100vh" }} className="flex justify-center overflow-x-hidden no-print">
       <style>{FONT_IMPORT}</style>
       <div className="w-full flex flex-col min-w-0" style={{ minHeight: "100vh", maxWidth: 480 }}>
         <div className={headerCollapsed ? "px-1 pt-2 pb-2" : "px-1 pt-4 pb-2"}>

@@ -71,6 +71,10 @@ fs.mkdirSync(`${outDir}/icons`, { recursive: true });
 for (const f of fs.readdirSync(`${assets}/icons`)) fs.copyFileSync(`${assets}/icons/${f}`, `${outDir}/icons/${f}`);
 for (const f of fs.readdirSync(assets)) if (f.endsWith(".webmanifest")) fs.copyFileSync(`${assets}/${f}`, `${outDir}/${f}`);
 console.log(`pwa assets copied (${variant} icons)`);
+// Background skin tiles (Dec 20): same files for every variant, loaded only when a skin is picked.
+fs.mkdirSync(`${outDir}/skins`, { recursive: true });
+for (const f of fs.readdirSync("skins")) fs.copyFileSync(`skins/${f}`, `${outDir}/skins/${f}`);
+console.log(`skins copied (${fs.readdirSync("skins").length} files)`);
 
 function adminHtml(js) {
   return `<!DOCTYPE html>

@@ -6,6 +6,7 @@ import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor } from "./lib/brand.mjs";
+import { SKIN_PACKS, ALL_SKINS, readLook, writeLook, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
@@ -33,6 +34,26 @@ function useBrand(brand, priority = 1) {
     };
   }, [key, priority]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+// Look (Jamie, Dec 20): page mode + background skin, saved on this device. Applied once at load so the first
+// paint already has it; useLook() lets a screen read and change it. PAGE_BG goes on the page-level wrappers only:
+// the skin tile over the page colour. Cards keep their own solid background, so the skin shows in the gaps.
+let lookState = typeof window !== "undefined" ? applyLookToPage(readLook()) : readLook(null);
+const lookListeners = new Set();
+function setLookGlobal(next) {
+  lookState = applyLookToPage(writeLook({ ...lookState, ...next }));
+  for (const fn of lookListeners) fn(lookState);
+}
+function useLook() {
+  const [look, setLook] = useState(lookState);
+  useEffect(() => {
+    lookListeners.add(setLook);
+    setLook(lookState);
+    return () => lookListeners.delete(setLook);
+  }, []);
+  return [look, setLookGlobal];
+}
+const PAGE_BG = pageBackground(C.bg);
 
 const DISPLAY_FONT = "'Barlow Condensed', sans-serif";
 const INK_ON_GOLD = C.inkOnAccent; // text on the accent: dark or light ink, follows the brand
@@ -414,7 +435,7 @@ function ScrimmageInner({ onExit }) {
     document.body.style.overscrollBehaviorY = "none";
   }, []);
   const wrap = (children) => (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
       <style>{FONT_IMPORT}</style>
       <div className="max-w-md mx-auto flex flex-col gap-3 pb-10">{children}</div>
     </div>
@@ -1230,7 +1251,7 @@ class ScrimmageBoundary extends React.Component {
   render() {
     if (!this.state.err) return this.props.children;
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
         <div className="max-w-md mx-auto flex flex-col gap-3">
           <ScreenHeader title="Scrimmage" onBack={this.props.onExit} backLabel="Exit" />
           <Card>
@@ -1256,6 +1277,57 @@ function ScrimmageRoot({ onExit }) {
 // second colour (trim + away side) that can be cleared, and Reset to gold. No hex box any more.
 // title / owner let the same picker serve leagues, tournaments and Basepath (Dec 16): owner is "team",
 // "league", "tournament" or "profile" and only changes the wording.
+// Skin picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choice
+// is saved on this phone only. "None" = the plain page.
+function LookPicker() {
+  const [look, setLook] = useLook();
+  const sw = (on) => ({
+    width: "100%",
+    aspectRatio: "1 / 1",
+    borderRadius: 10,
+    border: on ? `3px solid ${C.accent}` : `1px solid ${C.border}`,
+    padding: 0,
+    cursor: "pointer",
+  });
+  const current = ALL_SKINS.find((k) => k.id === look.skin);
+  return (
+    <div data-testid="look-picker">
+      <Eyebrow>Background skin</Eyebrow>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
+        Preview: skins aren't for sale yet. Your pick is saved on this phone only.
+      </div>
+      <button
+        onClick={() => setLook({ skin: null })}
+        aria-pressed={!look.skin}
+        style={{ background: C.control, color: C.chalk, border: !look.skin ? `3px solid ${C.accent}` : `1px solid ${C.border}`, borderRadius: 12, fontFamily: "Inter", minHeight: 44 }}
+        className="w-full text-sm font-semibold mb-3"
+      >
+        None (plain)
+      </button>
+      {SKIN_PACKS.map((p) => (
+        <div key={p.id} className="mb-3">
+          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold mb-1.5">{p.name}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+            {p.skins.map((k) => (
+              <button
+                key={k.id}
+                onClick={() => setLook({ skin: k.id })}
+                aria-label={k.name}
+                aria-pressed={look.skin === k.id}
+                title={k.name}
+                style={{ ...sw(look.skin === k.id), background: `url("${skinThumbUrl(k.id)}") center / cover` }}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs" aria-live="polite">
+        {current ? `On: ${current.name}` : "No skin"}
+      </div>
+    </div>
+  );
+}
+
 function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState, error, teamName, title = "Team colours", owner = "team" }) {
   const ownerWord = { team: "your team", league: "your league", tournament: "your tournament", profile: "your profile" }[owner] || "your team";
   const [which, setWhich] = useState("primary");
@@ -1360,4 +1432,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, useLook, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

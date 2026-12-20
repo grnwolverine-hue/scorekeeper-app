@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -3716,7 +3716,7 @@ function AuthScreen({ onSuccess, onBack, backLabel = "Back", showPlayerCoreOffer
   };
   const submitDisabled = busy || !email.trim() || !password || (mode === "signup" && !confirmPassword);
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 overflow-y-auto">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center px-5 pt-4 pb-10 overflow-y-auto">
       <style>{FONT_IMPORT}</style>
       <div className="w-full max-w-md flex flex-col items-center">
         <div className="w-full" style={{ minHeight: 44 }}>
@@ -4134,7 +4134,7 @@ function GameDetailsForm({ v, onChange }) {
 function GameDetailsScreen({ initial, onSave, onClose }) {
   const [d, setD] = useState({ bats: "", throws: "", playingSince: "", highestLevel: "", ...initial });
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-8" data-testid="game-details-screen">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-8" data-testid="game-details-screen">
       <div className="w-full max-w-xs mx-auto">
         <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.05em" }} className="text-2xl uppercase mb-1">About your game</div>
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-6">These show on your player card.</div>
@@ -4234,7 +4234,7 @@ function PlayerSetupScreen({ onComplete, leagues, onAddLeague }) {
 
   if (step === 2) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-10" data-testid="setup-step2">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-10" data-testid="setup-step2">
         <style>{FONT_IMPORT}</style>
         <div className="w-full max-w-xs mx-auto">
           <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.05em" }} className="text-2xl uppercase mb-1">About your game</div>
@@ -4248,7 +4248,7 @@ function PlayerSetupScreen({ onComplete, leagues, onAddLeague }) {
   }
 
   return (
-    <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-10">
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-6 py-10">
       <style>{FONT_IMPORT}</style>
       <div className="w-full max-w-xs mx-auto flex flex-col items-center">
         <img src={DIAMOND_ATHLETICS_LOGO} alt="Diamond HQ" className="w-20 h-20 object-contain mb-2" />
@@ -5564,7 +5564,7 @@ export default function App() {
     );
   }
   if (authUser === undefined) {
-    return <div style={{ background: C.bg, minHeight: "100vh" }} />;
+    return <div style={{ background: PAGE_BG, minHeight: "100vh" }} />;
   }
   if (authUser === null || (authUser?.isAnonymous && playerCoreCheckoutBusy)) {
     return (
@@ -5582,7 +5582,7 @@ export default function App() {
   }
   if (authUser && bpLoadError && !bpLoadOk) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8 text-center gap-4">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8 text-center gap-4">
         <style>{FONT_IMPORT}</style>
         <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-2xl uppercase">
           Couldn't load your card
@@ -5606,7 +5606,7 @@ export default function App() {
   }
   if (!bpLoaded) {
     return (
-      <div style={{ background: C.bg, minHeight: "100vh" }} className="flex items-center justify-center">
+      <div style={{ background: PAGE_BG, minHeight: "100vh" }} className="flex items-center justify-center">
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
           Loading your card…
         </div>
@@ -5615,7 +5615,7 @@ export default function App() {
   }
   if (!hasActiveCoreAccess() && includedPass === undefined) {
     return (
-      <div style={{ background: C.bg, minHeight: "100vh" }} className="flex items-center justify-center">
+      <div style={{ background: PAGE_BG, minHeight: "100vh" }} className="flex items-center justify-center">
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
           Checking your team's passes…
         </div>
@@ -5624,7 +5624,7 @@ export default function App() {
   }
   if (!hasActiveCoreAccess()) {
     return (
-      <div style={{ background: C.bg }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8">
+      <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-8">
         <style>{FONT_IMPORT}</style>
         <img src={DIAMOND_ATHLETICS_LOGO} alt="Diamond HQ" className="w-24 h-24 object-contain mb-2" />
         <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.06em" }} className="text-xl uppercase text-center mb-2">
@@ -5710,7 +5710,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ background: C.bg, minHeight: "100vh" }} className="flex justify-center overflow-x-hidden">
+    <div style={{ background: PAGE_BG, minHeight: "100vh" }} className="flex justify-center overflow-x-hidden">
       <style>{FONT_IMPORT}</style>
       <div className="w-full max-w-md flex flex-col min-w-0" style={{ minHeight: "100vh" }}>
         {/* Top bar */}
@@ -5899,6 +5899,9 @@ export default function App() {
                       saveState={playerBrandSave.state}
                       error={playerBrandSave.error}
                     />
+                  </Card>
+                  <Card className="mb-3">
+                    <LookPicker />
                   </Card>
                   <Collapsible title="Backup & restore" hint="Optional — an extra copy of your season">
                     <BackupRestore
