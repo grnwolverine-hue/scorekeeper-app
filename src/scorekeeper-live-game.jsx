@@ -49,7 +49,7 @@ import { themeVarStyle } from "./lib/theme.mjs";
 import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
 import { accountPassRows } from "./lib/account-home.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
-import { stagesOf, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
+import { stagesOf, defaultTournamentTab, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
@@ -8458,7 +8458,7 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
   const [loading, setLoading] = useState(true);
   const [copiedIndex, setCopiedIndex] = useState(null);
   const [format, setFormat] = useState("roundRobin"); // legacy, unused since the stage tabs (Dec 15)
-  const [stageTab, setStageTab] = useState(null); // "rr" | "elim"
+  const [stageTab, setStageTab] = useState(null); // "setup" | "rr" | "elim"; null = the default below
   const [elimFormat, setElimFormat] = useState("doubleElim");
   const [addTeamsOpen, setAddTeamsOpen] = useState(false);
   const [addTeamsBusy, setAddTeamsBusy] = useState(false);
@@ -8715,6 +8715,23 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
     }
   }
 
+  // Page tabs (Jamie, Dec 20): Setup | Round robin | Playoffs. Opens on Setup until a bracket exists, then on
+  // the bracket's tab (Playoffs only when there's no round robin, as before).
+  const stNow = stagesOf(tournament);
+  const pageTab = stageTab || defaultTournamentTab(tournament);
+  const pageTabBtn = (k, label, has) => (
+    <button
+      key={k}
+      onClick={() => setStageTab(k)}
+      aria-pressed={pageTab === k}
+      data-testid={`tour-tab-${k}`}
+      style={pageTab === k ? { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" } : { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" }}
+      className="flex-1 rounded-xl py-3 text-sm font-semibold"
+    >
+      {label}
+      {has ? " ✓" : ""}
+    </button>
+  );
 
   return (
     <div style={{ background: C.bg }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
@@ -8730,6 +8747,13 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
           </Card>
         )}
 
+        <div className="flex gap-2">
+          {pageTabBtn("setup", "Setup", false)}
+          {pageTabBtn("rr", "Round robin", !!stNow.rr)}
+          {pageTabBtn("elim", "Playoffs", !!stNow.elim)}
+        </div>
+
+        {pageTab === "setup" && (<>
         <Card>
           <Eyebrow>
             {codes.length} of {activeSlotIndices.length} active team slots registered
@@ -9094,31 +9118,18 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
           )}
         </Card>
 
-        {/* Stage tabs (Dec 15): round robin and playoffs, each generated in its own tab. */}
-        {(() => {
-          const st = stagesOf(tournament);
-          const tab = stageTab || (st.elim && !st.rr ? "elim" : "rr");
+        </>)}
+
+        {/* Stage tabs (Dec 15): round robin and playoffs, each generated in its own tab (the tab row is at the top since Dec 20). */}
+        {pageTab !== "setup" && (() => {
+          const st = stNow;
+          const tab = pageTab;
           const cur = st[tab];
           const used = cur ? cur.generations : 0;
           const left = MAX_GENERATIONS - used;
-          const tabBtn = (k, label, has) => (
-            <button
-              key={k}
-              onClick={() => setStageTab(k)}
-              style={tab === k ? { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" } : { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" }}
-              className="flex-1 rounded-xl py-3 text-sm font-semibold"
-            >
-              {label}
-              {has ? " ✓" : ""}
-            </button>
-          );
           const rrSeeds = tab === "elim" && st.rr ? seedsFromRoundRobin(st.rr.type, st.rr.data, dashResults) : null;
           return (
             <>
-              <div className="flex gap-2">
-                {tabBtn("rr", "Round robin", !!st.rr)}
-                {tabBtn("elim", "Playoffs", !!st.elim)}
-              </div>
               <Card>
                 <Eyebrow>{tab === "rr" ? "Round robin" : "Playoff bracket"}</Eyebrow>
                 {tab === "rr" && left > 0 && (

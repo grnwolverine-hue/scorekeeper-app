@@ -85,3 +85,14 @@ test("a placeholder rename reaches pools, games and seeds", () => {
   assert.ok(!JSON.stringify(r).includes('"Team 3"'));
   assert.equal(r.seeds[2], "Liquor Box");
 });
+
+import { defaultTournamentTab } from "./tournament-stages.mjs";
+test("tournament page opens on Setup until a bracket exists, then the bracket's tab (Dec 20)", () => {
+  const teams = ["A", "B", "C", "D"];
+  assert.equal(defaultTournamentTab(null), "setup");
+  assert.equal(defaultTournamentTab({ name: "Winter" }), "setup");
+  assert.equal(defaultTournamentTab({ rrType: "roundRobin", rrData: generateRoundRobin(teams) }), "rr");
+  assert.equal(defaultTournamentTab({ elimType: "singleElim", elimData: generateSingleElim(teams) }), "elim");
+  assert.equal(defaultTournamentTab({ rrType: "roundRobin", rrData: generateRoundRobin(teams), elimType: "singleElim", elimData: generateSingleElim(teams) }), "rr");
+  assert.equal(defaultTournamentTab({ bracketType: "doubleElim", bracketData: generateDoubleElim(teams) }), "elim", "older tournaments too");
+});

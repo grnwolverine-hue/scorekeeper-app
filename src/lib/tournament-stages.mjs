@@ -126,3 +126,11 @@ export function stageTeams(type, data) {
   mapTeams(data || {}, (x) => (found.add(x), x), { includeSeeds: true });
   return [...found];
 }
+
+// Tournament page tabs (Jamie, Dec 20): Setup | Round robin | Playoffs. Opens on Setup until a bracket exists,
+// then on the round robin (or Playoffs when there's only a playoff bracket).
+export function defaultTournamentTab(t) {
+  const st = stagesOf(t);
+  if (!st.rr && !st.elim) return "setup";
+  return st.elim && !st.rr ? "elim" : "rr";
+}
