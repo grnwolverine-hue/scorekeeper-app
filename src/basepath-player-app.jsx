@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { skinTileUrl as bpSkinTileUrl } from "./lib/look.mjs";
+import { SHARED_CARDS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
 import { TeamColoursPicker, LookPicker, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
@@ -53,6 +54,7 @@ import {
   getDocs,
   collection,
   setDoc,
+  deleteDoc,
   arrayUnion,
   serverTimestamp,
   onSnapshot,
@@ -466,7 +468,7 @@ function avg(s) {
   return s.ab === 0 ? 0 : s.hits / s.ab;
 }
 function fmt3(n) {
-  return n.toFixed(3).replace(/^0/, "");
+  return typeof n === "number" && isFinite(n) ? n.toFixed(3).replace(/^0/, "") : "—";
 }
 function gameLine(tally) {
   const hits = tally["1B"] + tally["2B"] + tally["3B"] + tally.HR;
@@ -4416,6 +4418,8 @@ const EMPTY_PLAYER = {
   birthplace: "",
   playsOutOf: "",
   sharedCard: false,
+  sharedCardId: null, // the player's card link (sharedCards/{id}), Dec 20
+  shareShow: null, // which personal details go on the shared card; all off until chosen
   bio: "",
   photoUrl: null,
   bats: "",
@@ -4752,13 +4756,57 @@ export async function renderCardImage({ player, rating, stats, adj, badges = [],
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no blob"))), "image/png"));
 }
 
-function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGames, rating, authUser, onLogGame, brand }) {
+// shared (Dec 20): a card someone shared, shown read-only from sharedCards/{id}: { id, data }.
+export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGames, rating, authUser, onLogGame, brand, shared }) {
   // The card face is always dark (Dec 20): its colours come from dark mode, whatever mode the app is in.
   const cardVars = bpThemeVarStyle(bpBrandThemeOverrides(brand, "dark"));
   // Personal look (Dec 20): second colour as trim on the stats, and the Basepath dark skin behind a card with no photo.
   const hasSecond = !!(bpNormalizeBrand(brand) || {}).secondary;
   const [look] = useLook();
-  const cardSkin = look.skins.player.dark;
+  const cardSkin = shared ? shared.data.skin || null : look.skins.player.dark;
+  const [shareSheet, setShareSheet] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const shareShow = normalizeShow(player.shareShow);
+  // Share as a link (Dec 20): a copy of the card the other person can flip. Re-sharing updates the same link.
+  async function shareLink() {
+    setLinkBusy(true);
+    setShareMsg("");
+    try {
+      const id = isCardId(player.sharedCardId) ? player.sharedCardId : newCardId();
+      const data = buildSharedCard({ ownerUid: authUser.uid, player, rating, games, seasonGames, badges: cardBadges, brand, skin: cardSkin, show: shareShow });
+      await setDoc(doc(db, SHARED_CARDS, id), { ...data, updatedAt: serverTimestamp() });
+      setPlayer((p) => ({ ...p, sharedCardId: id, sharedCard: true }));
+      const url = cardLink(id);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "My Diamond HQ player card", text: "Tap the card to flip it.", url });
+        } catch (err) {
+          if (err && err.name !== "AbortError") throw err;
+        }
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setShareMsg("Link copied.");
+      } else setShareMsg(url);
+      setShareSheet(false);
+    } catch (err) {
+      console.error("Share link failed:", err);
+      setShareMsg(String(err && err.code) === "permission-denied" ? "Card links aren't switched on yet." : "Couldn't make the link. Try again.");
+    }
+    setLinkBusy(false);
+  }
+  async function stopSharing() {
+    if (!isCardId(player.sharedCardId)) return;
+    setLinkBusy(true);
+    try {
+      await deleteDoc(doc(db, SHARED_CARDS, player.sharedCardId));
+      setPlayer((p) => ({ ...p, sharedCardId: null }));
+      setShareMsg("Your card link is switched off.");
+    } catch (err) {
+      console.error("Stop sharing failed:", err);
+      setShareMsg("Couldn't switch the link off. Try again.");
+    }
+    setLinkBusy(false);
+  }
   const [glow, setGlow] = useState({ x: 50, y: 30 });
   const [down, setDown] = useState(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -4811,7 +4859,8 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
   const flipped = cardSide === "back";
   const tier = cardTier(rating);
   const FOIL = tierCss(tier);
-  const cardBadges = useMemo(() => cardBadgesFor(games, { rating, player }), [games, rating, player]);
+  const builtBadges = useMemo(() => cardBadgesFor(games, { rating, player }), [games, rating, player]);
+  const cardBadges = shared ? shared.data.badges || [] : builtBadges;
   const nm = player.name || "Your name";
   const nameSize = nm.length > 18 ? 24 : nm.length > 13 ? 30 : 38;
   const showRating = rating && rating.pa > 0;
@@ -4937,10 +4986,10 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                 )}
               </div>
 
-              <label className="absolute w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ left: 12, top: 56, background: "#000000aa", border: `1px solid ${C.gold88}` }} aria-label="Change photo">
+              {!shared && <label className="absolute w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ left: 12, top: 56, background: "#000000aa", border: `1px solid ${C.gold88}` }} aria-label="Change photo">
                 <Camera size={16} style={{ color: C.gold }} />
                 <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
-              </label>
+              </label>}
 
               <div className="absolute left-0 right-0 bottom-0 px-4 pb-4">
                 {player.team && (
@@ -4993,7 +5042,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
             {/* BACK */}
             <div
               className="da-face absolute inset-0 overflow-y-auto"
-              style={{ borderRadius: 20, background: "linear-gradient(170deg, #1a160b, #0a0a0a 52%)", transform: "rotateY(180deg)", padding: 14 }}
+              style={{ borderRadius: 20, background: cardSkin ? `linear-gradient(170deg, #1a160bcc, #0a0a0ad9 52%), url("${bpSkinTileUrl(cardSkin, "dark")}") 0 0 / 260px 260px repeat` : "linear-gradient(170deg, #1a160b, #0a0a0a 52%)", transform: "rotateY(180deg)", padding: 14 }}
               aria-hidden={!flipped}
             >
               <div className="flex flex-col" style={{ minHeight: "100%" }}>
@@ -5115,6 +5164,9 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     );
                   })()
                 ) : (
+                  shared ? (
+                    <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2 text-center">No games logged yet</div>
+                  ) : (
                   <button
                     onClick={onLogGame}
                     style={{ border: `1px dashed ${C.gold66}`, color: C.gold, fontFamily: "Inter", borderRadius: 10 }}
@@ -5122,6 +5174,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   >
                     Log your first game to fill your card
                   </button>
+                  )
                 )}
 
                 {/* last 5 */}
@@ -5152,7 +5205,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   rows={2}
                 />
                 <div style={{ color: C.chalkDim, fontFamily: "Inter", borderTop: `1px solid ${C.gold33}` }} className="text-xs text-center mt-1 pt-1.5">
-                  © Diamond HQ · ID {authUser.uid.slice(0, 8).toUpperCase()}
+                  © Diamond HQ · ID {(shared ? shared.data.ownerUid || "" : authUser.uid).slice(0, 8).toUpperCase()}
                 </div>
               </div>
             </div>
@@ -5160,7 +5213,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
         </div>
       </div>
       </div>
-      {(
+      {!shared && (
         <div className="mt-2">
           {adjusting && flipped && (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2 px-1" data-testid="details-hint">
@@ -5206,7 +5259,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
           )}
         </div>
       )}
-      {!adjusting && (
+      {!adjusting && !shared && (
         <div className="mt-3 mb-3">
           <div className="flex gap-2">
             <button
@@ -5224,7 +5277,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
               Flip
             </button>
             <button
-              onClick={shareCard}
+              onClick={() => setShareSheet(true)}
               disabled={sharing}
               style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", opacity: sharing ? 0.6 : 1 }}
               className="flex-1 rounded-xl py-2.5 text-sm font-bold"
@@ -5251,8 +5304,98 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
           </div>
         </div>
       )}
+      {shareSheet && (
+        <div style={{ background: "#000000cc", zIndex: 100 }} className="fixed inset-0 flex items-end justify-center px-4 pb-6" data-testid="share-sheet" onClick={(e) => { if (e.target === e.currentTarget) setShareSheet(false); }}>
+          <div style={{ background: C.bg, border: "1px solid " + C.border }} className="w-full max-w-sm rounded-3xl p-4">
+            <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.05em" }} className="text-lg uppercase mb-1">Share your card</div>
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
+              A link opens your card for anyone you send it to, and they can tap it to flip. Pick what else goes on the back:
+            </div>
+            <div className="flex flex-col gap-1 mb-3" data-testid="share-show">
+              {PERSONAL_FIELDS.map((fld) => (
+                <label key={fld.key} style={{ color: C.chalk, fontFamily: "Inter", minHeight: 44 }} className="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={shareShow[fld.key]}
+                    onChange={(e) => setPlayer((p) => ({ ...p, shareShow: { ...normalizeShow(p.shareShow), [fld.key]: e.target.checked } }))}
+                    style={{ width: 22, height: 22, accentColor: BOARD_ACCENT }}
+                  />
+                  {fld.label}
+                </label>
+              ))}
+            </div>
+            <button onClick={shareLink} disabled={linkBusy} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", opacity: linkBusy ? 0.6 : 1, minHeight: 48 }} className="w-full rounded-2xl text-base font-bold">
+              {linkBusy ? "Making the link…" : player.sharedCardId ? "Share link (updates your card)" : "Share link"}
+            </button>
+            <button onClick={() => { setShareSheet(false); shareCard(); }} disabled={sharing} style={{ ...SCREEN_CARD, color: C.chalk, fontFamily: "Inter", minHeight: 48 }} className="w-full rounded-2xl text-sm font-semibold mt-2">
+              Share a picture instead
+            </button>
+            {isCardId(player.sharedCardId) && (
+              <button onClick={stopSharing} disabled={linkBusy} style={{ background: "transparent", color: C.outFg, fontFamily: "Inter", minHeight: 44 }} className="w-full text-sm font-semibold mt-1">
+                Switch off my card link
+              </button>
+            )}
+            <button onClick={() => setShareSheet(false)} style={{ background: "transparent", color: C.chalkDim, fontFamily: "Inter", minHeight: 44 }} className="w-full text-sm mt-1">Cancel</button>
+            {shareMsg && <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 text-center">{shareMsg}</div>}
+          </div>
+        </div>
+      )}
+      {!shared && (
       <div style={{ color: C.chalkDim, fontFamily: "Inter", display: adjusting ? "none" : "block" }} className="text-xs mb-3">
         Tap the camera on the card to change your photo.
+      </div>
+      )}
+    </div>
+  );
+}
+
+// The page a card link opens (Dec 20): basepath.html?card=<id>. No sign-in: sharedCards are readable by anyone with
+// the link. Shows the card read-only; tap or swipe to flip.
+export function SharedCardPage({ cardId }) {
+  const [state, setState] = useState({ status: "loading", data: null });
+  const [side, setSide] = useState("front");
+  useEffect(() => {
+    if (!isCardId(cardId)) { setState({ status: "missing", data: null }); return; }
+    getDoc(doc(db, SHARED_CARDS, cardId))
+      .then((snap) => setState(snap.exists() ? { status: "ok", data: snap.data() } : { status: "missing", data: null }))
+      .catch(() => setState({ status: "error", data: null }));
+  }, [cardId]);
+  const d = state.data;
+  // The sender's look, not the viewer's: dark page, their colours, their Basepath dark skin behind the card.
+  const pageVars = bpThemeVarStyle(bpBrandThemeOverrides(d && d.brand, "dark"));
+  const pageSkin = d && d.skin ? `url("${bpSkinTileUrl(d.skin, "dark")}") 0 0 / 260px 260px repeat, ` : "";
+  return (
+    <div style={{ ...pageVars, background: pageSkin + "#0A0A0A", minHeight: "100vh" }} className="flex justify-center" data-testid="shared-card-page">
+      <style>{FONT_IMPORT}</style>
+      <div className="w-full max-w-md px-4 pt-6 pb-10 flex flex-col gap-4">
+        <div style={{ color: C.gold, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.3em" }} className="text-center text-sm">DIAMOND HQ</div>
+        {state.status === "loading" && <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-sm py-20">Loading the card…</div>}
+        {(state.status === "missing" || state.status === "error") && (
+          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-center text-sm py-20">
+            {state.status === "missing" ? "This card link isn't available any more." : "Couldn't load the card. Check your connection and try again."}
+          </div>
+        )}
+        {d && (
+          <>
+            <PlayerCard
+              shared={{ id: cardId, data: d }}
+              player={{ ...EMPTY_PLAYER, ...(d.player || {}) }}
+              setPlayer={() => {}}
+              cardSide={side}
+              setCardSide={setSide}
+              games={d.games || []}
+              seasonGames={d.seasonGames || []}
+              rating={d.rating || null}
+              brand={d.brand || null}
+              authUser={null}
+              onLogGame={() => {}}
+            />
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-xs -mt-2">Tap the card to flip it.</div>
+          </>
+        )}
+        <a href="./basepath.html" style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-2xl flex items-center justify-center text-base font-bold">
+          Make your own card with Basepath
+        </a>
       </div>
     </div>
   );
