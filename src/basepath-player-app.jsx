@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { skinTileUrl as bpSkinTileUrl } from "./lib/look.mjs";
-import { SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
+import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
 import { TeamColoursPicker, LookPicker, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
@@ -5415,9 +5415,14 @@ export function SharedCardPage({ cardId }) {
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-xs -mt-2">Tap the card to flip it.</div>
           </>
         )}
-        <a href="./basepath.html" style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-2xl flex items-center justify-center text-base font-bold">
+        <a href={openOutsideUrl(new URL("./basepath.html", location.href).href)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-2xl flex items-center justify-center text-base font-bold">
           Make your own card with Basepath
         </a>
+        {inAppBrowser() && /iPhone|iPad/i.test(navigator.userAgent) && (
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-xs -mt-2">
+            Already have Basepath? Open it from your home screen. To get it, tap ⋯ and choose Open in Safari.
+          </div>
+        )}
       </div>
     </div>
   );

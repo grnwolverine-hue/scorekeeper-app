@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildSharedCard, normalizeShow, newCardId, isCardId, cardLink, cardIdFromSearch, PERSONAL_FIELDS, MAX_SHARED_GAMES } from "./shared-card.mjs";
+import { openOutsideUrl, inAppBrowser, buildSharedCard, normalizeShow, newCardId, isCardId, cardLink, cardIdFromSearch, PERSONAL_FIELDS, MAX_SHARED_GAMES } from "./shared-card.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -51,5 +51,13 @@ t("ids, links and the ?card= reader", () => {
   assert.equal(cardIdFromSearch("?x=1&card=abcdefghijABCDEFGHJ2&y=2"), "abcdefghijABCDEFGHJ2");
   assert.equal(cardIdFromSearch("?card=short"), null);
   assert.equal(isCardId("../users/abc"), false);
+});
+t("Make your own card leaves the Messenger browser on Android", () => {
+  const url = "https://x.github.io/scorekeeper-app/staging/basepath.html";
+  const android = "Mozilla/5.0 (Linux; Android 14; SM-S911W) AppleWebKit/537.36 [FB_IAB/FB4A;FBAV/450.0;]";
+  assert.equal(openOutsideUrl(url, android), "intent://x.github.io/scorekeeper-app/staging/basepath.html#Intent;scheme=https;S.browser_fallback_url=" + encodeURIComponent(url) + ";end");
+  assert.equal(openOutsideUrl(url, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Messenger"), url);
+  assert.equal(inAppBrowser(android), true);
+  assert.equal(inAppBrowser("Mozilla/5.0 (Linux; Android 14) Chrome/131"), false);
 });
 console.log(`${n} tests passed`);

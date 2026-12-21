@@ -74,3 +74,17 @@ export const cardIdFromSearch = (search) => {
   const m = /[?&]card=([A-Za-z0-9]{20})(?:&|$)/.exec(search || "");
   return m ? m[1] : null;
 };
+
+// "Make your own card" from inside Messenger, Facebook or Instagram (Dec 20): those apps open links in their own
+// built-in browser, so Basepath opened there instead of in the player's app. On Android an intent:// link hands the
+// page to the phone: the installed Basepath app opens if it covers that address, otherwise the phone's normal browser
+// (where Basepath can be installed). iPhones have no way to do this, so they get the plain link.
+export function openOutsideUrl(url, ua) {
+  const agent = ua !== undefined ? ua : typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (!/Android/i.test(agent)) return url;
+  const m = /^https:\/\/(.+)$/.exec(url);
+  if (!m) return url;
+  return `intent://${m[1]}#Intent;scheme=https;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+}
+// Messenger, Facebook and Instagram's built-in browsers, from their user agent.
+export const inAppBrowser = (ua) => /FBAN|FBAV|FB_IAB|Instagram|Messenger/i.test(ua || (typeof navigator !== "undefined" ? navigator.userAgent : ""));
