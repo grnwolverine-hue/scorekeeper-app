@@ -6,6 +6,11 @@
 // pad stay solid. Each skin has a dark and a light tile; the one shown follows the mode.
 
 export const LOOK_KEY = "dhq.look";
+// Skins are on for staging only (Jamie, Dec 20: promote everything but the skin picker). The build sets __SKINS__;
+// tests (plain node) see skins on. Off = no picker and no skin drawn, even if one was saved while trying staging
+// (staging and live share this phone's storage).
+/* global __SKINS__ */
+export const SKINS_ON = typeof __SKINS__ === "undefined" ? true : __SKINS__ === true;
 export const LOOK_MODES = Object.freeze(["dark", "light"]);
 export const SKIN_TILE_PX = 260;
 
@@ -58,6 +63,7 @@ export function normalizeLook(v) {
 
 // The skin showing in an area right now (follows the mode), or null.
 export const skinFor = (look, area) => {
+  if (!SKINS_ON) return null;
   const l = normalizeLook(look);
   return isLookArea(area) ? l.skins[area][l.mode] : null;
 };

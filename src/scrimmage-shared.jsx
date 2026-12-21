@@ -6,7 +6,7 @@ import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor, modeColours, splitSwatch } from "./lib/brand.mjs";
-import { SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
+import { SKINS_ON, SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
@@ -1377,22 +1377,24 @@ function LookPicker({ area: startArea }) {
   const name = (id) => (ALL_SKINS.find((k) => k.id === id) || {}).name || "None";
   const areaName = (LOOK_AREAS.find((a) => a.id === area) || {}).name;
   const [open, setOpen] = useFold("look");
-  const showing = look.skins[liveArea || area][mode];
+  const showing = SKINS_ON ? look.skins[liveArea || area][mode] : null;
+  const foldTitle = SKINS_ON ? "Light mode & skins" : "Light mode";
   const summary = (
     <>
       {showing && <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 6, flexShrink: 0, background: `url("${skinThumbUrl(showing)}") center / cover`, border: "1px solid " + C.border }} />}
-      <span className="truncate">{mode === "light" ? "Light" : "Dark"} · {showing ? name(showing) : "No skin"}</span>
+      <span className="truncate">{mode === "light" ? "Light" : "Dark"}{SKINS_ON ? " · " + (showing ? name(showing) : "No skin") : ""}</span>
     </>
   );
-  if (!open) return <div data-testid="look-picker"><FoldRow title="Light mode & skins" summary={summary} open={false} onToggle={setOpen} testId="look-fold" /></div>;
+  if (!open) return <div data-testid="look-picker"><FoldRow title={foldTitle} summary={summary} open={false} onToggle={setOpen} testId="look-fold" /></div>;
   return (
     <div data-testid="look-picker">
-      <FoldRow title="Light mode & skins" summary={summary} open onToggle={setOpen} testId="look-fold" />
+      <FoldRow title={foldTitle} summary={summary} open onToggle={setOpen} testId="look-fold" />
       <div className="mt-3" />
       <Eyebrow>Mode</Eyebrow>
       <div className="mb-4" data-testid="look-mode">
         <SegButtons options={[{ v: "dark", l: "Dark" }, { v: "light", l: "Light" }]} value={mode} onChange={(v) => setLook({ mode: v })} />
       </div>
+      {!SKINS_ON ? <FoldDone onClose={setOpen} /> : <>
       <Eyebrow>Skin for</Eyebrow>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }} className="mb-2" data-testid="look-area">
         {LOOK_AREAS.map((a) => {
@@ -1441,6 +1443,7 @@ function LookPicker({ area: startArea }) {
         Preview: skins aren't for sale yet. Saved on this phone only.
       </div>
       <FoldDone onClose={setOpen} />
+      </>}
     </div>
   );
 }

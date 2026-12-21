@@ -22,7 +22,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { skinTileUrl as bpSkinTileUrl } from "./lib/look.mjs";
+import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON } from "./lib/look.mjs";
 import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
@@ -4763,7 +4763,7 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
   // Personal look (Dec 20): second colour as trim on the stats, and the Basepath dark skin behind a card with no photo.
   const hasSecond = !!(bpNormalizeBrand(brand) || {}).secondary;
   const [look] = useLook();
-  const cardSkin = shared ? shared.data.skin || null : look.skins.player.dark;
+  const cardSkin = shared ? shared.data.skin || null : BP_SKINS_ON ? look.skins.player.dark : null;
   const [shareSheet, setShareSheet] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const shareShow = normalizeShow(player.shareShow);

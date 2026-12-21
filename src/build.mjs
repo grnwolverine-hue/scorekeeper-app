@@ -15,7 +15,8 @@ for (const [name, h] of Object.entries(heads)) {
   const r = await build({
     entryPoints: [`entry-${name}.jsx`], bundle: true, minify: true, write: false, format: "iife",
     jsx: "automatic", loader: { ".js": "jsx", ".jsx": "jsx" },
-    define: { "process.env.NODE_ENV": '"production"' }, legalComments: "inline", logLevel: "warning",
+    // __SKINS__ (Dec 20): skins are a free preview on staging only. Live hides them until checkout and ownership exist.
+    define: { "process.env.NODE_ENV": '"production"', __SKINS__: variant === "staging" ? "true" : "false" }, legalComments: "inline", logLevel: "warning",
   });
   const js = r.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
   const html = `<!doctype html>
