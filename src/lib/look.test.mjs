@@ -7,11 +7,19 @@ const t = (name, fn) => { fn(); n++; };
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 const blank = { coach: { dark: null, light: null }, player: { dark: null, light: null }, league: { dark: null, light: null }, tournament: { dark: null, light: null } };
 
-t("5 packs of 5, unique ids; 4 areas", () => {
-  assert.equal(SKIN_PACKS.length, 5);
+t("7 packs of 5, unique ids; 4 areas", () => {
+  assert.equal(SKIN_PACKS.length, 7);
   for (const p of SKIN_PACKS) assert.equal(p.skins.length, 5);
-  assert.equal(new Set(ALL_SKINS.map((s) => s.id)).size, 25);
+  assert.equal(new Set(ALL_SKINS.map((s) => s.id)).size, 35);
+  assert.ok(ALL_SKINS.some((s) => s.id === "ballpark-chainlink"));
+  assert.ok(!ALL_SKINS.some((s) => s.id === "ballpark-glove"), "glove leather replaced by chain-link");
+  assert.ok(ALL_SKINS.some((s) => s.id === "glove-light-tan") && ALL_SKINS.some((s) => s.id === "glove-dark-navy"));
   assert.deepEqual(LOOK_AREAS.map((a) => a.id), ["coach", "player", "league", "tournament"]);
+});
+t("no leftover skin files", () => {
+  const want = new Set(ALL_SKINS.flatMap((s) => [skinTileUrl(s.id, "dark"), skinTileUrl(s.id, "light"), skinThumbUrl(s.id)].map((u) => u.replace("skins/", ""))));
+  const have = fs.readdirSync(new URL("../skins", import.meta.url));
+  assert.deepEqual(have.filter((f) => !want.has(f)), []);
 });
 t("every skin has its dark, light and thumb file", () => {
   for (const s of ALL_SKINS) for (const u of [skinTileUrl(s.id, "dark"), skinTileUrl(s.id, "light"), skinThumbUrl(s.id)])

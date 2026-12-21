@@ -3,6 +3,10 @@
 // The player chooses which personal details go on the shared copy; all of them are off until they turn them on.
 
 export const SHARED_CARDS = "sharedCards";
+// One live card per player (Jamie, Dec 20): sharedCardOwners/{uid} = { cardId } says which card is theirs. The rule
+// only lets a card be created with the id in its owner's marker, and the marker can only move once the old card is gone.
+export const SHARED_CARD_OWNERS = "sharedCardOwners";
+export const MAX_PHOTO_CHARS = 300000; // the app's 720 px photo is about 150 KB; the rule refuses anything bigger
 
 // Personal details on the back of the card. Off by default on a shared card.
 export const PERSONAL_FIELDS = Object.freeze([

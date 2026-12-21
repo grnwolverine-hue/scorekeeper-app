@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { skinTileUrl as bpSkinTileUrl } from "./lib/look.mjs";
-import { SHARED_CARDS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
+import { SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
 import { TeamColoursPicker, LookPicker, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
@@ -54,7 +54,7 @@ import {
   getDocs,
   collection,
   setDoc,
-  deleteDoc,
+  writeBatch,
   arrayUnion,
   serverTimestamp,
   onSnapshot,
@@ -4772,9 +4772,28 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
     setLinkBusy(true);
     setShareMsg("");
     try {
-      const id = isCardId(player.sharedCardId) ? player.sharedCardId : newCardId();
+      // One live card per player: reuse this phone's id, else the one on the account's marker, else a new one.
+      const markerRef = doc(db, SHARED_CARD_OWNERS, authUser.uid);
+      let id = isCardId(player.sharedCardId) ? player.sharedCardId : null;
+      if (!id) {
+        try {
+          const m = await getDoc(markerRef);
+          if (m.exists() && isCardId(m.data().cardId)) id = m.data().cardId;
+        } catch (e) {
+          /* no marker yet */
+        }
+      }
+      if (!id) id = newCardId();
       const data = buildSharedCard({ ownerUid: authUser.uid, player, rating, games, seasonGames, badges: cardBadges, brand, skin: cardSkin, show: shareShow });
-      await setDoc(doc(db, SHARED_CARDS, id), { ...data, updatedAt: serverTimestamp() });
+      if (data.player.photoUrl && data.player.photoUrl.length > MAX_PHOTO_CHARS) {
+        setShareMsg("Your photo is too big to share. Pick it again from the card and try once more.");
+        setLinkBusy(false);
+        return;
+      }
+      const batch = writeBatch(db);
+      batch.set(markerRef, { cardId: id });
+      batch.set(doc(db, SHARED_CARDS, id), { ...data, updatedAt: serverTimestamp() });
+      await batch.commit();
       setPlayer((p) => ({ ...p, sharedCardId: id, sharedCard: true }));
       const url = cardLink(id);
       if (navigator.share) {
@@ -4798,7 +4817,10 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
     if (!isCardId(player.sharedCardId)) return;
     setLinkBusy(true);
     try {
-      await deleteDoc(doc(db, SHARED_CARDS, player.sharedCardId));
+      const batch = writeBatch(db);
+      batch.delete(doc(db, SHARED_CARDS, player.sharedCardId));
+      batch.delete(doc(db, SHARED_CARD_OWNERS, authUser.uid));
+      await batch.commit();
       setPlayer((p) => ({ ...p, sharedCardId: null }));
       setShareMsg("Your card link is switched off.");
     } catch (err) {

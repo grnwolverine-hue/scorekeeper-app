@@ -9,13 +9,16 @@ export const LOOK_KEY = "dhq.look";
 export const LOOK_MODES = Object.freeze(["dark", "light"]);
 export const SKIN_TILE_PX = 260;
 
-// The 5 launch packs, 5 skins each (Jamie, Dec 20). Files live in src/skins and are copied to <out>/skins.
+// The launch packs, 5 skins each (Jamie, Dec 20): Camo, Animal Print, Animal Skin, Wood, Ballpark, and Glove (light and dark). Files live in src/skins and are copied to <out>/skins.
 export const SKIN_PACKS = Object.freeze([
   { id: "camo", name: "Camo", skins: [["woodland", "Woodland"], ["desert", "Desert"], ["digital", "Digital"], ["snow", "Snow"], ["tiger", "Tiger stripe"]] },
   { id: "print", name: "Animal Print", skins: [["leopard", "Leopard"], ["zebra", "Zebra"], ["tiger", "Tiger"], ["cheetah", "Cheetah"], ["giraffe", "Giraffe"]] },
   { id: "hide", name: "Animal Skin", skins: [["snakeskin", "Snakeskin"], ["crocodile", "Crocodile"], ["cowhide", "Cowhide"], ["ostrich", "Ostrich"], ["stingray", "Stingray"]] },
   { id: "wood", name: "Wood", skins: [["maple", "Maple"], ["ash", "Ash"], ["walnut", "Walnut"], ["cedar", "BC cedar"], ["barnwood", "Barnwood"]] },
-  { id: "ballpark", name: "Ballpark", skins: [["infield", "Infield dirt"], ["raked", "Raked clay"], ["mow", "Mow stripes"], ["glove", "Glove leather"], ["stitching", "Ball stitching"]] },
+  { id: "ballpark", name: "Ballpark", skins: [["infield", "Infield dirt"], ["raked", "Raked clay"], ["mow", "Mow stripes"], ["chainlink", "Chain-link"], ["stitching", "Ball stitching"]] },
+  // Glove (Jamie, Dec 20): light and dark glove leathers, each laced in its own colour. Two packs of 5.
+  { id: "glove-light", name: "Glove · Light leather", skins: [["tan", "Tan, red laces"], ["butterscotch", "Butterscotch, navy laces"], ["bone", "Bone, black laces"], ["saddle", "Saddle, green laces"], ["blonde", "Blonde, purple laces"]] },
+  { id: "glove-dark", name: "Glove · Dark leather", skins: [["black", "Black, tan laces"], ["chocolate", "Chocolate, gold laces"], ["cordovan", "Cordovan, white laces"], ["navy", "Navy, orange laces"], ["walnut", "Walnut, sky laces"]] },
 ].map((p) => ({ ...p, skins: p.skins.map(([key, name]) => ({ id: `${p.id}-${key}`, name, pack: p.id })) })));
 
 export const ALL_SKINS = Object.freeze(SKIN_PACKS.flatMap((p) => p.skins));
