@@ -33,7 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { TeamColoursPicker, LookPicker, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, ModeToggle, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -12530,6 +12530,7 @@ export default function App() {
           {...splashTouch}
         >
           <style>{FONT_IMPORT}</style>
+          <div className="absolute" style={{ top: 12, right: 12 }}><ModeToggle /></div>
           <div
             aria-live="polite"
             style={{
@@ -13014,7 +13015,7 @@ export default function App() {
         <div className={headerCollapsed ? "px-1 pt-2 pb-2" : "px-1 pt-4 pb-2"}>
           <div className="flex items-center justify-between">
             {!headerCollapsed && (
-              <div>
+              <div className="min-w-0 flex-1">
                 <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.04em" }} className="text-sm uppercase">
                   Scorekeeper
                 </div>
@@ -13036,26 +13037,27 @@ export default function App() {
                   />
                 </div>
                 {gameLocation && (
-                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[10px] mt-0.5">
+                  <div style={{ color: C.chalkDim, fontFamily: "Inter", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} className="text-[10px] mt-0.5">
                     {gameLocation}
                   </div>
                 )}
               </div>
             )}
             <div className="flex items-center gap-0 ml-auto">
-              <button style={{ padding: 10, margin: 0 }} onClick={() => setShowSplash(true)}>
+              <ModeToggle size={40} style={{ border: "none", color: C.chalkDim }} />
+              <button style={{ padding: 8, margin: 0 }} onClick={() => setShowSplash(true)}>
                 <Home size={24} style={{ color: C.chalkDim }} />
               </button>
-              <button style={{ padding: 10, margin: 0 }} onClick={() => { setShowSettings(false); setShowTeamHub(false); setShowLineup((v) => !v); }}>
+              <button style={{ padding: 8, margin: 0 }} onClick={() => { setShowSettings(false); setShowTeamHub(false); setShowLineup((v) => !v); }}>
                 <Users size={24} style={{ color: showLineup ? BOARD_ACCENT : C.chalkDim }} />
               </button>
-              <button style={{ padding: 10, margin: 0 }} onClick={() => setShowMyCalendar(true)}>
+              <button style={{ padding: 8, margin: 0 }} onClick={() => setShowMyCalendar(true)}>
                 <Calendar size={24} style={{ color: C.chalkDim }} />
               </button>
-              <button style={{ padding: 10, margin: 0 }} onClick={() => { setShowLineup(false); setShowTeamHub(false); setShowSettings((v) => !v); }}>
+              <button style={{ padding: 8, margin: 0 }} onClick={() => { setShowLineup(false); setShowTeamHub(false); setShowSettings((v) => !v); }}>
                 <Settings size={24} style={{ color: showSettings || showTeamHub ? BOARD_ACCENT : C.chalkDim }} />
               </button>
-              <button style={{ padding: 10, margin: 0 }} onClick={() => setHeaderCollapsed((v) => !v)}>
+              <button style={{ padding: 8, margin: 0 }} onClick={() => setHeaderCollapsed((v) => !v)}>
                 <ChevronUp
                   size={24}
                   style={{ transform: headerCollapsed ? "rotate(180deg)" : "none", transition: "transform 0.15s", color: C.chalkDim }}

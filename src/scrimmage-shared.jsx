@@ -397,6 +397,29 @@ function Card({ children, style, className = "" }) {
     </div>
   );
 }
+// Light / dark switch in every header (Jamie, Dec 21: "user shouldn't have to search for it").
+// One tap flips the mode for the whole phone, same setting as Light mode & skins. Shows the mode you'd switch TO.
+function ModeToggle({ size = 44, style }) {
+  const [look, setLook] = useLook();
+  const light = look.mode === "light";
+  return (
+    <button
+      type="button"
+      onClick={() => setLook({ mode: light ? "dark" : "light" })}
+      aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
+      title={light ? "Dark mode" : "Light mode"}
+      data-testid="mode-toggle"
+      style={{ width: size, height: size, minWidth: size, borderRadius: 12, background: "transparent", border: "1px solid " + C.border, color: C.text, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0, ...style }}
+    >
+      {light ? (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+      ) : (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+      )}
+    </button>
+  );
+}
+
 function ScreenHeader({ title, onBack, backLabel = "Done" }) {
   return (
     <div className="flex items-center justify-between gap-3 px-1 pt-1">
@@ -406,13 +429,16 @@ function ScreenHeader({ title, onBack, backLabel = "Done" }) {
       >
         {title}
       </div>
-      <button
-        onClick={onBack}
-        style={{ ...SCREEN_CARD, color: BOARD_ACCENT, fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, padding: "0 20px", borderRadius: 16 }}
-        className="shrink-0"
-      >
-        {backLabel}
-      </button>
+      <div className="flex items-center gap-2 shrink-0">
+        <ModeToggle />
+        <button
+          onClick={onBack}
+          style={{ ...SCREEN_CARD, color: BOARD_ACCENT, fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, padding: "0 20px", borderRadius: 16 }}
+          className="shrink-0"
+        >
+          {backLabel}
+        </button>
+      </div>
     </div>
   );
 }
@@ -1636,4 +1662,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, ModeToggle, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

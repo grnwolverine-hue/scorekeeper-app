@@ -26,7 +26,7 @@ import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON } from "./lib/loo
 import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, LookPicker, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, ModeToggle, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -5941,6 +5941,7 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-0 shrink-0">
+            <ModeToggle size={48} style={{ border: "none", color: C.textSoft }} />
             <button
               style={{ padding: 11 }}
               aria-label="Scrimmage — practice scoring, nothing is saved"
