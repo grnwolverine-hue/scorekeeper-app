@@ -2,7 +2,7 @@
 // are made dark enough to read on cream.
 import assert from "node:assert/strict";
 import { THEME_DEFAULTS, LIGHT_THEME, LIGHT_PAGE_BG, resolveTheme } from "./theme.mjs";
-import { brandThemeOverrides, modeColours, splitSwatch, contrast, UNIFORM_COLOURS, MIN_ACCENT_CONTRAST_LIGHT, LIGHT_PAGE_BG as BRAND_LIGHT_BG, PAGE_BG, MIN_ACCENT_CONTRAST } from "./brand.mjs";
+import { brandThemeOverrides, modeColours, splitSwatch, changesInLight, contrast, UNIFORM_COLOURS, MIN_ACCENT_CONTRAST_LIGHT, LIGHT_PAGE_BG as BRAND_LIGHT_BG, PAGE_BG, MIN_ACCENT_CONTRAST } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -43,7 +43,11 @@ t("swatch halves are the colours each mode really uses", () => {
     const m = modeColours(c.hex);
     assert.equal(m.dark, brandThemeOverrides({ primary: c.hex }).accent, c.name);
     assert.equal(m.light, brandThemeOverrides({ primary: c.hex }, "light").accent, c.name);
-    assert.equal(splitSwatch(c.hex), `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)`);
+    assert.equal(splitSwatch(c.hex), changesInLight(c.hex) ? `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)` : m.dark);
   }
+});
+t("only the colours that visibly change are split (Jamie, Dec 20)", () => {
+  const split = UNIFORM_COLOURS.filter((c) => changesInLight(c.hex)).map((c) => c.name);
+  assert.deepEqual(split, ["Orange", "Gold", "Yellow", "Lime", "Green", "Teal", "Sky", "Purple", "Pink"]);
 });
 console.log(`${n} tests passed`);

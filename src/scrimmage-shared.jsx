@@ -1508,7 +1508,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
       </div>
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3 flex items-center gap-2">
         <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 999, flexShrink: 0, background: "linear-gradient(135deg, #2A2D34 0 50%, #F3ECDB 50% 100%)", boxShadow: "inset 0 0 0 1px " + C.border }} />
-        Each colour shows dark mode (top left) and light mode (bottom right). Light mode deepens colours so they read on cream.
+        Split colours change in light mode: dark mode top left, light mode bottom right. Light mode deepens them so they read on cream.
       </div>
       <div className="grid grid-cols-4 gap-x-2 gap-y-3" role="group" aria-label={label[which] + " colour choices"}>
         {UNIFORM_COLOURS.map((c) => {

@@ -162,10 +162,20 @@ export const modeColours = (hex) => ({
   dark: readableAccent(hex, PAGE_BG, MIN_ACCENT_CONTRAST),
   light: readableAccent(hex, LIGHT_PAGE_BG, MIN_ACCENT_CONTRAST_LIGHT),
 });
-// A swatch background split corner to corner: dark-mode colour top-left, light-mode colour bottom-right.
+// Jamie (Dec 20): split only the colours that visibly change. A change smaller than SPLIT_MIN_DIFF (distance in
+// RGB) reads as the same colour, so that swatch stays whole. Today: Red, Royal and Maroon stay whole (they get only
+// slightly deeper); the other 9 split.
+export const SPLIT_MIN_DIFF = 65;
+export function changesInLight(hex) {
+  const m = modeColours(hex);
+  const [a, b] = [hexToRgb(m.dark), hexToRgb(m.light)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= SPLIT_MIN_DIFF;
+}
+// A swatch background: split corner to corner (dark-mode colour top-left, light-mode colour bottom-right) when the
+// colour changes in light mode, otherwise the dark-mode colour.
 export const splitSwatch = (hex) => {
   const m = modeColours(hex);
-  return `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)`;
+  return changesInLight(hex) ? `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)` : m.dark;
 };
 
 // Theme overrides for a brand (for setThemeColours). No usable primary -> {} = today's gold on black.
