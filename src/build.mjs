@@ -30,6 +30,7 @@ ${name==="gift"?'<meta name="robots" content="noindex, nofollow" />\n':""}
 <link rel="apple-touch-icon" href="icons/${name}-apple.png" />
 <link rel="manifest" href="manifest-${name}.webmanifest" />
 <meta name="theme-color" content="#0A0A0A" />
+<meta name="color-scheme" content="dark light" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black" />

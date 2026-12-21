@@ -115,6 +115,9 @@ export function applyLookToPage(look, area, root) {
   const el = root || (typeof document !== "undefined" ? document.documentElement : null);
   if (el && el.style) {
     el.style.setProperty(PAGE_IMAGE_VAR, pageImageValue(l, area));
+    // Tell the browser which mode the page is in, so Samsung Internet's and Chrome's own "dark mode for
+    // websites" leave our colours alone instead of re-colouring them (Dec 21).
+    el.style.colorScheme = l.mode;
     if (el.setAttribute) {
       el.setAttribute("data-look-mode", l.mode);
       if (id) el.setAttribute("data-skin", id);
