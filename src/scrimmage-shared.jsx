@@ -766,6 +766,10 @@ function FieldBackground() {
         <filter id={"mowLogo-" + uid} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
           <feColorMatrix type="matrix" values="0 0 0 0 0.86  0 0 0 0 0.96  0 0 0 0 0.84  0.5 0.9 0.25 0 -0.16" />
         </filter>
+        {/* The part of the crest on the infield skin: lighter raked dirt (a mowed pattern can't be on dirt) */}
+        <filter id={"rakeLogo-" + uid} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values="0 0 0 0 0.89  0 0 0 0 0.71  0 0 0 0 0.54  0.5 0.9 0.25 0 -0.16" />
+        </filter>
         <radialGradient id={"light-" + uid} cx="100" cy="60" r="250" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.08" />
           <stop offset="0.65" stopColor="#000000" stopOpacity="0" />
@@ -789,8 +793,9 @@ function FieldBackground() {
         <rect x="-130" y="-105" width="460" height="290" filter={`url(#mottleDark-${uid})`} opacity="0.18" />
         <rect x="-130" y="-105" width="460" height="290" filter={`url(#mottleLight-${uid})`} opacity="0.10" />
         <rect x="-130" y="-105" width="460" height="290" fill={`url(#light-${uid})`} />
-        {/* Diamond HQ crest mowed into centre field */}
-        <image href={DIAMOND_HQ_PLATE_LOGO} x={61} y={-92.5} width={78} height={105} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
+        {/* Diamond HQ crest mowed into centre field. Logo B (Jamie, Dec 20 mockups; built Dec 21): about 2.25x, top under
+            the warning track (the gem tucks under it), bottom just short of the mound. */}
+        <image href={DIAMOND_HQ_PLATE_LOGO} x={12} y={-125.3} width={176} height={235.8} preserveAspectRatio="none" filter={`url(#mowLogo-${uid})`} opacity="0.5" />
         {/* Warning track along the wall */}
         <path d={wall} fill="none" stroke="#9A6440" strokeWidth="24" strokeLinejoin="round" />
         <path d={wall} fill="none" stroke="#7E5032" strokeOpacity="0.55" strokeWidth="1" strokeLinejoin="round" transform="translate(0 12)" />
@@ -806,6 +811,8 @@ function FieldBackground() {
           {[29, 39, 49, 59, 69, 79, 89].map((r) => (
             <circle key={r} cx="100" cy={MY} r={r} fill="none" stroke="#E2B68A" strokeOpacity="0.10" strokeWidth="1" />
           ))}
+          {/* Logo B continues onto the infield as raked dirt */}
+          <image href={DIAMOND_HQ_PLATE_LOGO} x={12} y={-125.3} width={176} height={235.8} preserveAspectRatio="none" filter={`url(#rakeLogo-${uid})`} opacity="0.45" />
         </g>
         <circle cx="100" cy="101.5" r="93" fill="none" stroke={DIRT_EDGE} strokeWidth="1.2" opacity="0.7" mask={`url(#noHome-${uid})`} />
       </g>
