@@ -22,7 +22,8 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
+import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
+import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
 import { TeamColoursPicker, LookPicker, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
@@ -4490,8 +4491,10 @@ function cardBadgesFor(games, ctx) {
   }
 }
 
-async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
-  const T = getThemeHex(); // canvas can't read CSS variables: use the real colours
+async function renderCardImage({ player, rating, stats, adj, badges = [], brand }) {
+  // Canvas can't read CSS variables: use real colours. The card is always the dark trading card, so it uses the
+  // player's colours as dark mode shows them, even when the app is in light mode (Dec 20).
+  const T = { ...bpResolveTheme(bpBrandThemeOverrides(brand, "dark")), ...BP_STATUS };
   try {
     await Promise.all([
       document.fonts.load(`700 40px "Barlow Condensed"`),
@@ -4721,7 +4724,9 @@ async function renderCardImage({ player, rating, stats, adj, badges = [] }) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no blob"))), "image/png"));
 }
 
-function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGames, rating, authUser, onLogGame }) {
+function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGames, rating, authUser, onLogGame, brand }) {
+  // The card face is always dark (Dec 20): its colours come from dark mode, whatever mode the app is in.
+  const cardVars = bpThemeVarStyle(bpBrandThemeOverrides(brand, "dark"));
   const [glow, setGlow] = useState({ x: 50, y: 30 });
   const [down, setDown] = useState(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -4740,6 +4745,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
         stats: { avg: sg.ab ? fmt3(sl.avg) : "—", hr: sg.hr, rbi: sg.rbi },
         adj: { zoom: 1, x: 50, y: 30, ...(player.photoAdjust || {}) },
         badges: cardBadges,
+        brand,
       });
       const file = new File([blob], "diamond-hq-player-card.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -4828,7 +4834,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
       <div>
       <div style={{ maxWidth: adjusting && !flipped ? 215 : 340, margin: "0 auto", perspective: 1200, transition: "max-width 0.25s ease" }}>
         <div
-          style={{ background: FOIL, padding: 2.5, borderRadius: 22, boxShadow: "0 10px 30px rgba(0,0,0,0.55), 0 0 0 1px #00000088", aspectRatio: "5 / 8.4", touchAction: "pan-y", userSelect: "none" }}
+          style={{ ...cardVars, background: FOIL, padding: 2.5, borderRadius: 22, boxShadow: "0 10px 30px rgba(0,0,0,0.55), 0 0 0 1px #00000088", aspectRatio: "5 / 8.4", touchAction: "pan-y", userSelect: "none" }}
           onPointerMove={pointerMove}
           onPointerDown={pointerDown}
           onPointerUp={pointerUp}
@@ -5932,6 +5938,7 @@ export default function App() {
                 <>
                   <div data-testid="home-card" className="mb-4">
                     <PlayerCard
+                      brand={playerBrand}
                       player={player}
                       setPlayer={setPlayer}
                       cardSide={cardSide}
