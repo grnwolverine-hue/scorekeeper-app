@@ -2,7 +2,7 @@
 // are made dark enough to read on cream.
 import assert from "node:assert/strict";
 import { THEME_DEFAULTS, LIGHT_THEME, LIGHT_PAGE_BG, resolveTheme } from "./theme.mjs";
-import { brandThemeOverrides, contrast, UNIFORM_COLOURS, MIN_ACCENT_CONTRAST_LIGHT, LIGHT_PAGE_BG as BRAND_LIGHT_BG, PAGE_BG, MIN_ACCENT_CONTRAST } from "./brand.mjs";
+import { brandThemeOverrides, modeColours, splitSwatch, contrast, UNIFORM_COLOURS, MIN_ACCENT_CONTRAST_LIGHT, LIGHT_PAGE_BG as BRAND_LIGHT_BG, PAGE_BG, MIN_ACCENT_CONTRAST } from "./brand.mjs";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -37,5 +37,13 @@ t("second colour is darkened for cream too; dark mode unchanged", () => {
   assert.equal(d.accent, "#4F7BFF");
   assert.ok(contrast(d.trim, PAGE_BG) >= MIN_ACCENT_CONTRAST);
   assert.deepEqual(brandThemeOverrides({ primary: "#4F7BFF" }), brandThemeOverrides({ primary: "#4F7BFF" }, "dark"));
+});
+t("swatch halves are the colours each mode really uses", () => {
+  for (const c of UNIFORM_COLOURS) {
+    const m = modeColours(c.hex);
+    assert.equal(m.dark, brandThemeOverrides({ primary: c.hex }).accent, c.name);
+    assert.equal(m.light, brandThemeOverrides({ primary: c.hex }, "light").accent, c.name);
+    assert.equal(splitSwatch(c.hex), `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)`);
+  }
 });
 console.log(`${n} tests passed`);

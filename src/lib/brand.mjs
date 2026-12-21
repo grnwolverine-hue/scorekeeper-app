@@ -156,6 +156,18 @@ export const LIGHT_PAGE_BG = "#F3ECDB"; // theme.mjs LIGHT_PAGE_BG
 export const MIN_ACCENT_CONTRAST_LIGHT = 4.5;
 const pageFor = (mode) => (mode === "light" ? { bg: LIGHT_PAGE_BG, min: MIN_ACCENT_CONTRAST_LIGHT, accent: "#765A0B" } : { bg: PAGE_BG, min: MIN_ACCENT_CONTRAST, accent: "#E3B93C" });
 
+// What a picked colour becomes in each mode (Dec 20): the app lifts it to read on black and darkens it to read on
+// cream, so one pick can look different in dark and light mode. The picker shows both halves.
+export const modeColours = (hex) => ({
+  dark: readableAccent(hex, PAGE_BG, MIN_ACCENT_CONTRAST),
+  light: readableAccent(hex, LIGHT_PAGE_BG, MIN_ACCENT_CONTRAST_LIGHT),
+});
+// A swatch background split corner to corner: dark-mode colour top-left, light-mode colour bottom-right.
+export const splitSwatch = (hex) => {
+  const m = modeColours(hex);
+  return `linear-gradient(135deg, ${m.dark} 0 50%, ${m.light} 50% 100%)`;
+};
+
 // Theme overrides for a brand (for setThemeColours). No usable primary -> {} = today's gold on black.
 // The second colour (Dec 20) sets trim + the card stripe; it works with or without a main colour.
 const DEFAULT_ACCENT = "#E3B93C"; // theme.mjs THEME_DEFAULTS.accent

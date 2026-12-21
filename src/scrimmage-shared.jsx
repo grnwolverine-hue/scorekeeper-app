@@ -5,7 +5,7 @@ import React, { useState, useEffect } from "react";
 import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME } from "./lib/theme.mjs";
-import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor } from "./lib/brand.mjs";
+import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor, modeColours, splitSwatch } from "./lib/brand.mjs";
 import { SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
@@ -1449,17 +1449,22 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
   const ownerWord = { team: "your team", league: "your league", tournament: "your tournament", profile: "your profile" }[owner] || "your team";
   const [which, setWhich] = useState("primary");
   const current = (brand && brand[which]) || null;
-  const main = (brand && brand.primary) || BOARD_ACCENT;
-  const second = (brand && brand.secondary) || null;
+  // Light mode darkens team colours to read on cream (Dec 20), so swatches are split: dark mode top-left,
+  // light mode bottom-right. The jersey preview shows the mode that is on.
+  const [look] = useLook();
+  const inMode = (hex) => (hex ? modeColours(hex)[look.mode === "light" ? "light" : "dark"] : null);
+  const paint = (hex) => (hex ? splitSwatch(hex) : "transparent");
+  const main = inMode(brand && brand.primary) || BOARD_ACCENT;
+  const second = inMode(brand && brand.secondary);
   const label = { primary: "Main", secondary: "Second" };
   const nameOf = (hex) => (UNIFORM_COLOURS.find((c) => c.hex === hex) || {}).name || (hex ? "Custom" : "None");
   const [open, setOpen] = useFold("colours-" + owner);
-  const dot = (hex) => <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 999, flexShrink: 0, background: hex, boxShadow: "inset 0 0 0 1px " + C.border }} />;
+  const dot = (bg) => <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 999, flexShrink: 0, background: bg, boxShadow: "inset 0 0 0 1px " + C.border }} />;
   const summary = (
     <>
-      {dot(main)}
-      {second && dot(second)}
-      <span className="truncate">{(brand && brand.primary) ? nameOf(brand.primary) : "Gold (default)"}{second ? " / " + nameOf(second) : ""}</span>
+      {dot(brand && brand.primary ? paint(brand.primary) : BOARD_ACCENT)}
+      {brand && brand.secondary && dot(paint(brand.secondary))}
+      <span className="truncate">{(brand && brand.primary) ? nameOf(brand.primary) : "Gold (default)"}{brand && brand.secondary ? " / " + nameOf(brand.secondary) : ""}</span>
     </>
   );
   const row = <FoldRow title={title} summary={summary} open={open} onToggle={setOpen} testId={"colours-fold-" + owner} />;
@@ -1492,7 +1497,7 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               style={{ flex: 1, minHeight: 56, borderRadius: 16, background: C.card, color: C.text, border: on ? "2px solid " + C.text : "1px solid " + C.border, fontFamily: "Inter" }}
               className="flex items-center gap-3 px-3 text-left"
             >
-              <span style={{ width: 28, height: 28, borderRadius: 999, background: sw || "transparent", border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
+              <span style={{ width: 28, height: 28, borderRadius: 999, background: paint(sw), border: sw ? "2px solid rgba(255,255,255,0.4)" : "1.5px dashed " + C.chalkDim }} className="shrink-0" />
               <span className="min-w-0">
                 <span style={{ fontWeight: 600, fontSize: 15 }} className="block">{label[w]}</span>
                 <span style={{ color: C.chalkDim, fontSize: 12 }} className="block truncate">{w === "primary" && !sw ? "Gold (default)" : nameOf(sw)}</span>
@@ -1500,6 +1505,10 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
             </button>
           );
         })}
+      </div>
+      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3 flex items-center gap-2">
+        <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 999, flexShrink: 0, background: "linear-gradient(135deg, #2A2D34 0 50%, #F3ECDB 50% 100%)", boxShadow: "inset 0 0 0 1px " + C.border }} />
+        Each colour shows dark mode (top left) and light mode (bottom right). Light mode deepens colours so they read on cream.
       </div>
       <div className="grid grid-cols-4 gap-x-2 gap-y-3" role="group" aria-label={label[which] + " colour choices"}>
         {UNIFORM_COLOURS.map((c) => {
@@ -1515,10 +1524,14 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
               className="flex flex-col items-center justify-start gap-1"
             >
               <span
-                style={{ width: 52, height: 52, borderRadius: 999, background: c.hex, boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px " + C.text : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
+                style={{ width: 52, height: 52, borderRadius: 999, background: splitSwatch(c.hex), boxShadow: on ? "0 0 0 3px " + C.bg + ", 0 0 0 5px " + C.text : "inset 0 0 0 1px rgba(255,255,255,0.2)" }}
                 className="flex items-center justify-center"
               >
-                {on && <Check size={24} strokeWidth={3} style={{ color: inkFor(c.hex) }} />}
+                {on && (
+                  <span style={{ width: 30, height: 30, borderRadius: 999, background: "rgba(0,0,0,0.55)" }} className="flex items-center justify-center">
+                    <Check size={20} strokeWidth={3} style={{ color: "#FFFFFF" }} />
+                  </span>
+                )}
               </span>
               <span style={{ color: on ? C.text : C.chalkDim, fontSize: 12, fontWeight: on ? 600 : 400 }}>{c.name}</span>
             </button>
