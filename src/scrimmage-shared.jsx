@@ -985,11 +985,12 @@ function BoardTiles({ half, inning, outs, runCap, away, home }) {
         )}
       </g>
       <g transform="translate(100 -108)">
-        <rect x={-62} y={-9} width={106} height={18} rx={9} fill={TILE_BG} fillOpacity={0.75} />
-        <text x={-14} y={3.9} textAnchor="end" fontFamily="Inter, sans-serif" fontSize={11} fontWeight={700} letterSpacing={1.8} fill={TILE_SOFT}>OUTS</text>
+        {/* Content (label + 3 dots) runs about -42..42, so the pill and its contents are centred under the tiles */}
+        <rect x={-50} y={-9} width={100} height={18} rx={9} fill={TILE_BG} fillOpacity={0.75} />
+        <text x={-4} y={3.9} textAnchor="end" fontFamily="Inter, sans-serif" fontSize={11} fontWeight={700} letterSpacing={1.8} fill={TILE_SOFT}>OUTS</text>
         {[0, 1, 2].map((k) => (k < outs
-          ? <circle key={k} cx={-2 + 14 * k} cy={0} r={5} fill="#FF6B6B" />
-          : <circle key={k} cx={-2 + 14 * k} cy={0} r={4.3} fill="none" stroke={TILE_SOFT} strokeWidth={1.5} />))}
+          ? <circle key={k} cx={8 + 14 * k} cy={0} r={5} fill="#FF6B6B" />
+          : <circle key={k} cx={8 + 14 * k} cy={0} r={4.3} fill="none" stroke={TILE_SOFT} strokeWidth={1.5} />))}
       </g>
     </g>
   );
