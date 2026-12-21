@@ -22,9 +22,10 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
+import { skinTileUrl as bpSkinTileUrl } from "./lib/look.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, LookPicker, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -4491,10 +4492,26 @@ function cardBadgesFor(games, ctx) {
   }
 }
 
-async function renderCardImage({ player, rating, stats, adj, badges = [], brand }) {
+export async function renderCardImage({ player, rating, stats, adj, badges = [], brand, skin }) {
   // Canvas can't read CSS variables: use real colours. The card is always the dark trading card, so it uses the
   // player's colours as dark mode shows them, even when the app is in light mode (Dec 20).
   const T = { ...bpResolveTheme(bpBrandThemeOverrides(brand, "dark")), ...BP_STATUS };
+  // Personal look on the shared card (Dec 20): second colour as trim, and the player's Basepath dark skin.
+  const hasSecond = !!(bpNormalizeBrand(brand) || {}).secondary;
+  let skinImg = null;
+  if (skin) {
+    try { skinImg = await loadImageEl(bpSkinTileUrl(skin, "dark")); } catch (e) { skinImg = null; }
+  }
+  const skinFill = (ctx, scale, alpha, w, h) => {
+    if (!skinImg) return;
+    const pat = ctx.createPattern(skinImg, "repeat");
+    if (pat.setTransform && typeof DOMMatrix !== "undefined") pat.setTransform(new DOMMatrix().scale(scale));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  };
   try {
     await Promise.all([
       document.fonts.load(`700 40px "Barlow Condensed"`),
@@ -4512,6 +4529,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [], brand 
   // backdrop
   ctx.fillStyle = "#0a0a0a";
   ctx.fillRect(0, 0, CW, CH);
+  skinFill(ctx, CW / 390, 0.7, CW, CH); // the skin as a phone would show it (390 px wide)
   const glow = ctx.createRadialGradient(CW / 2, CH / 2, 100, CW / 2, CH / 2, 1100);
   glow.addColorStop(0, "rgba(212,175,55,0.16)");
   glow.addColorStop(1, "rgba(10,10,10,0)");
@@ -4566,9 +4584,10 @@ async function renderCardImage({ player, rating, stats, adj, badges = [], brand 
       /* fall through to the plain background */
     }
   } else {
+    skinFill(ctx, 1, 1, iw, ih);
     const bg = ctx.createRadialGradient(iw / 2, ih * 0.3, 10, iw / 2, ih * 0.3, ih * 0.7);
-    bg.addColorStop(0, "#2a2418");
-    bg.addColorStop(1, "#0a0a0a");
+    bg.addColorStop(0, skinImg ? "#2a2418bb" : "#2a2418");
+    bg.addColorStop(1, skinImg ? "#0a0a0aaa" : "#0a0a0a");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, iw, ih);
     ctx.fillStyle = T.gold55;
@@ -4639,7 +4658,7 @@ async function renderCardImage({ player, rating, stats, adj, badges = [], brand 
     ctx.fillStyle = T.chalk;
     ctx.font = `700 17px "IBM Plex Mono", monospace`;
     ctx.fillText(val, sx, y - 12);
-    ctx.fillStyle = T.chalkDim;
+    ctx.fillStyle = hasSecond ? T.trim : T.chalkDim;
     ctx.font = `600 9px Inter, sans-serif`;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "1.4px";
     ctx.fillText(lab, sx, y);
@@ -4648,12 +4667,21 @@ async function renderCardImage({ player, rating, stats, adj, badges = [], brand 
     sx += Math.max(54, ctx.measureText(val).width + 26);
   });
   const divY = y - 12 - 17 - 8;
-  ctx.strokeStyle = T.gold44;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(lx, divY);
-  ctx.lineTo(iw - lx, divY);
-  ctx.stroke();
+  if (hasSecond) {
+    // two-colour trim line: main colour, then the second colour (like the cards in the app)
+    const mid = lx + (iw - 2 * lx) * 0.75;
+    ctx.fillStyle = T.stripeMain;
+    ctx.fillRect(lx, divY - 1, mid - lx, 2);
+    ctx.fillStyle = T.stripeTrim;
+    ctx.fillRect(mid, divY - 1, iw - lx - mid, 2);
+  } else {
+    ctx.strokeStyle = T.gold44;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(lx, divY);
+    ctx.lineTo(iw - lx, divY);
+    ctx.stroke();
+  }
   // chips
   const badgeH = 20;
   const hasBadges = badges.length > 0;
@@ -4727,6 +4755,10 @@ async function renderCardImage({ player, rating, stats, adj, badges = [], brand 
 function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGames, rating, authUser, onLogGame, brand }) {
   // The card face is always dark (Dec 20): its colours come from dark mode, whatever mode the app is in.
   const cardVars = bpThemeVarStyle(bpBrandThemeOverrides(brand, "dark"));
+  // Personal look (Dec 20): second colour as trim on the stats, and the Basepath dark skin behind a card with no photo.
+  const hasSecond = !!(bpNormalizeBrand(brand) || {}).secondary;
+  const [look] = useLook();
+  const cardSkin = look.skins.player.dark;
   const [glow, setGlow] = useState({ x: 50, y: 30 });
   const [down, setDown] = useState(null);
   const [adjusting, setAdjusting] = useState(false);
@@ -4746,6 +4778,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
         adj: { zoom: 1, x: 50, y: 30, ...(player.photoAdjust || {}) },
         badges: cardBadges,
         brand,
+        skin: cardSkin,
       });
       const file = new File([blob], "diamond-hq-player-card.png", { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -4865,7 +4898,7 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                   }}
                 />
               ) : (
-                <div className="absolute inset-0 flex items-start justify-center pt-10" style={{ background: "radial-gradient(circle at 50% 30%, #2a2418, #0a0a0a 70%)" }}>
+                <div className="absolute inset-0 flex items-start justify-center pt-10" style={{ background: cardSkin ? `radial-gradient(circle at 50% 30%, #2a2418bb, #0a0a0aaa 70%), url("${bpSkinTileUrl(cardSkin, "dark")}") 0 0 / 260px 260px repeat` : "radial-gradient(circle at 50% 30%, #2a2418, #0a0a0a 70%)" }}>
                   <span style={{ color: C.gold55, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 150, lineHeight: 1 }}>
                     {(player.name || "?").charAt(0).toUpperCase()}
                   </span>
@@ -4936,13 +4969,13 @@ function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, seasonGam
                     ))}
                   </div>
                 )}
-                <div className="flex gap-4 mt-3 pt-2.5" style={{ borderTop: `1px solid ${C.gold44}`, fontFamily: "IBM Plex Mono" }}>
+                <div className="flex gap-4 mt-3 pt-2.5" style={hasSecond ? { borderTop: "2px solid transparent", borderImage: `linear-gradient(90deg, ${C.stripeMain} 0 75%, ${C.stripeTrim} 75% 100%) 1`, fontFamily: "IBM Plex Mono" } : { borderTop: `1px solid ${C.gold44}`, fontFamily: "IBM Plex Mono" }}>
                   {(() => {
                     const sl = slashLine(season);
                     return [["AVG", season.ab ? fmt3(sl.avg) : "—"], ["HR", season.hr], ["RBI", season.rbi]].map(([k, v]) => (
                       <div key={k}>
                         <div style={{ color: C.chalk, fontSize: 17, fontWeight: 700, lineHeight: 1 }}>{v}</div>
-                        <div style={{ color: C.chalkDim, fontFamily: "Inter", fontSize: 9, letterSpacing: "0.16em" }}>{k}</div>
+                        <div style={{ color: hasSecond ? C.trim : C.chalkDim, fontFamily: "Inter", fontSize: 9, letterSpacing: "0.16em" }}>{k}</div>
                       </div>
                     ));
                   })()}
