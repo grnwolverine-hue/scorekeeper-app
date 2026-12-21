@@ -120,6 +120,28 @@ const DA_InvitePanel = DAG.makeInvitePanel(() => ({
   fb: { db, doc, getDoc, setDoc, deleteDoc, serverTimestamp },
   basepathUrl: () => new URL("basepath.html", location.href).href,
 }));
+// Open inning (Dec 21 restyle): small, quiet, centred between Substitute and Undo; pressed about once a game.
+// Only selectable at the top of an inning, so it greys out (with a tooltip) the rest of the time.
+function OpenInningButton({ on, can, onToggle }) {
+  return (
+    <button
+      onClick={onToggle}
+      disabled={!can && !on}
+      title={!can && !on ? "Only selectable at the top of an inning" : undefined}
+      aria-pressed={!!on}
+      style={{
+        flex: "0 0 74px", height: 44, padding: "0 6px", borderRadius: 10,
+        background: on ? BOARD_ACCENT : "transparent",
+        border: `1px solid ${on ? BOARD_ACCENT : C.border}`,
+        color: on ? INK_ON_GOLD : C.textSoft,
+        opacity: can || on ? 1 : 0.45,
+        fontFamily: "Inter", fontSize: 12, fontWeight: 600, lineHeight: 1.15,
+      }}
+    >
+      {on ? "Open inning · ON" : "Open inning"}
+    </button>
+  );
+}
 const DA_SubButton = DAG.makeSubPanel(() => ({ useState, C: { ...C, ink: INK_ON_GOLD }, J: __J }));
 const DA_PasswordInput = DAG.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 const DA_CityProvinceSelect = DAG.makeCityProvinceSelect(() => ({ useState, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment }));
@@ -13815,38 +13837,11 @@ export default function App() {
             </Card>
           ) : ourAtBat ? (
             <>
-              {!pendingOutcome && (
-                <div className="flex items-center justify-between px-1">
-                  <span style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 14 }}>
-                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: C.text }}>{runCap} / inning</span></>) : "Run cap off"}
-                  </span>
-                  <button
-                    onClick={() => canSetOpenInning && setOpenInning((v) => !v)}
-                    disabled={!canSetOpenInning}
-                    style={{
-                      height: 44,
-                      padding: "0 18px",
-                      borderRadius: 17,
-                      background: openInning ? BOARD_ACCENT : C.card,
-                      border: `1px solid ${openInning ? BOARD_ACCENT : C.border}`,
-                      color: openInning ? INK_ON_GOLD : C.textFaint,
-                      fontFamily: "Inter",
-                      fontSize: 14,
-                      fontWeight: 500,
-                      opacity: canSetOpenInning || openInning ? 1 : 1,
-                    }}
-                  >
-                    {openInning ? "Open inning · ON" : "Open inning"}
-                  </button>
-                </div>
-              )}
-              {!pendingOutcome && !canSetOpenInning && !openInning && (
-                <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[10px] text-right px-1 -mt-1">
-                  Only selectable at the top of an inning
-                </div>
-              )}
+              {/* Run cap / Open inning row removed (Dec 21 restyle): run cap is a tile on the scoreboard, Open inning sits between Substitute and Undo. */}
               <>
                 <BaseDiamond
+                  edge
+                  runCap={runCapOn && !openInning ? runCap : null}
                   half={half}
                   inning={inning}
                   outs={outs}
@@ -13938,27 +13933,30 @@ export default function App() {
                 <OutcomeButtons onRecord={handleOurOutcomeTap} disabled={gameEnded} anyOnBase={!!(bases.first || bases.second || bases.third)} />
               )}
               {/* Substitute and Undo share one row (Jamie, Dec 20) to cut scrolling; an open sub panel takes the full row and Undo wraps below it. */}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
               <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={true} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
+              <OpenInningButton on={openInning} can={canSetOpenInning} onToggle={() => canSetOpenInning && setOpenInning((v) => !v)} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}
                 style={{
                   flex: "1 1 0",
                   minWidth: 0,
-                  height: 56,
+                  height: 52,
+                  padding: "0 6px",
                   borderRadius: 14,
                   background: C.control,
                   border: "1px solid " + C.border,
                   color: history.length === 0 ? C.textFaint : C.text,
                   fontFamily: "Inter",
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: 600,
-                  gap: 10,
+                  gap: 6,
+                  whiteSpace: "nowrap",
                 }}
                 className="flex items-center justify-center"
               >
-                <RotateCcw size={20} />
+                <RotateCcw size={18} />
                 Undo last play
               </button>
               </div>
@@ -13971,38 +13969,11 @@ export default function App() {
                   Tap a batter in the list below to begin.
                 </div>
               )}
-              {!theirPendingRunnerChoice && (
-                <div className="flex items-center justify-between px-1">
-                  <span style={{ color: C.textSoft, fontFamily: "Inter", fontSize: 14 }}>
-                    {runCapOn ? (<>Run cap · <span style={{ fontWeight: 600, color: C.text }}>{runCap} / inning</span></>) : "Run cap off"}
-                  </span>
-                  <button
-                    onClick={() => canSetOpenInning && setOpenInning((v) => !v)}
-                    disabled={!canSetOpenInning}
-                    style={{
-                      height: 44,
-                      padding: "0 18px",
-                      borderRadius: 17,
-                      background: openInning ? BOARD_ACCENT : C.card,
-                      border: `1px solid ${openInning ? BOARD_ACCENT : C.border}`,
-                      color: openInning ? INK_ON_GOLD : C.textFaint,
-                      fontFamily: "Inter",
-                      fontSize: 14,
-                      fontWeight: 500,
-                      opacity: canSetOpenInning || openInning ? 1 : 1,
-                    }}
-                  >
-                    {openInning ? "Open inning · ON" : "Open inning"}
-                  </button>
-                </div>
-              )}
-              {!theirPendingRunnerChoice && !canSetOpenInning && !openInning && (
-                <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[10px] text-right px-1 -mt-1">
-                  Only selectable at the top of an inning
-                </div>
-              )}
+              {/* Run cap / Open inning row removed (Dec 21 restyle): run cap is a tile on the scoreboard, Open inning sits between Substitute and Undo. */}
               <>
                 <BaseDiamond
+                  edge
+                  runCap={runCapOn && !openInning ? runCap : null}
                   half={half}
                   inning={inning}
                   outs={theirOuts}
@@ -14055,27 +14026,30 @@ export default function App() {
                 <OutcomeButtons onRecord={handleTheirOutcomeTap} disabled={!theirCurrentBatter || gameEnded} anyOnBase={!!(theirBases.first || theirBases.second || theirBases.third)} />
               )}
               {/* Substitute and Undo share one row (Jamie, Dec 20) to cut scrolling; an open sub panel takes the full row and Undo wraps below it. */}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
               <DA_SubButton lineup={lineup} spares={spares} bases={bases} batterIdx={batterIdx} atBat={false} disabled={gameEnded} onSub={substituteIn} courtesy={courtesy} onCourtesy={courtesyIn} />
+              <OpenInningButton on={openInning} can={canSetOpenInning} onToggle={() => canSetOpenInning && setOpenInning((v) => !v)} />
               <button
                 onClick={undo}
                 disabled={history.length === 0}
                 style={{
                   flex: "1 1 0",
                   minWidth: 0,
-                  height: 56,
+                  height: 52,
+                  padding: "0 6px",
                   borderRadius: 14,
                   background: C.control,
                   border: "1px solid " + C.border,
                   color: history.length === 0 ? C.textFaint : C.text,
                   fontFamily: "Inter",
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: 600,
-                  gap: 10,
+                  gap: 6,
+                  whiteSpace: "nowrap",
                 }}
                 className="flex items-center justify-center"
               >
-                <RotateCcw size={20} />
+                <RotateCcw size={18} />
                 Undo last play
               </button>
               </div>

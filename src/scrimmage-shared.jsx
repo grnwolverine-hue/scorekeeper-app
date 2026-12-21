@@ -675,7 +675,7 @@ function OutcomeButtons({ onRecord, disabled, anyOnBase }) {
             onClick={() => onRecord(d.code)}
             disabled={isDisabled}
             style={{
-              height: 68,
+              height: 60, // Dec 21 restyle: 60 px (was 68) so the pad and Undo row fit on one screen
               padding: 0,
               borderRadius: 12,
               background: st.bg,
@@ -934,10 +934,74 @@ function FenceBanner({ id, theta, logo, name, logoAtEnd, colour = BOARD_ACCENT, 
   );
 }
 
+// Scoreboard tiles drawn in board units (viewBox -105 -160 410 400), so they scale with the field.
+// Tiles stay dark in both modes: they are a scoreboard, not page chrome.
+const TILE_BG = "#0B1F19", TILE_EDGE = "#2D5A4B", TILE_INK = "#F2EEE3", TILE_SOFT = "#BFD3C8";
+function BoardTiles({ half, inning, outs, runCap, away, home }) {
+  const hasCap = runCap != null && runCap !== "" && Number(runCap) > 0;
+  const tile = (x, w, label) => (
+    <g transform={`translate(${x} 0)`}>
+      <rect x={-w / 2} y={-15} width={w} height={30} rx={5} fill={TILE_BG} stroke={TILE_EDGE} strokeWidth={1.2} />
+      <text x={0} y={8.6} textAnchor="middle" fontFamily={DISPLAY_FONT} fontWeight={700} fontSize={24} fill={TILE_INK}>{label}</text>
+    </g>
+  );
+  const inn = String(inning);
+  const innW = inn.length > 1 ? 36 : 28;
+  // Centre the row: TOP (52) + inning + optional RUN CAP (48), 6 apart.
+  const widths = [52, innW].concat(hasCap ? [48] : []);
+  const total = widths.reduce((a, b) => a + b, 0) + 6 * (widths.length - 1);
+  let cx = -total / 2;
+  const xs = widths.map((w) => { const c = cx + w / 2; cx += w + 6; return c; });
+  const score = (x, side) => (
+    <g transform={`translate(${x} -129)`}>
+      <rect x={-24} y={-24} width={48} height={48} rx={5} fill={TILE_BG}
+        stroke={side.batting ? side.colour : TILE_EDGE} strokeWidth={side.batting ? 2 : 1.2} />
+      <rect x={-22} y={19} width={44} height={3.5} rx={1} fill={side.colour} />
+      <text x={0} y={14.4} textAnchor="middle" fontFamily={DISPLAY_FONT} fontWeight={700}
+        fontSize={String(side.score).length > 2 ? 30 : 40} fill={TILE_INK}>{side.score}</text>
+    </g>
+  );
+  return (
+    <g pointerEvents="none" role="img" aria-label={`Away ${away.score}, home ${home.score}, ${half === "top" ? "top" : "bottom"} of ${inning}, ${outs} out${hasCap ? `, run cap ${runCap}` : ""}`}>
+      {score(-72, away)}
+      {score(272, home)}
+      <g transform="translate(100 -138)">
+        {tile(xs[0], 52, half === "top" ? "TOP" : "BOT")}
+        {tile(xs[1], innW, inn)}
+        {hasCap && (
+          <g transform={`translate(${xs[2]} 0)`}>
+            <rect x={-24} y={-15} width={48} height={30} rx={5} fill={TILE_BG} stroke={TILE_EDGE} strokeWidth={1.2} />
+            <text x={0} y={-4} textAnchor="middle" fontFamily="Inter, sans-serif" fontSize={7.5} fontWeight={700} letterSpacing={0.8} fill={TILE_SOFT}>RUN CAP</text>
+            <text x={0} y={11} textAnchor="middle" fontFamily={DISPLAY_FONT} fontWeight={700} fontSize={17} fill={TILE_INK}>{runCap}</text>
+          </g>
+        )}
+      </g>
+      <g transform="translate(100 -115)">
+        <rect x={-50} y={-9} width={94} height={18} rx={9} fill={TILE_BG} fillOpacity={0.75} />
+        <text x={-14} y={3.9} textAnchor="end" fontFamily="Inter, sans-serif" fontSize={11} fontWeight={700} letterSpacing={1.8} fill={TILE_SOFT}>OUTS</text>
+        {[0, 1, 2].map((k) => (k < outs
+          ? <circle key={k} cx={-2 + 14 * k} cy={0} r={5} fill="#FF6B6B" />
+          : <circle key={k} cx={-2 + 14 * k} cy={0} r={4.3} fill="none" stroke={TILE_SOFT} strokeWidth={1.5} />))}
+      </g>
+    </g>
+  );
+}
+
 function BaseDiamond({
   bases, batterLabel, onDeckLabel, getName, onAdvance, onOutRunner, placing, ballPos, onBallDrag,
   half, inning, outs, awayName, homeName, awayScore, homeScore, awayLogo, homeLogo, awayLook, homeLook,
+  runCap = null, edge = false,
 }) {
+  // Edge to edge (Jamie, Dec 20 mockups; built Dec 21): on a phone the field card breaks out of the page padding
+  // to the full screen width. Wider screens keep the normal card.
+  const [narrow, setNarrow] = React.useState(() => typeof window !== "undefined" && window.innerWidth < 520);
+  React.useEffect(() => {
+    if (!edge || typeof window === "undefined") return undefined;
+    const on = () => setNarrow(window.innerWidth < 520);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [edge]);
+  const fullBleed = edge && narrow;
   const firstName = bases.first ? getName(bases.first) : null;
   const secondName = bases.second ? getName(bases.second) : null;
   const thirdName = bases.third ? getName(bases.third) : null;
@@ -1041,16 +1105,13 @@ function BaseDiamond({
   const logoThumb = (url) => (
     <img src={url} alt="" style={{ width: 26, height: 26, borderRadius: 6, objectFit: "contain", background: C.well, border: "1px solid " + C.border, flexShrink: 0 }} />
   );
-  // Each side's colour (Dec 15): ours from our brand, theirs gold unless their colours came through.
-  const bigScore = (batting, look) => ({
-    fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 46, lineHeight: 1,
-    color: batting ? (look && look.colour) || BOARD_ACCENT : C.text,
-  });
 
   return (
     <div
-      style={{ position: "relative", background: C.panel, border: "1px solid " + C.border, borderRadius: 16, overflow: "hidden" }}
-      className="w-full"
+      style={fullBleed
+        ? { position: "relative", background: C.panel, borderTop: "1px solid " + C.border, borderBottom: "1px solid " + C.border, borderRadius: 0, overflow: "hidden", width: "100vw", marginLeft: "calc(50% - 50vw)" }
+        : { position: "relative", background: C.panel, border: "1px solid " + C.border, borderRadius: 16, overflow: "hidden" }}
+      className={fullBleed ? "" : "w-full"}
     >
       <svg
         ref={svgRef}
@@ -1092,35 +1153,16 @@ function BaseDiamond({
             <path d={`M ${ballPos.x + 5} ${ballPos.y - 4} Q ${ballPos.x} ${ballPos.y - 1} ${ballPos.x + 5} ${ballPos.y + 4}`} fill="none" stroke="#A32020" strokeWidth="1" pointerEvents="none" />
           </>
         )}
-      </svg>
 
-      {/* Scores — away left, home right; batting team's score in the accent color */}
-      <div style={{ position: "absolute", left: 10, top: 8, pointerEvents: "none" }}>
-        <span style={bigScore(awayBatting, awayLook)}>{awayScore}</span>
-      </div>
-      <div style={{ position: "absolute", right: 10, top: 8, pointerEvents: "none" }}>
-        <span style={bigScore(!awayBatting, homeLook)}>{homeScore}</span>
-      </div>
-      <div style={{ position: "absolute", left: "50%", top: 8, transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, pointerEvents: "none" }}>
-        <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1, letterSpacing: "0.04em", color: C.text, textTransform: "uppercase" }}>
-          {half === "top" ? "Top" : "Bot"} {inning}
-        </span>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontFamily: "Inter", fontSize: 11, letterSpacing: "0.1em", color: C.textSoft }}>OUTS</span>
-          <div role="img" aria-label={`${outs} out`} style={{ display: "flex", gap: 5 }}>
-            {[0, 1, 2].map((k) => (
-              <span
-                key={k}
-                style={{
-                  width: 12, height: 12, borderRadius: "50%", boxSizing: "border-box",
-                  background: k < outs ? "#FF6B6B" : "transparent",
-                  border: `2px solid ${k < outs ? "#FF6B6B" : C.textFaint}`,
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
+        {/* Scoreboard on the field (Jamie, Dec 20 mockups; built Dec 21): square score tiles in the top corners
+            (away left, home right; the batting side's tile is outlined in its colour, each has its colour underline),
+            TOP / inning tiles and a RUN CAP tile centred at the top, one straight OUTS line under them. */}
+        <BoardTiles
+          half={half} inning={inning} outs={outs} runCap={runCap}
+          away={{ score: awayScore, colour: (awayLook && awayLook.colour) || BOARD_ACCENT, batting: awayBatting }}
+          home={{ score: homeScore, colour: (homeLook && homeLook.colour) || BOARD_ACCENT, batting: !awayBatting }}
+        />
+      </svg>
 
       {/* Runner name chips */}
       {secondName && (
