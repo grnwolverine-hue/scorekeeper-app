@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from "react";
 import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
-import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME } from "./lib/theme.mjs";
+import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME, themeVarStyle } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor, modeColours, splitSwatch } from "./lib/brand.mjs";
 import { SKINS_ON, SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
 
@@ -81,6 +81,14 @@ function useLookArea(area) {
     return () => { areaLayers.delete(id); repaintLook(); };
   }, [area]);
 }
+// Theme variables for one section in another team's colours (e.g. the opposition) that keep the page's
+// mode. themeVarStyle alone resolves on the dark defaults, which turned the opposition lineup dark in
+// light mode (Jamie's screenshot, Dec 21).
+function sideThemeStyle(brand, mode) {
+  const m = (mode || lookState.mode) === "light" ? "light" : "dark";
+  return themeVarStyle({ ...(m === "light" ? LIGHT_THEME : {}), ...brandThemeOverrides(brand, m) });
+}
+
 function useLook() {
   const [st, setSt] = useState({ look: lookState, area: lookArea() });
   useEffect(() => {
@@ -675,20 +683,20 @@ function OutcomeButtons({ onRecord, disabled, anyOnBase }) {
             onClick={() => onRecord(d.code)}
             disabled={isDisabled}
             style={{
-              height: 60, // Dec 21 restyle: 60 px (was 68) so the pad and Undo row fit on one screen
+              height: 48, // Dec 21 restyle: 48 px (was 68) so field, pad and Undo row fit under the Scorekeeper header on Jamie's phone
               padding: 0,
               borderRadius: 12,
               background: st.bg,
               border: `1px solid ${st.border}`,
               opacity: isDisabled ? 0.4 : 1,
               fontFamily: "Inter",
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: 500,
               color: C.textSoft,
             }}
             className="flex flex-col items-center justify-center active:scale-95 transition-transform"
           >
-            <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1, color: st.fg }}>
+            <span style={{ fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1, color: st.fg }}>
               {d.code}
             </span>
             {d.label}
@@ -976,8 +984,8 @@ function BoardTiles({ half, inning, outs, runCap, away, home }) {
           </g>
         )}
       </g>
-      <g transform="translate(100 -115)">
-        <rect x={-50} y={-9} width={94} height={18} rx={9} fill={TILE_BG} fillOpacity={0.75} />
+      <g transform="translate(100 -108)">
+        <rect x={-62} y={-9} width={106} height={18} rx={9} fill={TILE_BG} fillOpacity={0.75} />
         <text x={-14} y={3.9} textAnchor="end" fontFamily="Inter, sans-serif" fontSize={11} fontWeight={700} letterSpacing={1.8} fill={TILE_SOFT}>OUTS</text>
         {[0, 1, 2].map((k) => (k < outs
           ? <circle key={k} cx={-2 + 14 * k} cy={0} r={5} fill="#FF6B6B" />
@@ -1627,4 +1635,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

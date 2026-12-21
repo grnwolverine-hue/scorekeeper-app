@@ -33,7 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { TeamColoursPicker, LookPicker, useLookArea, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -10691,6 +10691,7 @@ export default function App() {
   const [showTournamentMode, setShowTournamentMode] = useState(false);
   // Each area has its own skin (Jamie, Dec 20): League and Tournament screens show theirs while open.
   useLookArea(showLeagueMode ? "league" : showTournamentMode ? "tournament" : null);
+  const [lookNow] = useLook(); // re-render on Dark/Light so the opposition section follows the mode
   const [tournamentEntryMode, setTournamentEntryMode] = useState(null); // null | "organize" | "join"
   const [tournamentDropdownOpen, setTournamentDropdownOpen] = useState(false);
 
@@ -13067,7 +13068,7 @@ export default function App() {
         <div className="flex-1 px-1 pb-6 overflow-y-auto min-w-0 flex flex-col gap-3">
           {showLineup ? (
             // Opposition tab in the opposition's colours: gold unless theirs came through (Jamie, Dec 16).
-            <div style={lineupTab === "opp" ? themeVarStyle(brandThemeOverrides(oppTeamBrand)) : undefined} className="flex flex-col gap-3">
+            <div style={lineupTab === "opp" ? sideThemeStyle(oppTeamBrand, lookNow.mode) : undefined} className="flex flex-col gap-3">
             <LineupManager
               title={lineupTab === "us" ? "Your Lineup" : "Opposition Lineup"}
               lineup={lineupTab === "us" ? lineup : oppLineup}
@@ -13942,7 +13943,7 @@ export default function App() {
                 style={{
                   flex: "1 1 0",
                   minWidth: 0,
-                  height: 52,
+                  height: 46,
                   padding: "0 6px",
                   borderRadius: 14,
                   background: C.control,
@@ -14035,7 +14036,7 @@ export default function App() {
                 style={{
                   flex: "1 1 0",
                   minWidth: 0,
-                  height: 52,
+                  height: 46,
                   padding: "0 6px",
                   borderRadius: 14,
                   background: C.control,
@@ -14053,7 +14054,7 @@ export default function App() {
                 Undo last play
               </button>
               </div>
-              <div style={themeVarStyle(brandThemeOverrides(oppTeamBrand))}>
+              <div style={sideThemeStyle(oppTeamBrand, lookNow.mode)}>
               <BattingOrderList
                 look={sideLook(oppTeamBrand)}
                 title="Batting order — Opposition"
