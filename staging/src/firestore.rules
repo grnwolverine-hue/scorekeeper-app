@@ -708,6 +708,50 @@ service cloud.firestore {
     match /leagueDirectory/{leagueId} {
       allow update: if isAdmin() && onlyHomeFields();
     }
+    // ADDED Dec 20 (shared player card links): a copy of a Basepath player card that anyone with the
+    // link can open and flip (basepath.html?card=<id>). Readable one at a time, never listed.
+    // One live card per player: the card id must match the owner's sharedCardOwners marker.
+    match /sharedCards/{cardId} {
+      function cardKeysOk() {
+        return request.resource.data.keys().hasOnly(["ownerUid", "v", "player", "rating", "games", "seasonGames", "badges", "brand", "skin", "show", "updatedAt"]);
+      }
+      function photoOk() {
+        return !("photoUrl" in request.resource.data.player) ||
+          (request.resource.data.player.photoUrl is string && request.resource.data.player.photoUrl.size() <= 300000);
+      }
+      function realAccount() {
+        return request.auth != null && request.auth.token.firebase.sign_in_provider != "anonymous";
+      }
+      allow get: if true;
+      allow list: if false;
+      allow create: if realAccount() &&
+        cardId.matches('^[A-Za-z0-9]{20}$') &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/sharedCardOwners/$(request.auth.uid)).data.cardId == cardId &&
+        cardKeysOk() && photoOk();
+      allow update: if realAccount() &&
+        resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        cardKeysOk() && photoOk();
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ADDED Dec 20: which shared card belongs to a player (one at a time). Owner-only.
+    match /sharedCardOwners/{uid} {
+      function markerOk() {
+        return request.resource.data.keys().hasOnly(["cardId"]) &&
+          request.resource.data.cardId is string &&
+          request.resource.data.cardId.matches('^[A-Za-z0-9]{20}$');
+      }
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if request.auth != null && request.auth.uid == uid && markerOk();
+      allow update: if request.auth != null && request.auth.uid == uid && markerOk() &&
+        (request.resource.data.cardId == resource.data.cardId ||
+         !existsAfter(/databases/$(database)/documents/sharedCards/$(resource.data.cardId)));
+      allow delete: if request.auth != null && request.auth.uid == uid &&
+        !existsAfter(/databases/$(database)/documents/sharedCards/$(resource.data.cardId));
+    }
     match /{document=**} {
       allow read, write: if false;
     }
