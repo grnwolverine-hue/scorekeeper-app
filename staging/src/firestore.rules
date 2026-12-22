@@ -32,13 +32,11 @@ service cloud.firestore {
     // CHANGED Dec 2026 (account passes step 1): `passes` (coach / league /
     // tournament) is locked the same way: webhook, migration or Console only.
     match /users/{userId} {
-      // CHANGED Dec 22 (skins core): "skins" (owned skin packs, singles and free picks) is written only by
-      // the Cloud Functions (purchase webhook, claimSkinPerk). Added to both locked-field lists below.
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create: if request.auth != null && request.auth.uid == userId &&
-        !request.resource.data.keys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes", "skins"]);
+        !request.resource.data.keys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes"]);
       allow update: if request.auth != null && request.auth.uid == userId &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes", "skins"]);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["playerSubscriptionStatus", "playerPromoExpiresAt", "playerSubscriptionExpiresAt", "passes"]);
       allow delete: if request.auth != null && request.auth.uid == userId;
 
       // ADDED Dec 2026 (account passes step 1): the manager's public Coach pass
