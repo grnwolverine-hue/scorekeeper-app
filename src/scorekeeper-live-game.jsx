@@ -2103,7 +2103,7 @@ function LineupManager({
 
   return (
     <div className="flex flex-col gap-4">
-      <ScreenHeader title={title} onBack={onClose} />
+      <ScreenHeader title={title} onBack={onClose} modeToggle={false} />
       {tabs}
 
       {!roster && (
@@ -13214,7 +13214,7 @@ export default function App() {
             </div>
           ) : showTeamHub ? (
           <>
-            <ScreenHeader title="Team & messages" onBack={() => { setShowTeamHub(false); setShowSettings(true); }} backLabel="Back" />
+            <ScreenHeader modeToggle={false} title="Team & messages" onBack={() => { setShowTeamHub(false); setShowSettings(true); }} backLabel="Back" />
             {authUser && teamId && myTeamRole === "coach" && !appliedScheduledGame && (() => {
               const todayIso = new Date().toISOString().slice(0, 10);
               const upcomingMine = mySchedule.filter((x) => x.date >= todayIso);
@@ -13474,7 +13474,7 @@ export default function App() {
           </>
         ) : showSettings ? (
           <>
-            <ScreenHeader title="Game settings" onBack={() => setShowSettings(false)} />
+            <ScreenHeader title="Game settings" onBack={() => setShowSettings(false)} modeToggle={false} />
 
             {authUser && teamId && myTeamRole === "coach" && teamLeagueId && !appliedScheduledGame && (
               <NavRow

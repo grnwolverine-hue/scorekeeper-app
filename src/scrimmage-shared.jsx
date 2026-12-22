@@ -420,7 +420,9 @@ function ModeToggle({ size = 44, style }) {
   );
 }
 
-function ScreenHeader({ title, onBack, backLabel = "Done" }) {
+// modeToggle=false for screens drawn inside a page that already has the switch in its header
+// (Game settings, Team & messages, the lineup screens under the Scorekeeper game header).
+function ScreenHeader({ title, onBack, backLabel = "Done", modeToggle = true }) {
   return (
     <div className="flex items-center justify-between gap-3 px-1 pt-1">
       <div
@@ -430,7 +432,7 @@ function ScreenHeader({ title, onBack, backLabel = "Done" }) {
         {title}
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        <ModeToggle />
+        {modeToggle && <ModeToggle />}
         <button
           onClick={onBack}
           style={{ ...SCREEN_CARD, color: BOARD_ACCENT, fontFamily: "Inter", fontWeight: 600, fontSize: 16, minHeight: 52, padding: "0 20px", borderRadius: 16 }}
