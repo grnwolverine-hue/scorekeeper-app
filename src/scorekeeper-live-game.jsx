@@ -32,6 +32,7 @@ import { getMessaging, getToken, onMessage, isSupported } from "firebase/messagi
 import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
+import { benchOptions, lineupPayload, readLineupPayload } from "./lib/bench-manager.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { TeamColoursPicker, LookPicker, ModeToggle, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
@@ -1423,6 +1424,8 @@ function PrintableReport({
   managerName,
   managerPhone,
   oppManagerName,
+  benchManager,
+  oppBenchManager,
   ourLabel,
   theirLabel,
   usRuns,
@@ -1469,6 +1472,11 @@ function PrintableReport({
           {oppManagerName && (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-0.5">
               Opposing manager: {oppManagerName}
+            </div>
+          )}
+          {(benchManager || oppBenchManager) && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-0.5">
+              Bench: {benchManager || "—"} · Opposing bench: {oppBenchManager || "—"}
             </div>
           )}
         </div>
@@ -1962,14 +1970,14 @@ function resizeLogoToDataUrl(file, maxDim = 256) {
 
 // Plain-text lineup, readable enough to text/email/read aloud to an
 // opposing coach so they can fill in their own scoresheet.
-function formatLineupText(teamName, lineup) {
+function formatLineupText(teamName, lineup, benchManager) {
   const lines = lineup.map((p, i) => `${i + 1}. #${p.number ?? "?"} ${p.name}${p.pos ? ` — ${p.pos}` : ""}`);
-  return `${teamName || "Our"} lineup\n${lines.join("\n")}`;
+  return `${teamName || "Our"} lineup${benchManager ? `\nBench manager: ${benchManager}` : ""}\n${lines.join("\n")}`;
 }
 
-function encodeLineupCode(lineup) {
+function encodeLineupCode(lineup, benchManager) {
   try {
-    const slim = lineup.map((p) => ({ name: p.name, number: p.number, pos: p.pos }));
+    const slim = lineupPayload(lineup, benchManager); // bare array when no bench manager, so older apps still read it
     return "LINEUP::" + btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
   } catch (e) {
     return null;
@@ -1983,9 +1991,12 @@ function decodeLineupCode(raw) {
   try {
     let cleaned = trimmed.slice("LINEUP::".length).replace(/\s+/g, "");
     cleaned += "=".repeat((4 - (cleaned.length % 4)) % 4);
-    const parsed = JSON.parse(decodeURIComponent(escape(atob(cleaned))));
-    if (!Array.isArray(parsed)) return { error: "That doesn't look like a valid lineup code." };
-    return { data: parsed.map((p, i) => ({ id: `imp_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })) };
+    const read = readLineupPayload(JSON.parse(decodeURIComponent(escape(atob(cleaned)))));
+    if (!read) return { error: "That doesn't look like a valid lineup code." };
+    return {
+      data: read.players.map((p, i) => ({ id: `imp_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })),
+      benchManager: read.benchManager,
+    };
   } catch (e) {
     return { error: "That doesn't look like a valid lineup code." };
   }
@@ -2050,6 +2061,10 @@ function LineupManager({
   oppLogoNode,
   leagueNode,
   onLoadLineup,
+  benchManager = "",
+  onBenchManagerChange,
+  benchChoices = [],
+  oppBenchManager = "",
 }) {
   // Team info is locked until Edit is pressed, and only the team manager gets Edit (Jamie, Dec 21).
   const [editingTeamInfo, setEditingTeamInfo] = useState(false);
@@ -2080,7 +2095,7 @@ function LineupManager({
   const [lineupLoadError, setLineupLoadError] = useState(null);
 
   async function shareLineup() {
-    const text = formatLineupText(ourTeamName, lineup);
+    const text = formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager);
     if (navigator.share) {
       try {
         await navigator.share({ title: `${ourTeamName || "Our"} lineup`, text });
@@ -2094,7 +2109,7 @@ function LineupManager({
 
   async function copyLineupText() {
     try {
-      await navigator.clipboard.writeText(formatLineupText(ourTeamName, lineup));
+      await navigator.clipboard.writeText(formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager));
       setShareLineupCopied(true);
       setTimeout(() => setShareLineupCopied(false), 2000);
     } catch (e) {
@@ -2177,6 +2192,44 @@ function LineupManager({
         </div>
       )}
 
+      {/* Bench manager (Jamie, Dec 21): picked from your own coaches; sent with the lineup code and share text.
+          The other team's comes in with their lineup code and is read-only here. */}
+      {roster ? (
+        <div>
+          <Eyebrow>Bench manager</Eyebrow>
+          {benchChoices.length > 0 ? (
+            <select
+              value={benchChoices.some((o) => o.label === benchManager) ? benchManager : ""}
+              onChange={(e) => onBenchManagerChange && onBenchManagerChange(e.target.value)}
+              style={{ background: C.card, border: "1px solid " + C.border, color: benchManager ? C.text : C.textMuted, fontFamily: "Inter" }}
+              className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
+            >
+              <option value="">Pick who's running the bench…</option>
+              {benchChoices.map((o) => (
+                <option key={o.id} value={o.label}>{o.label}{o.manager ? " (manager)" : " (assistant)"}</option>
+              ))}
+            </select>
+          ) : (
+            <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14 }}>
+              Add your team manager in Team info below, or invite assistant coaches, to pick a bench manager.
+            </div>
+          )}
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+            Goes out with your lineup code and lineup text.
+          </div>
+        </div>
+      ) : (
+        <div>
+          <Eyebrow>Their bench manager</Eyebrow>
+          <div style={{ ...SCREEN_CARD, color: oppBenchManager ? C.text : C.textMuted, fontFamily: "Inter", minHeight: 48, borderRadius: 12 }} className="w-full px-3.5 flex items-center text-base">
+            {oppBenchManager || "Comes with their lineup code"}
+          </div>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+            Only their coaches can set this. Load their lineup code to fill it in.
+          </div>
+        </div>
+      )}
+
       <div>
         <div className="flex items-center justify-between">
           <Eyebrow>Batting order — {lineup.length}/{MAX_LINEUP}</Eyebrow>
@@ -2201,7 +2254,7 @@ function LineupManager({
             )}
             {lineup.length > 0 && (
               <button
-                onClick={() => setGeneratedLineupCode(encodeLineupCode(lineup))}
+                onClick={() => setGeneratedLineupCode(encodeLineupCode(lineup, roster ? benchManager : ""))}
                 style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
                 className="w-full rounded-lg py-2 text-xs font-medium"
               >
@@ -2211,7 +2264,7 @@ function LineupManager({
             {shareLineupOpen && (
               <textarea
                 readOnly
-                value={formatLineupText(ourTeamName, lineup)}
+                value={formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager)}
                 onFocus={(e) => e.target.select()}
                 style={{ background: C.bg, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
                 className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
@@ -2256,7 +2309,7 @@ function LineupManager({
                 onClick={() => {
                   const result = decodeLineupCode(lineupLoadInput);
                   if (result.data) {
-                    onLoadLineup(result.data);
+                    onLoadLineup(result.data, result.benchManager || "");
                     setLineupLoadInput("");
                     setLineupLoadError(null);
                   } else {
@@ -10810,6 +10863,8 @@ export default function App() {
   const [managerName, setManagerName] = useState("");
   const [managerPhone, setManagerPhone] = useState("");
   const [oppManagerName, setOppManagerName] = useState("");
+  const [benchManager, setBenchManager] = useState(""); // ours, per game (Dec 21)
+  const [oppBenchManager, setOppBenchManager] = useState(""); // theirs, only from their lineup code
 
   // --- Stage 2/3: team data lives in Firestore, and access is invite-based ---
   const [teamId, setTeamId] = useState(null);
@@ -11110,6 +11165,8 @@ export default function App() {
     setOpponentName("");
     setUmpireName("");
     setOppManagerName("");
+    setBenchManager("");
+    setOppBenchManager("");
     setGameDate(new Date().toISOString().slice(0, 10));
     setGameTime("");
     setAppliedScheduledGame(null);
@@ -11544,7 +11601,7 @@ export default function App() {
           usRuns, themRuns, ourStats, theirStats, ourInningTrack, theirInningTrack,
           playLog, sprayData, history, paLedger, ratingGameKey, ratingTournament,
           openInning, gameEnded,
-          opponentName, umpireName, oppManagerName, gameDate, gameTime,
+          opponentName, umpireName, oppManagerName, benchManager, oppBenchManager, gameDate, gameTime,
           locCity, locBallpark, locField,
           appliedScheduledGame, manualGameEntry,
         };
@@ -11560,7 +11617,7 @@ export default function App() {
     oppLineup, oppSpares, theirOuts, theirBases, theirCurrentBatter, oppBatterIdx,
     usRuns, themRuns, ourStats, theirStats, ourInningTrack, theirInningTrack,
     playLog, sprayData, history, paLedger, ratingGameKey, ratingTournament, openInning,
-    opponentName, umpireName, oppManagerName, gameDate, gameTime,
+    opponentName, umpireName, oppManagerName, benchManager, oppBenchManager, gameDate, gameTime,
     locCity, locBallpark, locField, appliedScheduledGame, manualGameEntry,
   ]);
 
@@ -11632,6 +11689,8 @@ export default function App() {
     setOpponentName(s.opponentName || "");
     setUmpireName(s.umpireName || "");
     setOppManagerName(s.oppManagerName || "");
+    setBenchManager(s.benchManager || "");
+    setOppBenchManager(s.oppBenchManager || "");
     setGameDate(s.gameDate || new Date().toISOString().slice(0, 10));
     setGameTime(s.gameTime || "");
     setLocCity(s.locCity || "");
@@ -11709,6 +11768,7 @@ export default function App() {
   // Step 3e (Jamie, Dec 15): only the team's manager (the person whose pass covers it) can change the logo.
   // Assistants still see it. App-side lock; the rules still let any coach write logoDataUrl.
   const isTeamManager = !teamId || !teamManagerUid || (!!authUser && authUser.uid === teamManagerUid);
+  const benchChoicesList = benchOptions({ members: teamCoachMembers, managerUid: teamManagerUid, managerName });
   const teamLogoEditable = teamLogoOpen && isTeamManager;
   // Saves (or clears, with null) the team logo on the team doc so it persists and everyone on
   // the team sees it. If the team is in a league, the small league copy is kept in step too.
@@ -13018,6 +13078,8 @@ export default function App() {
         managerName={managerName}
         managerPhone={managerPhone}
         oppManagerName={oppManagerName}
+        benchManager={benchManager}
+        oppBenchManager={oppBenchManager}
         ourLabel={ourLabel}
         theirLabel={theirLabel}
         usRuns={usRuns}
@@ -13117,7 +13179,11 @@ export default function App() {
               teamId={teamId}
               onRemoveRoster={removeRosterPlayer}
               onRestoreRoster={restoreRoster}
-              onLoadLineup={lineupTab === "us" ? setLineup : setOppLineup}
+              onLoadLineup={lineupTab === "us" ? (l) => setLineup(l) : (l, bm) => { setOppLineup(l); setOppBenchManager(bm || ""); }}
+              benchManager={benchManager}
+              onBenchManagerChange={setBenchManager}
+              benchChoices={benchChoicesList}
+              oppBenchManager={oppBenchManager}
               onRosterSaved={() => setSavedRosterSnapshot(JSON.stringify(roster))}
               rosterDirty={rosterDirty}
               managerName={managerName}
