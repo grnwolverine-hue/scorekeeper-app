@@ -2038,6 +2038,7 @@ function LineupManager({
   onManagerNameChange,
   managerPhone,
   onManagerPhoneChange,
+  canEditTeamInfo = true,
   oppManagerName,
   onOppManagerNameChange,
   opponentName,
@@ -2050,6 +2051,8 @@ function LineupManager({
   leagueNode,
   onLoadLineup,
 }) {
+  // Team info is locked until Edit is pressed, and only the team manager gets Edit (Jamie, Dec 21).
+  const [editingTeamInfo, setEditingTeamInfo] = useState(false);
   const [addingTo, setAddingTo] = useState(null); // "lineup" | "spares" | null
   const [confirmRemove, setConfirmRemove] = useState(null); // { t: "lineup"|"spares"|"roster", i }
   const [swappingIdx, setSwappingIdx] = useState(null); // lineup index being subbed, or null
@@ -2911,7 +2914,21 @@ function LineupManager({
 
       {roster && (
         <Card>
-          <Eyebrow>Team info</Eyebrow>
+          <div className="flex items-center justify-between gap-2">
+            <Eyebrow>Team info</Eyebrow>
+            {canEditTeamInfo && (
+              <button
+                type="button"
+                onClick={() => setEditingTeamInfo((v) => !v)}
+                style={{ ...SCREEN_CARD, color: editingTeamInfo ? INK_ON_GOLD : BOARD_ACCENT, background: editingTeamInfo ? BOARD_ACCENT : SCREEN_CARD.background, fontFamily: "Inter", fontWeight: 600, fontSize: 15, minHeight: 44, padding: "0 16px", borderRadius: 12, gap: 6 }}
+                className="flex items-center shrink-0"
+              >
+                {editingTeamInfo ? <><Check size={18} /> Done</> : <><Pencil size={16} /> Edit</>}
+              </button>
+            )}
+          </div>
+          {editingTeamInfo && canEditTeamInfo ? (
+            <>
           <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Team name</div>
           <input
             value={ourTeamName}
@@ -2941,6 +2958,26 @@ function LineupManager({
               className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
             />
           </div>
+            </>
+          ) : (
+            <div className="flex flex-col">
+              {[
+                { l: "Team name", v: ourTeamName },
+                { l: "Team manager", v: managerName },
+                { l: "Contact phone", v: managerPhone, mono: true },
+              ].map((r) => (
+                <div key={r.l} style={{ borderTop: "1px solid " + C.border }} className="flex items-center justify-between gap-3 py-3 first:border-t-0">
+                  <span style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14 }}>{r.l}</span>
+                  <span style={{ color: r.v ? C.text : C.textFaint, fontFamily: r.mono ? "IBM Plex Mono" : "Inter", fontSize: 16, fontWeight: 600 }} className="text-right min-w-0 truncate">
+                    {r.v || "Not set"}
+                  </span>
+                </div>
+              ))}
+              <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 13 }} className="mt-1">
+                {canEditTeamInfo ? "Manager name and phone go on the PDF export." : "Only the team manager can change team info."}
+              </div>
+            </div>
+          )}
           {teamLogoNode && <div className="mt-5">{teamLogoNode}</div>}
         </Card>
       )}
@@ -10768,9 +10805,7 @@ export default function App() {
   const [oppTeamBrand, setOppTeamBrand] = useState(null); // their colours, from the same league copy as the logo (Dec 15)
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const [ourTeamName, setOurTeamName] = useState("");
-  const ourTeamNameWidth = useTextWidth(ourTeamName || "Your team", "600 12px Inter");
   const [opponentName, setOpponentName] = useState("");
-  const opponentNameWidth = useTextWidth(opponentName || "Opponent", "400 12px Inter");
   const [umpireName, setUmpireName] = useState("");
   const [managerName, setManagerName] = useState("");
   const [managerPhone, setManagerPhone] = useState("");
@@ -13020,21 +13055,15 @@ export default function App() {
                   Scorekeeper
                 </div>
                 <div className="flex items-center gap-1 flex-wrap" style={{ color: C.chalkDim, fontFamily: "Inter" }}>
-                  <input
-                    value={ourTeamName}
-                    onChange={(e) => setOurTeamName(e.target.value)}
-                    placeholder="Your team"
-                    style={{ background: "transparent", color: C.chalk, fontFamily: "Inter", fontWeight: 600, width: `${ourTeamNameWidth}px` }}
-                    className="text-xs outline-none border-b border-transparent focus:border-current placeholder:opacity-50"
-                  />
+                  {/* Display only (Dec 21): team name changes go through Team info → Edit (manager only);
+                      the opponent is set on the lineup's Opposition tab. */}
+                  <span style={{ color: ourTeamName ? C.chalk : C.chalkDim, fontFamily: "Inter", fontWeight: 600 }} className="text-xs truncate">
+                    {ourTeamName || "Your team"}
+                  </span>
                   <span style={{ color: C.gold }} className="text-xs font-semibold">vs</span>
-                  <input
-                    value={opponentName}
-                    onChange={(e) => setOpponentName(e.target.value)}
-                    placeholder="Opponent"
-                    style={{ background: "transparent", color: C.chalkDim, fontFamily: "Inter", width: `${opponentNameWidth}px` }}
-                    className="text-xs outline-none border-b border-transparent focus:border-current placeholder:opacity-50"
-                  />
+                  <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs truncate">
+                    {opponentName || "Opponent"}
+                  </span>
                 </div>
                 {gameLocation && (
                   <div style={{ color: C.chalkDim, fontFamily: "Inter", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} className="text-[10px] mt-0.5">
@@ -13095,6 +13124,7 @@ export default function App() {
               onManagerNameChange={setManagerName}
               managerPhone={managerPhone}
               onManagerPhoneChange={setManagerPhone}
+              canEditTeamInfo={isTeamManager}
               oppManagerName={oppManagerName}
               onOppManagerNameChange={setOppManagerName}
               opponentName={opponentName}
