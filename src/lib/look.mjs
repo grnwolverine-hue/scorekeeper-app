@@ -1,6 +1,6 @@
 // Look settings (Jamie, Dec 20): the page mode (dark / light) and the paid background skin.
-// Saved on this device only (localStorage). Skins are a PREVIEW on staging: nothing is bought or owned yet,
-// so any skin can be picked. Ownership, checkout and exports come later (claude/PAID_SKINS_PLAN_DEC20.md).
+// Saved on this device only (localStorage). Since Dec 22 a skin is drawn only if the person owns it
+// (Ballpark free for all; the rest bought or claimed, see Ownership below). claude/PAID_SKINS_PLAN_DEC20.md.
 //
 // A skin is a seamless 260 px tile drawn behind the page (the gaps between cards). Cards, the field and the
 // pad stay solid. Each skin has a dark and a light tile; the one shown follows the mode.
@@ -61,11 +61,62 @@ export function normalizeLook(v) {
   return { mode, skins };
 }
 
-// The skin showing in an area right now (follows the mode), or null.
+// ---- Ownership (Dec 22, Jamie): which skins this person may use ----
+// Ballpark is free for everyone (starter pack). Everything else comes from users/{uid}.skins, written only by
+// the Cloud Functions (purchase webhook, free-perk claim): { packs: [packId], singles: [skinId], perks: {...} }.
+// KEEP IN SYNC with DA-functions functions/skins.js.
+export const STARTER_PACKS = Object.freeze(["ballpark"]);
+export const SKIN_PRICES = Object.freeze({ pack: 8, skin: 3 }); // CAD, one-time (Jamie, Dec 20)
+export const packOfSkin = (id) => {
+  const s = ALL_SKINS.find((x) => x.id === id);
+  return s ? s.pack : null;
+};
+export function normalizeOwnership(v) {
+  const o = v && typeof v === "object" ? v : {};
+  const packIds = SKIN_PACKS.map((p) => p.id);
+  const packs = Array.isArray(o.packs) ? o.packs.filter((p) => packIds.includes(p)) : [];
+  const singles = Array.isArray(o.singles) ? o.singles.filter(isSkinId) : [];
+  const p = o.perks && typeof o.perks === "object" ? o.perks : {};
+  return {
+    packs, singles,
+    perks: {
+      coachPack: packIds.includes(p.coachPack) ? p.coachPack : null,
+      coachSkin: isSkinId(p.coachSkin) ? p.coachSkin : null,
+      playerSkin: isSkinId(p.playerSkin) ? p.playerSkin : null,
+    },
+  };
+}
+export function ownsPackIn(own, packId) {
+  const o = normalizeOwnership(own);
+  return STARTER_PACKS.includes(packId) || o.packs.includes(packId) || o.perks.coachPack === packId;
+}
+export function ownsSkinIn(own, id) {
+  const pack = packOfSkin(id);
+  if (!pack) return false;
+  const o = normalizeOwnership(own);
+  return ownsPackIn(o, pack) || o.singles.includes(id) || o.perks.coachSkin === id || o.perks.playerSkin === id;
+}
+// The signed-in person's ownership, set by each app from their user doc (null until loaded / signed out).
+let ownership = normalizeOwnership(null);
+const ownershipListeners = new Set();
+export function setSkinOwnership(v) {
+  ownership = normalizeOwnership(v);
+  ownershipListeners.forEach((fn) => { try { fn(ownership); } catch (e) { /* listener errors don't stop the rest */ } });
+}
+export const getSkinOwnership = () => ownership;
+export function onSkinOwnership(fn) {
+  ownershipListeners.add(fn);
+  return () => ownershipListeners.delete(fn);
+}
+export const ownsSkin = (id) => ownsSkinIn(ownership, id);
+
+// The skin showing in an area right now (follows the mode), or null. A picked skin that isn't owned
+// (e.g. picked during the free staging preview) is not drawn.
 export const skinFor = (look, area) => {
   if (!SKINS_ON) return null;
   const l = normalizeLook(look);
-  return isLookArea(area) ? l.skins[area][l.mode] : null;
+  const id = isLookArea(area) ? l.skins[area][l.mode] : null;
+  return id && ownsSkin(id) ? id : null;
 };
 
 // A copy of look with one area's skin set for one mode (id null = no skin).

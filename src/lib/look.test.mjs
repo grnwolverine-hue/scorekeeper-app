@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SKIN_PACKS, ALL_SKINS, LOOK_AREAS, normalizeLook, readLook, writeLook, withSkin, skinFor, pageImageValue, applyLookToPage, skinTileUrl, skinThumbUrl, pageBackground, LOOK_KEY } from "./look.mjs";
+import { SKIN_PACKS, ALL_SKINS, LOOK_AREAS, normalizeLook, readLook, writeLook, withSkin, skinFor, pageImageValue, applyLookToPage, skinTileUrl, skinThumbUrl, pageBackground, LOOK_KEY, setSkinOwnership, getSkinOwnership, onSkinOwnership, ownsSkin, ownsSkinIn, ownsPackIn, normalizeOwnership, packOfSkin, STARTER_PACKS } from "./look.mjs";
+
+// The older tests below draw any skin: own everything for them. Ownership has its own tests at the end.
+setSkinOwnership({ packs: SKIN_PACKS.map((p) => p.id) });
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
@@ -80,3 +83,28 @@ t("applyLookToPage writes the variable and markers", () => {
   assert.equal(attrs["data-skin"], undefined);
 });
 console.log(`${n} tests passed`);
+
+t("ownership: Ballpark is free, the rest must be owned", () => {
+  setSkinOwnership(null);
+  assert.deepEqual(STARTER_PACKS, ["ballpark"]);
+  assert.equal(ownsSkin("ballpark-mow"), true);
+  assert.equal(ownsSkin("camo-snow"), false);
+  const l = withSkin(withSkin(normalizeLook(null), "coach", "dark", "camo-snow"), "player", "dark", "ballpark-raked");
+  assert.equal(skinFor(l, "coach"), null); // picked during the free preview, not owned: not drawn
+  assert.equal(skinFor(l, "player"), "ballpark-raked");
+  let seen = null;
+  const off = onSkinOwnership((o) => { seen = o; });
+  setSkinOwnership({ singles: ["camo-snow"], perks: { coachPack: "wood", coachSkin: "hide-ostrich", playerSkin: "nope" } });
+  off();
+  assert.deepEqual(seen.perks, { coachPack: "wood", coachSkin: "hide-ostrich", playerSkin: null });
+  assert.equal(skinFor(l, "coach"), "camo-snow");
+  assert.equal(ownsSkin("camo-desert"), false);
+  assert.equal(ownsSkin("wood-cedar"), true);
+  assert.equal(ownsSkin("hide-ostrich"), true);
+  assert.equal(ownsPackIn(getSkinOwnership(), "wood"), true);
+  assert.equal(ownsPackIn(getSkinOwnership(), "camo"), false);
+  assert.equal(ownsSkinIn({ packs: ["camo"] }, "camo-tiger"), true);
+  assert.equal(packOfSkin("glove-dark-walnut"), "glove-dark");
+  assert.deepEqual(normalizeOwnership({ packs: ["x", "camo"], singles: ["y"] }).packs, ["camo"]);
+  setSkinOwnership(null);
+});

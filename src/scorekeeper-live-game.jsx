@@ -33,8 +33,9 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { benchOptions, lineupPayload, readLineupPayload } from "./lib/bench-manager.mjs";
+import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { TeamColoursPicker, LookPicker, ModeToggle, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -10649,6 +10650,44 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => setAuthUser(user));
     return unsub;
   }, []);
+
+  // Skin shop (Dec 22, staging only while SKINS_ON is off on live): ownership from the user doc, buy / claim
+  // through the Cloud Functions (createSkinCheckout, claimSkinPerk, skinPerkStatus in DA-functions/skins.js).
+  useEffect(() => {
+    if (!SKIN_SHOP_ON) return undefined;
+    if (!authUser) {
+      setSkinOwnership(null);
+      setSkinShop({ signedIn: false, buy: null, claim: null, perks: {} });
+      return undefined;
+    }
+    let live = true;
+    const unsub = onSnapshot(
+      doc(db, "users", authUser.uid),
+      (snap) => setSkinOwnership(snap.exists() ? snap.data().skins : null),
+      () => setSkinOwnership(null)
+    );
+    const refreshPerks = () =>
+      httpsCallable(functions, "skinPerkStatus")({})
+        .then(({ data }) => live && setSkinShop({ perks: data || {} }))
+        .catch(() => live && setSkinShop({ perks: {} }));
+    const returnDir = window.location.origin + window.location.pathname.replace(/[^/]*$/, "");
+    setSkinShop({
+      signedIn: !authUser.isAnonymous,
+      buy: async (type, id) => {
+        const { data } = await httpsCallable(functions, "createSkinCheckout")({ type, id, returnDir, app: "coach" });
+        if (data && data.url) window.location.href = data.url;
+      },
+      claim: async (perk, id) => {
+        await httpsCallable(functions, "claimSkinPerk")({ perk, id });
+        refreshPerks();
+      },
+    });
+    refreshPerks();
+    return () => {
+      live = false;
+      unsub();
+    };
+  }, [authUser]);
 
   // Deep-link support for the external landing page (diamondhq.ca), e.g.
   // index.html?menu=coach. Read once on mount, then the param is stripped

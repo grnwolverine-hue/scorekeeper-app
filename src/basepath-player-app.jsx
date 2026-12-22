@@ -22,11 +22,11 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
-import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON } from "./lib/look.mjs";
+import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON, SKINS_ON as SKIN_SHOP_ON, setSkinOwnership, ownsSkin as bpOwnsSkin } from "./lib/look.mjs";
 import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, LookPicker, ModeToggle, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -4763,7 +4763,7 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
   // Personal look (Dec 20): second colour as trim on the stats, and the Basepath dark skin behind a card with no photo.
   const hasSecond = !!(bpNormalizeBrand(brand) || {}).secondary;
   const [look] = useLook();
-  const cardSkin = shared ? shared.data.skin || null : BP_SKINS_ON ? look.skins.player.dark : null;
+  const cardSkin = shared ? shared.data.skin || null : BP_SKINS_ON && look.skins.player.dark && bpOwnsSkin(look.skins.player.dark) ? look.skins.player.dark : null;
   const [shareSheet, setShareSheet] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const shareShow = normalizeShow(player.shareShow);
@@ -5437,6 +5437,44 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (user) => setAuthUser(user));
     return unsub;
   }, []);
+
+  // Skin shop (Dec 22, staging only while SKINS_ON is off on live): ownership from the user doc, buy / claim
+  // through the Cloud Functions (createSkinCheckout, claimSkinPerk, skinPerkStatus in DA-functions/skins.js).
+  useEffect(() => {
+    if (!SKIN_SHOP_ON) return undefined;
+    if (!authUser) {
+      setSkinOwnership(null);
+      setSkinShop({ signedIn: false, buy: null, claim: null, perks: {} });
+      return undefined;
+    }
+    let live = true;
+    const unsub = onSnapshot(
+      doc(db, "users", authUser.uid),
+      (snap) => setSkinOwnership(snap.exists() ? snap.data().skins : null),
+      () => setSkinOwnership(null)
+    );
+    const refreshPerks = () =>
+      httpsCallable(functions, "skinPerkStatus")({})
+        .then(({ data }) => live && setSkinShop({ perks: data || {} }))
+        .catch(() => live && setSkinShop({ perks: {} }));
+    const returnDir = window.location.origin + window.location.pathname.replace(/[^/]*$/, "");
+    setSkinShop({
+      signedIn: !authUser.isAnonymous,
+      buy: async (type, id) => {
+        const { data } = await httpsCallable(functions, "createSkinCheckout")({ type, id, returnDir, app: "player" });
+        if (data && data.url) window.location.href = data.url;
+      },
+      claim: async (perk, id) => {
+        await httpsCallable(functions, "claimSkinPerk")({ perk, id });
+        refreshPerks();
+      },
+    });
+    refreshPerks();
+    return () => {
+      live = false;
+      unsub();
+    };
+  }, [authUser]);
   // Basepath colours (Dec 16): each player picks their own, saved on users/{uid}.brand. None = gold.
   const [playerBrand, setPlayerBrand] = useState(null);
   const [playerBrandSave, setPlayerBrandSave] = useState({ state: null, error: "" });

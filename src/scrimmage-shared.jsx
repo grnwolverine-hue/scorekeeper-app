@@ -6,7 +6,7 @@ import { RotateCcw, Check } from "lucide-react";
 import { createScrimmage } from "./scrimmage-logic.mjs";
 import { makeC, getThemeHex, installTheme, setThemeColours, LIGHT_THEME, themeVarStyle } from "./lib/theme.mjs";
 import { normalizeBrand, brandThemeOverrides, pickBrandLayer, UNIFORM_COLOURS, inkFor, modeColours, splitSwatch } from "./lib/brand.mjs";
-import { SKINS_ON, SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl } from "./lib/look.mjs";
+import { SKINS_ON, SKIN_PACKS, ALL_SKINS, LOOK_AREAS, readLook, writeLook, withSkin, applyLookToPage, pageBackground, skinThumbUrl, skinTileUrl, getSkinOwnership, onSkinOwnership, ownsSkinIn, ownsPackIn, packOfSkin, STARTER_PACKS, SKIN_PRICES } from "./lib/look.mjs";
 
 // Theme colours are CSS variables (lib/theme.mjs). Use getThemeHex() for canvas, image exports and colour maths.
 const C = makeC();
@@ -62,6 +62,8 @@ function repaintLook() {
   applyThemeNow();
   notifyLook();
 }
+// A skin bought or claimed shows at once (and a lost one stops showing): repaint when ownership changes.
+onSkinOwnership(() => repaintLook());
 function setLookGlobal(next) {
   lookState = writeLook(typeof next === "function" ? next(lookState) : { ...lookState, ...next });
   repaintLook();
@@ -1443,14 +1445,99 @@ function FoldDone({ onClose }) {
   );
 }
 
+// Skin shop (Dec 22). Each app registers how to buy and claim (Cloud Functions) and which free picks are
+// waiting; ownership itself comes from lib/look.mjs (users/{uid}.skins, set by each app from the user doc).
+// shop = { signedIn, buy(type, id) -> Promise, claim(perk, id) -> Promise, perks: { coachPack, coachSkin, playerSkin } }
+let skinShop = { signedIn: false, buy: null, claim: null, perks: {} };
+const skinShopListeners = new Set();
+function setSkinShop(next) {
+  skinShop = { ...skinShop, ...next };
+  skinShopListeners.forEach((fn) => fn(skinShop));
+}
+function useSkinShop() {
+  const [own, setOwn] = useState(getSkinOwnership);
+  const [shop, setShop] = useState(skinShop);
+  useEffect(() => {
+    const offOwn = onSkinOwnership((o) => setOwn(o));
+    const onShop = (x) => setShop(x);
+    skinShopListeners.add(onShop);
+    return () => { offOwn(); skinShopListeners.delete(onShop); };
+  }, []);
+  return [own, shop];
+}
+
+const LockIcon = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+
+// What a locked skin offers: buy the pack, buy just the skin, or use a free pick the person has waiting.
+function SkinOffer({ id, own, shop, onClose, onOwned }) {
+  const pack = SKIN_PACKS.find((p) => p.id === packOfSkin(id));
+  const skin = ALL_SKINS.find((k) => k.id === id);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const [look] = useLook();
+  const run = async (key, fn) => {
+    setBusy(key); setErr(null);
+    try { await fn(); } catch (e) { setErr((e && e.message) || "Something went wrong. Try again."); setBusy(null); }
+  };
+  const btn = (primary) => ({
+    width: "100%", minHeight: 48, borderRadius: 12, fontFamily: "Inter", fontWeight: 600, fontSize: 15,
+    background: primary ? C.accent : C.control, color: primary ? C.inkOnAccent : C.text, border: `1px solid ${primary ? C.accent : C.border}`,
+  });
+  const perks = shop.perks || {};
+  const freeSkinPerk = perks.coachSkin ? "coachSkin" : perks.playerSkin ? "playerSkin" : null;
+  return (
+    <div data-testid="skin-offer" style={{ ...SCREEN_CARD, borderRadius: 14, padding: 12 }} className="mb-3 flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 10, flexShrink: 0, background: `url("${skinTileUrl(id, look.mode)}") center / 130px`, border: "1px solid " + C.border }} />
+        <div className="min-w-0">
+          <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 700, fontSize: 16 }}>{skin ? skin.name : id}</div>
+          <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 13 }}>{pack ? pack.name + " pack" : ""}</div>
+        </div>
+      </div>
+      {!shop.signedIn || !shop.buy ? (
+        <div style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14 }}>Sign in to get this skin.</div>
+      ) : (
+        <>
+          {perks.coachPack && (
+            <button type="button" disabled={!!busy} style={btn(true)} onClick={() => run("perkPack", async () => { await shop.claim("coachPack", pack.id); onOwned(); })}>
+              {busy === "perkPack" ? "Adding…" : `Use my free pack: ${pack.name}`}
+            </button>
+          )}
+          {freeSkinPerk && (
+            <button type="button" disabled={!!busy} style={btn(!perks.coachPack)} onClick={() => run("perkSkin", async () => { await shop.claim(freeSkinPerk, id); onOwned(); })}>
+              {busy === "perkSkin" ? "Adding…" : "Use my free skin on this one"}
+            </button>
+          )}
+          <button type="button" disabled={!!busy} style={btn(!perks.coachPack && !freeSkinPerk)} onClick={() => run("pack", () => shop.buy("pack", pack.id))}>
+            {busy === "pack" ? "Opening checkout…" : `Get the ${pack.name} pack (5 skins) · $${SKIN_PRICES.pack}`}
+          </button>
+          <button type="button" disabled={!!busy} style={btn(false)} onClick={() => run("skin", () => shop.buy("skin", id))}>
+            {busy === "skin" ? "Opening checkout…" : `Get just this skin · $${SKIN_PRICES.skin}`}
+          </button>
+          <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12 }}>One-time purchase, yours to keep, on this account. Prices in CAD.</div>
+        </>
+      )}
+      {err && <div style={{ color: C.foul, fontFamily: "Inter", fontSize: 13 }}>{err}</div>}
+      <button type="button" onClick={onClose} style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14, minHeight: 40 }}>Not now</button>
+    </div>
+  );
+}
+
 // Look picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choices
 // are saved on this phone only. Mode is one switch for the phone; each area has its own skin for dark and for light,
 // so picking here sets the skin for the chosen area in the mode that is on. "None" = the plain page.
 function LookPicker({ area: startArea }) {
   const [look, setLook, liveArea] = useLook();
+  const [own, shop] = useSkinShop();
+  const [offer, setOffer] = useState(null); // locked skin id being offered
   const [area, setArea] = useState(startArea || liveArea || "coach");
   const mode = look.mode;
-  const chosen = look.skins[area][mode];
+  const chosenRaw = look.skins[area][mode];
+  const chosen = chosenRaw && ownsSkinIn(own, chosenRaw) ? chosenRaw : null; // a preview pick that isn't owned shows as None
   const pick = (id) => setLook((l) => withSkin(l, area, mode, id));
   const sw = (on) => ({
     width: "100%",
@@ -1463,7 +1550,10 @@ function LookPicker({ area: startArea }) {
   const name = (id) => (ALL_SKINS.find((k) => k.id === id) || {}).name || "None";
   const areaName = (LOOK_AREAS.find((a) => a.id === area) || {}).name;
   const [open, setOpen] = useFold("look");
-  const showing = SKINS_ON ? look.skins[liveArea || area][mode] : null;
+  const showingRaw = SKINS_ON ? look.skins[liveArea || area][mode] : null;
+  const showing = showingRaw && ownsSkinIn(own, showingRaw) ? showingRaw : null;
+  const perks = shop.perks || {};
+  const freeWaiting = perks.coachPack ? "You have a free skin pack to pick: tap any locked skin." : perks.coachSkin || perks.playerSkin ? "You have a free skin to pick: tap any locked skin." : null;
   const foldTitle = SKINS_ON ? "Light mode & skins" : "Light mode";
   const summary = (
     <>
@@ -1508,25 +1598,52 @@ function LookPicker({ area: startArea }) {
       >
         None (plain)
       </button>
-      {SKIN_PACKS.map((p) => (
-        <div key={p.id} className="mb-3">
-          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold mb-1.5">{p.name}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
-            {p.skins.map((k) => (
-              <button
-                key={k.id}
-                onClick={() => pick(k.id)}
-                aria-label={k.name}
-                aria-pressed={chosen === k.id}
-                title={k.name}
-                style={{ ...sw(chosen === k.id), background: `url("${skinThumbUrl(k.id)}") center / cover` }}
-              />
-            ))}
+      {freeWaiting && (
+        <div style={{ background: C.accent, color: C.inkOnAccent, fontFamily: "Inter", fontWeight: 600, fontSize: 14, borderRadius: 12, padding: "10px 12px" }} className="mb-3">{freeWaiting}</div>
+      )}
+      {SKIN_PACKS.map((p) => {
+        const packOwned = ownsPackIn(own, p.id);
+        const starter = STARTER_PACKS.includes(p.id);
+        return (
+          <div key={p.id} className="mb-3">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold truncate">{p.name}</div>
+              <div style={{ color: starter || packOwned ? C.textMuted : C.text, fontFamily: "Inter", fontSize: 12, fontWeight: 600 }} className="shrink-0">
+                {starter ? "Free" : packOwned ? "Yours" : `Pack $${SKIN_PRICES.pack}`}
+              </div>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+              {p.skins.map((k) => {
+                const has = ownsSkinIn(own, k.id);
+                return (
+                  <button
+                    key={k.id}
+                    onClick={() => (has ? (pick(k.id), setOffer(null)) : setOffer(offer === k.id ? null : k.id))}
+                    aria-label={has ? k.name : k.name + " (locked)"}
+                    aria-pressed={chosen === k.id}
+                    title={k.name}
+                    data-locked={has ? undefined : "1"}
+                    style={{ ...sw(chosen === k.id || offer === k.id), position: "relative", background: `url("${skinThumbUrl(k.id)}") center / cover`, overflow: "hidden" }}
+                  >
+                    {!has && (
+                      <span style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)", color: "#F2EEE3", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <LockIcon />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {offer && packOfSkin(offer) === p.id && (
+              <div className="mt-2">
+                <SkinOffer id={offer} own={own} shop={shop} onClose={() => setOffer(null)} onOwned={() => { pick(offer); setOffer(null); }} />
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-        Preview: skins aren't for sale yet. Saved on this phone only.
+        Ballpark is free for everyone. Locked skins can be bought one at a time or as a pack, and stay on your account. Your skin shows only on your screens.
       </div>
       <FoldDone onClose={setOpen} />
       </>}
@@ -1664,4 +1781,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, ModeToggle, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
