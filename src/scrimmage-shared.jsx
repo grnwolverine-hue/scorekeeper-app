@@ -1311,20 +1311,27 @@ function BaseDiamond({
 // Light mode box score (Jamie, Dec 20: the green box score is for light mode only; built Dec 24): green panel,
 // dark number tiles per inning, the runs tile underlined in the team colour, an empty dashed tile for innings
 // not yet played. Same data as the dark table.
-function GreenLinescore({ usRuns, themRuns, usHits, themHits, cols, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim }) {
+// Scorebook look (group 3, Dec 24): dark mode uses the same tiles on a dark panel (Jamie picked the scorebook look
+// as the dark base, Dec 20); light mode keeps the green panel.
+const BOX_PALETTE = {
+  green: { panel: "#12332A", edge: "#2D5A4B", tile: "#0B1F19", tileEdge: "#2D5A4B", head: "#BFD3C8", ink: "#F2EEE3" },
+  dark: { panel: "#0F1613", edge: "#26332C", tile: "#050806", tileEdge: "#2C3A33", head: "#A9B2AB", ink: "#F2EEE3" },
+};
+function GreenLinescore({ usRuns, themRuns, usHits, themHits, cols, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim, palette = "green" }) {
+  const P = BOX_PALETTE[palette] || BOX_PALETTE.green;
   const tile = (v, w, underline) => (
-    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: w, height: 28, borderRadius: 6, background: "#0B1F19", border: "1px solid #2D5A4B", boxShadow: underline ? `inset 0 -3px 0 ${underline}` : "none", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: w > 24 ? 20 : 19, color: "#F2EEE3", flex: "none" }}>{v}</span>
+    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: w, height: 28, borderRadius: 6, background: P.tile, border: "1px solid " + P.tileEdge, boxShadow: underline ? `inset 0 -3px 0 ${underline}` : "none", fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: w > 24 ? 20 : 19, color: P.ink, flex: "none" }}>{v}</span>
   );
-  const empty = (w) => <span style={{ width: w, height: 28, borderRadius: 6, border: "1px dashed #2D5A4B", flex: "none" }} />;
-  const bar = (c, t) => (
-    <span style={{ display: "flex", flexDirection: "column", width: 8, height: 18, borderRadius: 2, overflow: "hidden", flex: "none" }}>
-      <span style={{ flex: 3, background: c || C.gold }} /><span style={{ flex: 1, background: t || c || C.gold }} />
-    </span>
-  );
+  const empty = (w) => <span style={{ width: w, height: 28, borderRadius: 6, border: "1px dashed " + P.tileEdge, flex: "none" }} />;
+  // Main colour, second colour as the bottom quarter when the team has one (Dec 20, idea C).
+  const bar = (c, t) => {
+    const m = c || C.gold;
+    return <span data-testid="name-bar" style={{ width: 8, height: 18, borderRadius: 2, flex: "none", background: t && t !== c ? `linear-gradient(to bottom, ${m} 0 75%, ${t} 75% 100%)` : m }} />;
+  };
   const row = (name, label, runs, hits, colour, trim) => (
     <div className="flex items-center" style={{ gap: 4, height: 38 }}>
       {bar(colour, trim)}
-      <span className="truncate" style={{ flex: 1, minWidth: 0, paddingLeft: 6, fontFamily: "Inter", fontSize: 14, fontWeight: 700, color: "#F2EEE3" }}>{(name && name.trim()) || label}</span>
+      <span className="truncate" style={{ flex: 1, minWidth: 0, paddingLeft: 6, fontFamily: "Inter", fontSize: 14, fontWeight: 700, color: P.ink }}>{(name && name.trim()) || label}</span>
       {Array.from({ length: cols }).map((_, i) => <React.Fragment key={i}>{runs[i] == null ? empty(24) : tile(runs[i], 24)}</React.Fragment>)}
       <span style={{ width: 6 }} />
       {tile(runs.reduce((a, b) => a + (b || 0), 0), 30, colour || C.gold)}
@@ -1332,9 +1339,9 @@ function GreenLinescore({ usRuns, themRuns, usHits, themHits, cols, usLabel, the
     </div>
   );
   return (
-    <div data-testid="green-linescore" style={{ borderRadius: 12, background: "#12332A", border: "1px solid #2D5A4B", overflow: "hidden" }}>
+    <div data-testid={palette + "-linescore"} style={{ borderRadius: 12, background: P.panel, border: "1px solid " + P.edge, overflow: "hidden" }}>
       <div className="overflow-x-auto" style={{ padding: "10px 12px 8px" }}>
-        <div className="flex" style={{ gap: 4, fontFamily: "IBM Plex Mono", fontSize: 11, color: "#BFD3C8", paddingBottom: 2 }}>
+        <div className="flex" style={{ gap: 4, fontFamily: "IBM Plex Mono", fontSize: 11, color: P.head, paddingBottom: 2 }}>
           <span style={{ flex: 1, minWidth: 8 + 6 + 60 }} />
           {Array.from({ length: cols }).map((_, i) => <span key={i} style={{ width: 24, textAlign: "center", flex: "none" }}>{i + 1}</span>)}
           <span style={{ width: 6 }} />
@@ -1351,9 +1358,10 @@ function GreenLinescore({ usRuns, themRuns, usHits, themHits, cols, usLabel, the
 function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim }) {
   const cols = Math.max(usRuns.length, themRuns.length, currentInning);
   const [lookNow] = useLook();
-  if (lookNow.mode === "light") {
-    return <GreenLinescore {...{ usRuns, themRuns, usHits, themHits, cols, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim }} />;
-  }
+  return (
+    <GreenLinescore {...{ usRuns, themRuns, usHits, themHits, cols, usLabel, themLabel, usName, themName, usColour, themColour, usTrim, themTrim }}
+      palette={lookNow.mode === "light" ? "green" : "dark"} />
+  );
   // Name bar: main colour, with the second colour as trim along the bottom when the team has one (Dec 20, idea C).
   const barBg = (colour, trim) => {
     const c = colour || C.gold;
@@ -1492,9 +1500,13 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect, look, at
                   }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left"
                 >
+                  {/* Scorebook look (Dec 24): order number in a small tile; filled with the team colour for the batter */}
                   <span
-                    style={{ color: isCurrent ? BOARD_ACCENT : trim || C.textFaint, fontFamily: DISPLAY_FONT, fontWeight: 700 }}
-                    className="text-base w-5 shrink-0"
+                    style={{
+                      width: 26, height: 26, borderRadius: 6, flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center",
+                      background: isCurrent ? BOARD_ACCENT : "transparent", border: "1px solid " + (isCurrent ? BOARD_ACCENT : C.border),
+                      color: isCurrent ? INK_ON_GOLD : trim || C.textMuted, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 17,
+                    }}
                   >
                     {i + 1}
                   </span>
