@@ -1,0 +1,30 @@
+# Copies the site to a Firebase Hosting preview channel named "staging" on every push to main
+# (claude/FIREBASE_HOSTING_MOVE_DEC25.md). The preview has its own address and does not touch
+# the GitHub Pages site or diamond-athletics.web.app. Until the deploy key is added as the
+# FIREBASE_SERVICE_ACCOUNT_DIAMOND_ATHLETICS repository secret, the deploy step is skipped (no red X).
+name: firebase hosting (staging preview)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: firebase-hosting-staging
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIAMOND_ATHLETICS != '' }}
+    steps:
+      - name: deploy key not added yet
+        if: env.HAS_KEY != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT_DIAMOND_ATHLETICS is not set, so nothing was deployed."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.HAS_KEY == 'true'
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIAMOND_ATHLETICS }}
+          projectId: diamond-athletics
+          channelId: staging
+          expires: 30d

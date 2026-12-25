@@ -1,0 +1,25 @@
+# Publishes the site to diamond-athletics.web.app (the Firebase Hosting live channel).
+# Runs ONLY when Jamie presses "Run workflow" on GitHub and types LIVE; never on a push.
+# Until the move (claude/FIREBASE_HOSTING_MOVE_DEC25.md) customers use GitHub Pages, so this
+# address has no users yet.
+name: firebase hosting (live, manual)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type LIVE to publish the current main branch to diamond-athletics.web.app"
+        required: true
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.event.inputs.confirm == 'LIVE'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIAMOND_ATHLETICS }}
+          projectId: diamond-athletics
+          channelId: live
