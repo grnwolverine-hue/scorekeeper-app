@@ -29,7 +29,71 @@ function gameIndex(type, data) {
     (data.lbRounds || []).forEach((r) => (r.games || []).forEach(add));
     add(data.grandFinal);
   }
+  if (type === "tripleElim") {
+    ["wbRounds", "lbRounds", "lb2Rounds"].forEach((k) => (data[k] || []).forEach((r) => (r.games || []).forEach(add)));
+    (data.finals || []).forEach(add);
+  }
   return games;
+}
+
+// ---------- triple elimination finals (Dec 24) ----------
+// Finals run until someone has 3 losses. F1 = 1-loss champion vs 2-loss champion; F2 = the same two teams, only
+// if the 2-loss champion wins F1. Then the winners-bracket champion (0 losses) plays whoever came through, GF1 and
+// GF2-GF4 only as needed. The finals' slots are fixed (see generateTripleElim); this says which games are played.
+// winnerOf(id) -> "A" | "B" | null for a finals game.
+// Returns { games: [{ id, label, a, b, status: "on" | "if" | "off" }], champion: slot | null }, where a / b are
+// slots ({ winnerOf } / { from }) of the bracket, resolved by the caller. "if" = may still be needed.
+export function tripleFinals(data, winnerOf) {
+  const [f1, f2, ...gf] = data.finals;
+  const L1 = f1.teamA, L2 = f1.teamB, W = data.wbChampion, S = gf[0].teamB;
+  const games = [];
+  let survivor = null, survLosses = 0;
+  games.push({ id: f1.id, label: f1.label, a: L1, b: L2, status: "on" });
+  const r1 = winnerOf(f1.id);
+  if (r1 === "A") { survivor = L1; survLosses = 1; games.push({ id: f2.id, label: f2.label, a: L1, b: L2, status: "off" }); }
+  else if (r1 === "B") {
+    games.push({ id: f2.id, label: f2.label, a: L1, b: L2, status: "on" });
+    const r2 = winnerOf(f2.id);
+    if (r2) { survivor = r2 === "A" ? L1 : L2; survLosses = 2; }
+  } else games.push({ id: f2.id, label: f2.label, a: L1, b: L2, status: "if" });
+  // Championship series: W (0 losses) vs the survivor; stops when a team reaches 3 losses.
+  let wl = 0, sl = survLosses, champion = null, pendingAt = -1;
+  const slEff = () => (survivor ? sl : r1 === "B" ? 2 : 1); // unknown survivor: plan for the longest series
+  gf.forEach((g, i) => {
+    const side = { a: W, b: S };
+    if (champion) return games.push({ id: g.id, label: g.label, ...side, status: "off" });
+    if (pendingAt >= 0 || !survivor) {
+      if (pendingAt < 0) pendingAt = i;
+      const left = (3 - slEff()) + (3 - wl) - 1; // most games the series can still take, from pendingAt
+      const k = i - pendingAt;
+      return games.push({ id: g.id, label: g.label, ...side, status: k === 0 ? "on" : k < left ? "if" : "off" });
+    }
+    games.push({ id: g.id, label: g.label, ...side, status: "on" });
+    const r = winnerOf(g.id);
+    if (!r) { pendingAt = i; return; }
+    if (r === "A") sl++; else wl++;
+    if (sl >= 3) champion = W;
+    else if (wl >= 3) champion = survivor;
+  });
+  return { games, champion };
+}
+
+const resultWinner = (results) => (id) => {
+  const r = results && results[id];
+  return r && (r.winner === "A" || r.winner === "B") ? r.winner : null;
+};
+// status of one finals game ("on" | "if" | "off"), or null if key isn't a triple-elimination finals game
+export function tripleFinalStatus(type, data, key, results = {}) {
+  if (type !== "tripleElim" || !data || !(data.finals || []).some((f) => f.id === key)) return null;
+  const g = tripleFinals(data, resultWinner(results)).games.find((x) => x.id === key);
+  return g ? g.status : null;
+}
+// "If needed" games: the double-elimination reset, and triple elimination's F2 and GF2-GF4.
+export function isIfNeededGame(type, data, key) {
+  if (!data) return false;
+  if (data.bracketReset && data.bracketReset.id === key) return true;
+  if (type === "tripleElim") return (data.finals || []).some((f) => f.id === key && f.label !== "F1" && f.label !== "GF1");
+  return false;
 }
 
 // The team name in a slot, or null if not decided yet.
@@ -48,6 +112,13 @@ export function resolveTeam(slot, games, results, depth = 0) {
     const m = /^L\((.+)\)$/.exec(slot.from);
     return m ? pick(m[1], false) : null;
   }
+  if (slot.survivorOf) {
+    // triple elimination: F1's winner, or F2's when the 2-loss champion won F1
+    const [f1, f2] = slot.survivorOf;
+    const r = results && results[f1];
+    if (r && r.winner === "A") return pick(f1, true);
+    if (r && r.winner === "B") return pick(f2, true);
+  }
   return null;
 }
 
@@ -58,6 +129,11 @@ export function slotLabel(slot, games, results) {
   if (slot && slot.from) {
     const m = /^L\((.+)\)$/.exec(slot.from);
     return m ? `Loser of ${m[1]}` : String(slot.from);
+  }
+  if (slot && slot.survivorOf) {
+    const [f1, f2] = slot.survivorOf;
+    const r = results && results[f1];
+    return r && r.winner === "B" ? `Winner of ${f2}` : `Winner of ${f1}/${f2}`;
   }
   return "TBD";
 }
@@ -179,6 +255,17 @@ export function allBracketGames(type, data) {
     push(data.grandFinal, "Championship");
     if (data.bracketReset) out.push({ key: data.bracketReset.id, section: "Championship", label: "If needed" });
   }
+  if (type === "tripleElim") {
+    (data.wbRounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `Winners round ${r.round}`)));
+    (data.lbRounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `1-loss round ${r.round}`)));
+    (data.lb2Rounds || []).forEach((r) => (r.games || []).forEach((g) => push(g, `2-loss round ${r.round}`)));
+    (data.finals || []).forEach((f) => {
+      const ifn = isIfNeededGame(type, data, f.id);
+      const section = f.label === "F1" || f.label === "F2" ? "Finals" : "Championship";
+      if (ifn) out.push({ key: f.id, section, label: f.label === "F2" ? `If needed (only if the 2-loss team wins ${data.finals[0].id})` : "If needed" });
+      else push(f, section);
+    });
+  }
   const n = (k) => Number(String(k).replace(/\D/g, "")) || 0;
   return out.sort((a, b) => n(a.key) - n(b.key));
 }
@@ -196,7 +283,14 @@ export function gameSides(type, data, key, results = {}) {
   if (!g && data.bracketReset && data.bracketReset.id === key && data.grandFinal) g = { id: key, teamA: data.grandFinal.teamA, teamB: data.grandFinal.teamB };
   if (!g) return null;
   const a = resolveTeam(g.teamA, games, results), b = resolveTeam(g.teamB, games, results);
-  return { kind: "elim", first: a, second: b, firstLabel: slotLabel(g.teamA, games, results), secondLabel: slotLabel(g.teamB, games, results), ready: !!(a && b) };
+  const out = { kind: "elim", first: a, second: b, firstLabel: slotLabel(g.teamA, games, results), secondLabel: slotLabel(g.teamB, games, results), ready: !!(a && b) };
+  // triple elimination finals: an if-needed game is only ready once it's needed (status "on")
+  const st = tripleFinalStatus(type, data, key, results);
+  if (st) {
+    out.status = st;
+    if (st !== "on") out.ready = false;
+  }
+  return out;
 }
 
 // Score → stored result doc (without who reported it). Elimination needs a winner, so a tie returns null.
@@ -258,10 +352,17 @@ function feedersOf(type, data, list) {
       if (s && s.winnerOf) src.push({ k: s.winnerOf, win: true });
       const m = s && s.from && /^L\((.+)\)$/.exec(s.from);
       if (m) src.push({ k: m[1], win: false });
+      if (s && s.survivorOf) s.survivorOf.forEach((k) => src.push({ k, win: true }));
     });
     dep[x.key] = src;
   });
   if (data.bracketReset && data.grandFinal) dep[data.bracketReset.id] = [{ k: data.grandFinal.id, win: true }];
+  // Triple elimination: times are planned for the longest finals (every if-needed game gets a slot, like the
+  // double-elimination reset). F2 follows F1 with the same teams; each championship game follows the one before.
+  if (type === "tripleElim") {
+    const f = data.finals || [];
+    for (let i = 1; i < f.length; i++) if (f[i].label !== "GF1") dep[f[i].id] = [{ k: f[i - 1].id, win: true }];
+  }
   return dep;
 }
 
@@ -470,6 +571,38 @@ export function placings(data, games, results) {
   return rows;
 }
 
+// Triple elimination: 1st and 2nd from the championship series, 3rd = the team knocked out in F1/F2, then the
+// 2-loss bracket's losers, last round to first (every loss there is a team's 3rd).
+export function placingsTriple(data, games, results) {
+  const rows = [];
+  const fin = data.finals || [];
+  if (fin.length < 3) return rows;
+  const st = tripleFinals(data, resultWinner(results));
+  const W = resolveTeam(data.wbChampion, games, results);
+  const S = resolveTeam(fin[2].teamB, games, results);
+  const champ = st.champion ? resolveTeam(st.champion, games, results) : null;
+  const second = champ ? (champ === W ? S : W) : null;
+  rows.push({ place: "1st", team: champ, pending: "Series winner" });
+  rows.push({ place: "2nd", team: second, pending: "Series loser" });
+  const [f1, f2] = fin;
+  const r1 = results[f1.id], r2 = results[f2.id];
+  const loserOf = (g, r) => (r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null);
+  let third = null;
+  if (r1 && r1.winner === "A") third = loserOf(f1, r1);
+  else if (r1 && r1.winner === "B") third = loserOf(f2, r2);
+  rows.push({ place: "3rd", team: third, pending: r1 && r1.winner === "B" ? `Loser of ${f2.id}` : `Loser of ${f1.id}/${f2.id}` });
+  const lay = layoutSection(data.lb2Rounds || []);
+  const byCol = {};
+  lay.items.forEach((it) => (byCol[it.col] = byCol[it.col] || []).push(it.game));
+  let next = 4;
+  Object.keys(byCol).map(Number).sort((a, b) => b - a).forEach((c) => {
+    const list = byCol[c].slice().sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    placeGroup(rows, list, next, (g) => loserOf(g, results[g.id]), data.seeds, (g) => gameSides("tripleElim", data, g.id, results));
+    next += list.length;
+  });
+  return rows;
+}
+
 // ---------- SVG ----------
 
 // Seed numbers (1 = top seed), so umpires can tell who is the higher seed. Set by buildBracketSVG from data.seeds.
@@ -639,7 +772,7 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
   return { svg: s, height: y - y0 };
 }
 
-const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double elimination", roundRobin: "Round robin", roundRobinPools: "Round robin (pools)" };
+const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double elimination", tripleElim: "Triple elimination", roundRobin: "Round robin", roundRobinPools: "Round robin (pools)" };
 
 /**
  * Build the bracket image.
@@ -756,6 +889,51 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       }
     }
 
+  } else if (type === "tripleElim") {
+    // Winners, 1-loss and 2-loss brackets stacked; the finals in a column on the right, placings under them.
+    const y0 = PAD + headerH;
+    const rn = (i) => `Round ${i + 1}`;
+    const wb = elimSection("WINNERS BRACKET", data.wbRounds, rn, games, results, C, PAD, y0);
+    const l1Y = y0 + wb.height + 46;
+    const l1 = elimSection("1-LOSS BRACKET", data.lbRounds, rn, games, results, C, PAD, l1Y);
+    let bottom = l1Y + l1.height;
+    let cols = Math.max(wb.cols, l1.cols);
+    body = wb.svg + l1.svg;
+    if ((data.lb2Rounds || []).some((r) => (r.games || []).length)) {
+      const l2Y = bottom + 46;
+      const l2 = elimSection("2-LOSS BRACKET", data.lb2Rounds, rn, games, results, C, PAD, l2Y);
+      body += l2.svg;
+      bottom = l2Y + l2.height;
+      cols = Math.max(cols, l2.cols);
+    }
+    const fx = PAD + cols * (BOX_W + COL_GAP);
+    const st = tripleFinals(data, resultWinner(results));
+    const f1id = (data.finals[0] || {}).id;
+    const heads = {
+      F1: ["Final 1", "1-loss champion vs 2-loss champion"],
+      F2: ["Final 2 · if needed", `Only if the 2-loss team wins ${f1id}`],
+      GF1: ["Championship", "Winners-bracket champion vs the finals winner"],
+      GF2: ["Championship · if needed", "Played until a team has 3 losses"],
+      GF3: ["Championship · if needed", "Played until a team has 3 losses"],
+      GF4: ["Championship · if needed", "Played until a team has 3 losses"],
+    };
+    body += `<text x="${fx}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">FINALS</text>`;
+    body += `<text x="${fx}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">Out after 3 losses</text>`;
+    let fy = y0 + 92;
+    (data.finals || []).forEach((f) => {
+      const s2 = (st.games.find((x) => x.id === f.id) || {}).status || "if";
+      const [hd, sub] = heads[f.label] || [f.label, ""];
+      const off = s2 === "off";
+      body += `<text x="${fx}" y="${fy - 34}" font-family="${FONT}" font-size="12" font-weight="700" fill="${off ? C.chalkDim : headCol(C)}">${esc(off ? hd.replace(" · if needed", "") + " · not needed" : hd)}</text>`;
+      if (!off && s2 === "if") body += `<text x="${fx}" y="${fy - 20}" font-family="${FONT}" font-size="10.5" fill="${C.chalkDim}">${esc(clip(sub, 40))}</text>`;
+      const box = gameBox(fx, fy, f, games, results, C);
+      body += off ? `<g opacity="0.35">${box}</g>` : box;
+      fy += BOX_H + 66;
+    });
+    const pb = placingsBox(placingsTriple(data, games, results), fx, fy - 30, C);
+    body += pb.svg;
+    w = fx + BOX_W - PAD;
+    h = Math.max(bottom, pb.bottom) - y0;
   } else if (type === "roundRobin") {
     const all = rrGamesWithKeys(type, data);
     const teams = data.seeds || [...new Set(all.flatMap((g) => [g.home, g.away]))];
@@ -872,8 +1050,8 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
         const sep = sides && sides.kind === "rr" ? "@" : "vs";
         let score = "";
         if (r) score = sides && sides.kind === "rr" ? `${r.scoreAway ?? ""}–${r.scoreHome ?? ""}` : `${r.scoreA ?? (r.winner === "A" ? "W" : "L")}–${r.scoreB ?? (r.winner === "B" ? "W" : "L")}`;
-        const ifNeeded = g.stage.data.bracketReset && g.stage.data.bracketReset.id === g.key;
-        if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">if needed</text>`;
+        const ifNeeded = isIfNeededGame(g.stage.type, g.stage.data, g.key) && (sides ? sides.status !== "on" : true) && !r;
+        if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">${sides && sides.status === "off" ? "not needed" : "if needed"}</text>`;
         body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
         if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;
         const um = umpMap[g.key];
@@ -957,6 +1135,14 @@ export function computeUmps(type, data, sched, results = {}, umps = {}, entries 
           if (rr) return team && [x.home, x.away].includes(team);
           // the if-needed game is the same two teams as the championship
           if (data.bracketReset && x.key === data.bracketReset.id && data.grandFinal && prev.key === data.grandFinal.id) return true;
+          // triple elimination finals: F2 and each extra championship game are the same two teams again,
+          // and whoever comes through F1/F2 plays GF1
+          if (type === "tripleElim" && data.finals) {
+            const fi = data.finals.findIndex((f) => f.id === prev.key), xf = data.finals.find((f) => f.id === x.key);
+            const xi = data.finals.indexOf(xf);
+            if (fi >= 0 && xi === fi + 1 && xf.label !== "GF1") return true;
+            if (fi >= 0 && fi <= 1 && xf && xf.label === "GF1" && slotKind === "win") return true;
+          }
           const xg = games[x.key] || (data.bracketReset && data.bracketReset.id === x.key ? data.grandFinal : null);
           if (!xg) return false;
           return [xg.teamA, xg.teamB].some((s) => {

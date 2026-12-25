@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { generateRoundRobin, splitIntoPools, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./brackets.mjs";
+import { generateRoundRobin, splitIntoPools, generatePooledRoundRobin, generateSingleElim, generateDoubleElim, generateTripleElim } from "./brackets.mjs";
+import { tripleFinals } from "./bracket-image.mjs";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok -", name); };
@@ -89,6 +90,82 @@ t("double elim: playable for 3 to 32 teams, everyone but the champion loses twic
       // When the losers-bracket champion wins the grand final, both finalists have one loss until the reset game.
       const lbChampWon = losses[champ] === 1;
       assert.ok(twice.length === 0 || (lbChampWon && twice.length === 1 && losses[twice[0]] === 1), `n=${n} losses ${JSON.stringify(losses)}`);
+    }
+  }
+});
+
+t("triple elim: 3 to 16 teams, playable, everyone but the champion loses 3 times, finals stop at 3 losses", () => {
+  for (let n = 3; n <= 16; n++) {
+    const te = generateTripleElim(names(n));
+    const games = [...te.wbRounds, ...te.lbRounds, ...te.lb2Rounds].flatMap((r) => r.games);
+    assert.equal(games.length, 3 * n - 6, `n=${n} bracket games before the finals (WB n-1, 1-loss n-2, 2-loss n-3)`);
+    assert.equal(te.lb2Rounds.flatMap((r) => r.games).length, n - 3, `n=${n} 2-loss games`);
+    const ids = [...games.map((g) => num(g.id)), ...te.finals.map((f) => num(f.id))].sort((a, b) => a - b);
+    assert.deepEqual(ids, ids.map((_, i) => i + 1), `n=${n} numbering G1..`);
+    for (let s = 1; s <= 60; s++) {
+      const rand = rng(s * 1000 + n);
+      const { winners, losses } = playOut(games, rand);
+      const lost = { ...losses };
+      const who = (slot) => (typeof slot === "string" ? slot : slot.winnerOf ? winners[slot.winnerOf] : null);
+      const loserOf = {};
+      games.forEach((g) => { const a = typeof g.teamA === "string" ? g.teamA : g.teamA.winnerOf ? winners[g.teamA.winnerOf] : loserOf[g.teamA.from.slice(2, -1)]; const b = typeof g.teamB === "string" ? g.teamB : g.teamB.winnerOf ? winners[g.teamB.winnerOf] : loserOf[g.teamB.from.slice(2, -1)]; loserOf[g.id] = winners[g.id] === a ? b : a; });
+      const fr = {};
+      const fwin = {};
+      const resolve = (slot) =>
+        typeof slot === "string" ? slot
+        : slot.survivorOf ? (fr[slot.survivorOf[0]] === "A" ? fwin[slot.survivorOf[0]] : fwin[slot.survivorOf[1]])
+        : slot.winnerOf ? winners[slot.winnerOf] || fwin[slot.winnerOf]
+        : loserOf[slot.from.slice(2, -1)];
+      // play the finals through tripleFinals
+      let played = 0, state;
+      for (let guard = 0; guard < 10; guard++) {
+        state = tripleFinals(te, (id) => fr[id] || null);
+        const next = state.games.find((g) => g.status === "on" && !fr[g.id]);
+        if (!next) break;
+        const a = resolve(next.a), b = resolve(next.b);
+        assert.ok(a && b && a !== b, `n=${n} finals ${next.label} has two teams`);
+        const w = rand() < 0.5 ? "A" : "B";
+        fr[next.id] = w;
+        fwin[next.id] = w === "A" ? a : b;
+        lost[w === "A" ? b : a] = (lost[w === "A" ? b : a] || 0) + 1;
+        played++;
+      }
+      assert.ok(state.champion, `n=${n} has a champion`);
+      state.games.forEach((g) => { const f = te.finals.find((x) => x.id === g.id); assert.deepEqual([g.a, g.b], [f.teamA, f.teamB], "finals sides are the stored slots"); });
+      const champ = resolve(state.champion);
+      for (const x of names(n)) {
+        if (x === champ) assert.ok((lost[x] || 0) < 3, `n=${n} champion ${x} has ${lost[x]} losses`);
+        else assert.equal(lost[x], 3, `n=${n} ${x} should have 3 losses`);
+      }
+      const total = games.length + played;
+      assert.equal(total, 3 * (n - 1) + (lost[champ] || 0), `n=${n} game count`);
+      assert.ok(state.games.every((g) => g.status !== "if"), "nothing left as if-needed once decided");
+    }
+  }
+  assert.throws(() => generateTripleElim(names(17)), /3 to 16/);
+  // before any finals results: F1 on, F2 maybe, GF1 on, GF2-GF4 maybe
+  const te8 = generateTripleElim(names(8));
+  assert.deepEqual(tripleFinals(te8, () => null).games.map((g) => g.status), ["on", "if", "on", "if", "if", "if"]);
+  // 1-loss champion wins F1: F2 off, series can take at most 4 games
+  assert.deepEqual(tripleFinals(te8, (id) => (id === te8.finals[0].id ? "A" : null)).games.map((g) => g.status), ["on", "off", "on", "if", "if", "if"]);
+});
+
+t("triple elim: from 6 teams up, no straight rematch in the 2-loss bracket", () => {
+  for (let n = 6; n <= 16; n++) {
+    const te = generateTripleElim(names(n));
+    const side2 = new Set(te.lb2Rounds.flatMap((r) => r.games.map((g) => g.id)));
+    const games = [...te.wbRounds, ...te.lbRounds, ...te.lb2Rounds].flatMap((r) => r.games).sort((a, b) => num(a.id) - num(b.id));
+    for (let s = 1; s <= 200; s++) {
+      const rand = rng(s * 77 + n);
+      const win = {}, lose = {}, last = {};
+      const who = (sl) => (typeof sl === "string" ? sl : sl.winnerOf ? win[sl.winnerOf] : lose[sl.from.slice(2, -1)]);
+      games.forEach((g) => {
+        const a = who(g.teamA), b = who(g.teamB);
+        if (side2.has(g.id)) assert.ok(last[a] !== b && last[b] !== a, `n=${n} ${g.id}: ${a} and ${b} just played each other`);
+        const w = rand() < 0.5 ? a : b;
+        win[g.id] = w; lose[g.id] = w === a ? b : a;
+        last[a] = b; last[b] = a;
+      });
     }
   }
 });

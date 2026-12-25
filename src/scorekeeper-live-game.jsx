@@ -45,7 +45,7 @@ import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
-import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim } from "./lib/brackets.mjs";
+import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim, generateTripleElim, TRIPLE_MIN, TRIPLE_MAX } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
 import { themeVarStyle } from "./lib/theme.mjs";
@@ -8793,7 +8793,11 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
       }
     } else {
       bracketType = elimFormat;
-      bracketData = elimFormat === "singleElim" ? generateSingleElim(names) : generateDoubleElim(names);
+      if (elimFormat === "tripleElim" && (names.length < TRIPLE_MIN || names.length > TRIPLE_MAX)) {
+        setError(`Triple elimination works for ${TRIPLE_MIN} to ${TRIPLE_MAX} teams. This one has ${names.length}.`);
+        return;
+      }
+      bracketData = elimFormat === "singleElim" ? generateSingleElim(names) : elimFormat === "tripleElim" ? generateTripleElim(names) : generateDoubleElim(names);
       if (!bracketData.seeds) bracketData.seeds = [...names];
     }
     // scores belong to the old draw of THIS stage: warn, then clear them (game times stay on the game keys)
@@ -9306,8 +9310,9 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                   <div className="mt-2">
                     <div className="flex gap-2 mb-2">
                       {[
-                        ["singleElim", "Single elimination"],
-                        ["doubleElim", "Double elimination"],
+                        ["singleElim", "Single"],
+                        ["doubleElim", "Double"],
+                        ["tripleElim", "Triple"],
                       ].map(([k, label]) => (
                         <button
                           key={k}
@@ -9318,6 +9323,13 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                           {label}
                         </button>
                       ))}
+                    </div>
+                    <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-xs mb-2">
+                      {elimFormat === "singleElim"
+                        ? "Single elimination: out after 1 loss."
+                        : elimFormat === "tripleElim"
+                          ? `Triple elimination: out after 3 losses (${TRIPLE_MIN} to ${TRIPLE_MAX} teams). Every team plays at least 3 games.`
+                          : "Double elimination: out after 2 losses."}
                     </div>
                     <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
                       {rrSeeds
@@ -9987,6 +9999,7 @@ function fmtSlot(x) {
     const m = /^L\((.+)\)$/.exec(x.from);
     return m ? `Loser of ${m[1]}` : x.from;
   }
+  if (x.survivorOf) return `Winner of ${x.survivorOf.join(" (or ")})`;
   return "TBD";
 }
 
@@ -10194,6 +10207,51 @@ function TournamentBracketView({ type, data }) {
                   <BracketGameRow key={g.id} id={g.id} a={fmtSlot(g.teamA)} b={fmtSlot(g.teamB)} />
                 ))}
               </div>
+            ))}
+          </div>
+        </Card>
+      </>
+    );
+  }
+  if (type === "tripleElim") {
+    const section = (title, note, rounds, lastName, roundName) => (
+      <Card>
+        <Eyebrow>{title}</Eyebrow>
+        {note && (
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+            {note}
+          </div>
+        )}
+        <div className="flex flex-col gap-2 mt-2">
+          {rounds.map((round, i) => (
+            <div key={i}>
+              {rounds.length > 1 && <BracketRoundTitle>{i === rounds.length - 1 ? lastName : `${roundName} ${i + 1}`}</BracketRoundTitle>}
+              {round.games.map((g) => (
+                <BracketGameRow key={g.id} id={g.id} a={fmtSlot(g.teamA)} b={fmtSlot(g.teamB)} />
+              ))}
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+    const [f1, f2, ...gf] = data.finals || [];
+    return (
+      <>
+        <BracketSeedsCard seeds={data.seeds} />
+        {section("Winners Bracket", null, data.wbRounds, "Winners final", "Winners round")}
+        {section("1-Loss Bracket", "Every winners-bracket loser drops in here.", data.lbRounds, "1-loss final", "1-loss round")}
+        {(data.lb2Rounds || []).length > 0 && section("2-Loss Bracket", "Every 1-loss-bracket loser drops in here. A loss here is a team's third: it's out.", data.lb2Rounds, "2-loss final", "2-loss round")}
+        <Card>
+          <Eyebrow>Finals</Eyebrow>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
+            Played until a team has 3 losses.
+          </div>
+          <div className="mt-2">
+            {f1 && <BracketGameRow id={f1.id} a={fmtSlot(f1.teamA)} b={fmtSlot(f1.teamB)} />}
+            {f2 && <BracketGameRow id={f2.id} text={`If needed: same two teams again, only if the 2-loss team wins ${f1.id}`} />}
+            {gf[0] && <BracketGameRow id={gf[0].id} a={fmtSlot(gf[0].teamA)} b={fmtSlot(gf[0].teamB)} />}
+            {gf.slice(1).map((g) => (
+              <BracketGameRow key={g.id} id={g.id} text="If needed: same two teams again, until one has 3 losses" />
             ))}
           </div>
         </Card>

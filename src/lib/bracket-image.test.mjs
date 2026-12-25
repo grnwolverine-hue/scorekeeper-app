@@ -382,3 +382,103 @@ test("second colour: headings, standings stripe and two-tone rule; none = today'
   assert.match(de, /fill="#FFC72C">WINNERS BRACKET</);
   assert.match(de, /fill="#FFC72C">Championship</);
 });
+
+// ---------- triple elimination (Dec 24) ----------
+import { generateTripleElim } from "./brackets.mjs";
+import { placingsTriple, tripleFinalStatus, isIfNeededGame } from "./bracket-image.mjs";
+const tIndex = (d) => {
+  const g = {};
+  [...d.wbRounds, ...d.lbRounds, ...d.lb2Rounds].forEach((r) => r.games.forEach((x) => (g[x.id] = x)));
+  d.finals.forEach((x) => (g[x.id] = x));
+  return g;
+};
+// plays every ready game in number order; pick(sides) -> "A" | "B"
+const playTriple = (d, pick) => {
+  const res = {};
+  for (let k = 0; k < 200; k++) {
+    const open = allBracketGames("tripleElim", d).map((g) => g.key).filter((key) => !res[key] && gameSides("tripleElim", d, key, res).ready);
+    if (!open.length) break;
+    const key = open.sort((a, b) => +a.slice(1) - +b.slice(1))[0];
+    res[key] = { winner: pick(gameSides("tripleElim", d, key, res), key) };
+  }
+  return res;
+};
+
+test("triple elim: every size 3-16 draws, lists every game, and plays out to a full set of placings", () => {
+  for (let n = 3; n <= 16; n++) {
+    const d = generateTripleElim(T(n));
+    d.seeds = T(n);
+    const ids = Object.keys(tIndex(d));
+    const { svg } = buildBracketSVG({ type: "tripleElim", data: d, colors: C, title: "X" });
+    for (const id of ids) assert.ok(svg.includes(`>${id}<`), `${n}: ${id} missing`);
+    assert.ok(!/NaN|undefined/.test(svg), `${n}: bad value in SVG`);
+    assert.deepEqual(allBracketGames("tripleElim", d).map((g) => g.key).sort(), ids.sort());
+    assert.equal(placingsTriple(d, tIndex(d), {}).length, n, `${n}: placings rows before any results`);
+    for (const better of [true, false]) {
+      // better = the higher seed always wins; otherwise the lower seed always wins
+      const res = playTriple(d, (s) => ((T(n).indexOf(s.first) < T(n).indexOf(s.second)) === better ? "A" : "B"));
+      const rows = placingsTriple(d, tIndex(d), res);
+      assert.equal(rows.length, n);
+      assert.ok(rows.every((r) => r.team), `${n}: every place filled (${rows.filter((r) => !r.team).map((r) => r.place)})`);
+      assert.equal(new Set(rows.map((r) => r.team)).size, n, `${n}: each team placed once`);
+      if (better) assert.equal(rows[0].team, "Team 1");
+      const played = Object.keys(res).length;
+      assert.ok(played >= 3 * (n - 1) && played <= 3 * (n - 1) + 2, `${n}: ${played} games`);
+      const draw = buildBracketSVG({ type: "tripleElim", data: d, results: res, colors: C, title: "X" }).svg;
+      assert.ok(!/NaN|undefined/.test(draw));
+    }
+  }
+});
+
+test("triple elim finals: if-needed games only open when needed", () => {
+  const d = generateTripleElim(T(8));
+  const [F1, F2, GF1, GF2, GF3, GF4] = d.finals.map((f) => f.id);
+  assert.ok(!isIfNeededGame("tripleElim", d, F1) && isIfNeededGame("tripleElim", d, F2) && !isIfNeededGame("tripleElim", d, GF1) && isIfNeededGame("tripleElim", d, GF4));
+  // play everything except the finals with the top seed winning
+  const res = playTriple(d, (s, key) => (key === F1 ? null : T(8).indexOf(s.first) < T(8).indexOf(s.second) ? "A" : "B"));
+  Object.keys(res).forEach((k) => d.finals.some((f) => f.id === k) && delete res[k]);
+  assert.equal(gameSides("tripleElim", d, F1, res).ready, true);
+  assert.equal(gameSides("tripleElim", d, F2, res).ready, false);
+  assert.equal(tripleFinalStatus("tripleElim", d, F2, res), "if");
+  // 1-loss champion wins F1: F2 not needed, the survivor (1 loss) can take the series to GF4
+  const r1 = { ...res, [F1]: { winner: "A" } };
+  assert.equal(tripleFinalStatus("tripleElim", d, F2, r1), "off");
+  assert.equal(gameSides("tripleElim", d, GF1, r1).ready, true);
+  assert.equal(gameSides("tripleElim", d, GF2, r1).ready, false);
+  // 2-loss champion wins F1: F2 is on, GF4 can't happen any more
+  const r2 = { ...res, [F1]: { winner: "B" } };
+  assert.equal(gameSides("tripleElim", d, F2, r2).ready, true);
+  assert.equal(tripleFinalStatus("tripleElim", d, GF4, r2), "off");
+  assert.equal(slotLabel(d.finals[2].teamB, tIndex(d), r2), `Winner of ${F2}`);
+  // winners-bracket champion wins GF1 against a 2-loss survivor: done, the rest off
+  const r3 = { ...r2, [F2]: { winner: "B" }, [GF1]: { winner: "A" } };
+  assert.equal(tripleFinalStatus("tripleElim", d, GF2, r3), "off");
+  assert.equal(placingsTriple(d, tIndex(d), r3)[0].team, resolveTeam(d.wbChampion, tIndex(d), r3));
+  // survivor beats the winners-bracket champion in GF1: GF2 is on
+  const r4 = { ...r2, [F2]: { winner: "B" }, [GF1]: { winner: "B" } };
+  assert.equal(gameSides("tripleElim", d, GF2, r4).ready, true);
+});
+
+test("triple elim: auto times keep every game after the games that feed it, finals in order", () => {
+  for (const n of [4, 6, 8, 12, 16]) {
+    const d = generateTripleElim(T(n));
+    const list = allBracketGames("tripleElim", d);
+    const e = {};
+    list.slice(0, 2).forEach((x, i) => (e[x.key] = { when: "2026-12-19T09:00", field: String(i + 1) }));
+    const s = computeSchedule("tripleElim", d, e, 60);
+    const min = (w) => new Date(w + ":00Z").getTime() / 60000;
+    list.forEach((x) => assert.ok(s[x.key] && s[x.key].when, `${n}: ${x.key} has a time`));
+    const ids = d.finals.map((f) => f.id);
+    for (let i = 1; i < ids.length; i++) assert.ok(min(s[ids[i]].when) >= min(s[ids[i - 1]].when) + 60, `${n}: ${ids[i]} after ${ids[i - 1]}`);
+    const g = tIndex(d);
+    for (const x of list) {
+      const game = g[x.key];
+      for (const slot of [game.teamA, game.teamB]) {
+        const src = slot && (slot.winnerOf || (slot.from && slot.from.slice(2, -1)));
+        if (src && s[src]) assert.ok(min(s[x.key].when) >= min(s[src].when) + 60, `${n}: ${x.key} before ${src} ends`);
+      }
+    }
+    const fs = buildFieldScheduleSVG({ type: "tripleElim", data: d, schedule: e, colors: C, title: "X" }).svg;
+    assert.match(fs, /if needed/);
+  }
+});

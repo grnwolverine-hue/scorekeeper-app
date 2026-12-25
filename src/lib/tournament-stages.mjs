@@ -3,7 +3,7 @@
 //
 // Stored on tournaments/{id}:
 //   rrType ("roundRobin" | "roundRobinPools"), rrData, rrGenerations
-//   elimType ("singleElim" | "doubleElim"),    elimData, elimGenerations
+//   elimType ("singleElim" | "doubleElim" | "tripleElim"), elimData, elimGenerations
 //   bracketType / bracketData: a mirror of the playoffs (or the round robin if there are no playoffs yet), so
 //   older code and the live site keep showing something.
 // Game keys never collide between stages (round robin "R1-2" / "Pool A:R1-2", brackets "G1"), so both stages share
@@ -15,7 +15,7 @@ import { rrGamesWithKeys, standings, allBracketGames, gameSides } from "./bracke
 
 export const MAX_GENERATIONS = 3;
 const RR = ["roundRobin", "roundRobinPools"];
-const ELIM = ["singleElim", "doubleElim"];
+const ELIM = ["singleElim", "doubleElim", "tripleElim"];
 export const isRR = (type) => RR.includes(type);
 
 export function stagesOf(t) {

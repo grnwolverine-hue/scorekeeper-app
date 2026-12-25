@@ -380,3 +380,159 @@ function renumberGames(bracket) {
   if (bracket.bracketReset) out.bracketReset = { ...bracket.bracketReset, id: map[bracket.bracketReset.id] };
   return out;
 }
+
+
+// ---------------------------------------------------------------------------------------------------------
+// Triple elimination (Jamie, Dec 24: "true triple knockout", out after the 3rd loss). 3 to 16 teams.
+// - Winners bracket and 1-loss bracket: exactly the double-elimination bracket (same seeding, same losers
+//   bracket rules, same hand-built 9-10 team layout).
+// - 2-loss bracket: every 1-loss-bracket loser drops in, in waves (one per 1-loss round). When survivors
+//   outnumber the new arrivals they play each other first; then survivors play arrivals, best seed against
+//   worst; leftover arrivals play each other and an odd one waits. NOT yet checked against a real triple-
+//   elimination bracket (claude/BIG_TOURNAMENTS_PLAN_DEC24.md).
+// - Finals until someone has 3 losses: F1 = 1-loss champion vs 2-loss champion, F2 only if the 2-loss
+//   champion wins F1 (both then have 2 losses); then the championship series against the winners-bracket
+//   champion (0 losses): GF1, and GF2-GF4 only if needed. tripleFinals() works out which are played.
+// Games = 3 x (teams - 1) + the champion's losses (0-2).
+export const TRIPLE_MIN = 3, TRIPLE_MAX = 16;
+export function generateTripleElim(teamNames) {
+  const n = teamNames.length;
+  if (n < TRIPLE_MIN || n > TRIPLE_MAX) throw new Error(`Triple elimination needs ${TRIPLE_MIN} to ${TRIPLE_MAX} teams.`);
+  const d = generateDoubleElim(teamNames);
+  const all = {};
+  [...d.wbRounds, ...d.lbRounds].forEach((r) => r.games.forEach((g) => (all[g.id] = g)));
+  // Rough strength of whoever comes out of a slot: a seed number (lower = better). A game's winner is the
+  // better of its two sides, its loser the worse.
+  const seedNo = (name) => {
+    const i = teamNames.indexOf(name);
+    return i < 0 ? 99 : i + 1;
+  };
+  const memo = {};
+  const sides = (id) => {
+    if (memo[id]) return memo[id];
+    const g = all[id];
+    const a = slotSeed(g.teamA), b = slotSeed(g.teamB);
+    return (memo[id] = { win: Math.min(a, b), lose: Math.max(a, b) });
+  };
+  function slotSeed(slot) {
+    if (typeof slot === "string") return seedNo(slot);
+    if (slot && slot.winnerOf) return sides(slot.winnerOf).win;
+    if (slot && slot.from) return sides(slot.from.slice(2, -1)).lose;
+    return 99;
+  }
+  let tCounter = 0;
+  const lb2Rounds = [];
+  const game = (a, b, bucket) => {
+    const id = `T${++tCounter}`;
+    const [x, y] = a.seed <= b.seed ? [a, b] : [b, a];
+    bucket.push({ id, teamA: x.source, teamB: y.source });
+    return { source: { winnerOf: id }, seed: x.seed, drop: null };
+  };
+  // No straight rematch: a team that dropped from 1-loss game G and hasn't played since never meets the loser of
+  // a later 1-loss game H that the winner of G went on to (that loser could be the team that just beat it).
+  const ledTo = (g, h) => {
+    const x = all[h];
+    return !!x && [x.teamA, x.teamB].some((sl) => sl && sl.winnerOf && (sl.winnerOf === g || ledTo(g, sl.winnerOf)));
+  };
+  const clash = (p, q) => !!(p.drop && q.drop) && (ledTo(p.drop, q.drop) || ledTo(q.drop, p.drop));
+  // take the worst-seeded entry of list that doesn't clash with p (the worst one if they all do)
+  const pickFor = (p, list) => {
+    for (let i = list.length - 1; i >= 0; i--) if (!clash(p, list[i])) return list.splice(i, 1)[0];
+    return list.pop();
+  };
+  const consolidate = (waiting) => {
+    const bucket = [];
+    const w = [...waiting].sort((p, q) => p.seed - q.seed);
+    const out = [];
+    while (w.length >= 2) {
+      const p = w.shift();
+      out.push(game(p, pickFor(p, w), bucket));
+    }
+    out.push(...w);
+    lb2Rounds.push({ round: lb2Rounds.length + 1, games: bucket });
+    return out;
+  };
+  // Waves follow when each 1-loss game can be played (after the 1-loss games that feed it), not the stored round:
+  // the hand-built 9- and 10-team brackets keep every game in "round 1".
+  const lbIds = new Set(d.lbRounds.flatMap((r) => r.games.map((g) => g.id)));
+  const colOf = {};
+  const lbCol = (g, ri) => {
+    if (colOf[g.id] != null) return colOf[g.id];
+    const feeds = [g.teamA, g.teamB].filter((x) => x && x.winnerOf && lbIds.has(x.winnerOf)).map((x) => all[x.winnerOf]);
+    return (colOf[g.id] = Math.max(ri, ...feeds.map((f) => 1 + lbCol(f, 0))));
+  };
+  const waves = [];
+  d.lbRounds.forEach((r, ri) => r.games.forEach((g) => (waves[lbCol(g, ri)] = waves[lbCol(g, ri)] || []).push(g)));
+  let waiting = [];
+  waves.filter(Boolean).forEach((games) => {
+    const pool = games.map((g) => ({ source: { from: `L(${g.id})` }, seed: sides(g.id).lose, drop: g.id })).sort((p, q) => p.seed - q.seed);
+    while (waiting.length > pool.length && waiting.length >= 2) waiting = consolidate(waiting);
+    const bucket = [];
+    const next = [];
+    const surv = [...waiting].sort((p, q) => p.seed - q.seed);
+    while (surv.length && pool.length) {
+      const p = surv.shift();
+      next.push(game(p, pickFor(p, pool), bucket));
+    }
+    while (pool.length >= 2) {
+      const p = pool.shift();
+      next.push(game(p, pickFor(p, pool), bucket));
+    }
+    next.push(...surv, ...pool);
+    if (bucket.length) lb2Rounds.push({ round: lb2Rounds.length + 1, games: bucket });
+    waiting = next;
+  });
+  while (waiting.length > 1) waiting = consolidate(waiting);
+  const wbChampion = d.grandFinal.teamA;
+  const lbChampion = d.grandFinal.teamB;
+  const lb2Champion = waiting[0].source;
+  // Every finals game has fixed slots: F1 and F2 are the same two teams; GF1-GF4 are the winners-bracket
+  // champion against whoever comes through F1/F2 ({ survivorOf: [F1, F2] }: F1's winner, or F2's if it was played).
+  const surv = { survivorOf: ["F1", "F2"] };
+  const finals = [
+    { id: "F1", teamA: lbChampion, teamB: lb2Champion, note: "1-loss champion vs 2-loss champion" },
+    { id: "F2", teamA: lbChampion, teamB: lb2Champion, note: "Only if the 2-loss champion wins F1" },
+    { id: "GF1", teamA: wbChampion, teamB: surv, note: "Championship" },
+    { id: "GF2", teamA: wbChampion, teamB: surv, note: "Only if needed" },
+    { id: "GF3", teamA: wbChampion, teamB: surv, note: "Only if needed" },
+    { id: "GF4", teamA: wbChampion, teamB: surv, note: "Only if needed" },
+  ];
+  // Renumber everything G1.. in playable order (winners, then 1-loss, then 2-loss at the same depth), finals last.
+  const groups = [["wbRounds", 0, d.wbRounds], ["lbRounds", 1, d.lbRounds], ["lb2Rounds", 2, lb2Rounds]];
+  const list = [];
+  groups.forEach(([, side, rounds]) => rounds.forEach((r, ri) => r.games.forEach((g, gi) => list.push({ g, side, ri, gi }))));
+  const byId = Object.fromEntries(list.map((x) => [x.g.id, x]));
+  const refOf = (slot) => (slot && slot.winnerOf) || (slot && slot.from && slot.from.slice(2, -1)) || null;
+  const depth = {};
+  const depthOf = (id) => {
+    if (depth[id] !== undefined) return depth[id];
+    const { g } = byId[id];
+    const deps = [refOf(g.teamA), refOf(g.teamB)].filter((x) => x && byId[x]);
+    return (depth[id] = deps.length ? 1 + Math.max(...deps.map(depthOf)) : 0);
+  };
+  list.sort((x, y) => depthOf(x.g.id) - depthOf(y.g.id) || x.side - y.side || x.ri - y.ri || x.gi - y.gi);
+  const map = {};
+  list.forEach((x, i) => (map[x.g.id] = `G${i + 1}`));
+  finals.forEach((f, i) => (map[f.id] = `G${list.length + i + 1}`));
+  const fix = (slot) => {
+    if (!slot || typeof slot === "string") return slot;
+    if (slot.survivorOf) return { survivorOf: slot.survivorOf.map((x) => map[x]) };
+    if (slot.winnerOf) return { winnerOf: map[slot.winnerOf] };
+    if (slot.from) return { from: `L(${map[slot.from.slice(2, -1)]})` };
+    return slot;
+  };
+  const fixGame = (g) => ({ ...g, id: map[g.id], teamA: fix(g.teamA), teamB: fix(g.teamB) });
+  const out = {
+    bracketSize: d.bracketSize,
+    wbRounds: d.wbRounds.map((r) => ({ ...r, games: r.games.map(fixGame) })),
+    lbRounds: d.lbRounds.map((r) => ({ ...r, games: r.games.map(fixGame) })),
+    lb2Rounds: lb2Rounds.map((r) => ({ ...r, games: r.games.map(fixGame) })),
+    finals: finals.map((f) => ({ ...f, id: map[f.id], label: f.id, teamA: fix(f.teamA), teamB: fix(f.teamB) })),
+    wbChampion: fix(wbChampion),
+    seeds: [...teamNames],
+  };
+  out.finals[1].note = `Only if the 2-loss champion wins ${out.finals[0].id}`;
+  return out;
+}
+
+// Which finals games get played: tripleFinals() in bracket-image.mjs (kept there so the push function's copy has it).
