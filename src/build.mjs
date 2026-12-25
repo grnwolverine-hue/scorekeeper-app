@@ -16,7 +16,7 @@ for (const [name, h] of Object.entries(heads)) {
     entryPoints: [`entry-${name}.jsx`], bundle: true, minify: true, write: false, format: "iife",
     jsx: "automatic", loader: { ".js": "jsx", ".jsx": "jsx" },
     // __SKINS__ (Dec 20): skins are a free preview on staging only. Live hides them until checkout and ownership exist.
-    define: { "process.env.NODE_ENV": '"production"', __SKINS__: variant === "staging" ? "true" : "false" }, legalComments: "inline", logLevel: "warning",
+    define: { "process.env.NODE_ENV": '"production"', __SKINS__: "true" /* skins live on Jamie's go, Dec 24 (was staging only) */ }, legalComments: "inline", logLevel: "warning",
   });
   const js = r.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
   const html = `<!doctype html>
