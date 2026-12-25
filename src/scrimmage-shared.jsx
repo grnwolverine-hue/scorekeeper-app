@@ -1044,7 +1044,11 @@ function wallArc(r, a0, a1) {
   const [x1, y1] = wallPt(r, a0), [x2, y2] = wallPt(r, a1);
   return `M ${f1(x1)},${f1(y1)} A ${r},${r} 0 0 1 ${f1(x2)},${f1(y2)}`;
 }
-const WALL_BAND = wallBand(279, 400, -75, 75);
+// Inner edge at r 275 so the wall meets the field's fence with no gap (the fence is a polyline at r 276).
+const WALL_BAND = wallBand(275, 400, -75, 75);
+// The field's fence line (same points as FieldBackground's `wall`), redrawn in gold on top of the wall's base,
+// plus arcs down the foul sides past the poles (±45.5° to ±75°).
+const WALL_FENCE = "M -97.0,-15.3 L -76.9,-33.9 L -55.0,-50.4 L -31.6,-64.6 L -6.9,-76.5 L 18.9,-85.8 L 45.5,-92.6 L 72.6,-96.6 L 100.0,-98.0 L 127.4,-96.6 L 154.5,-92.6 L 181.1,-85.8 L 206.9,-76.5 L 231.6,-64.6 L 255.0,-50.4 L 276.9,-33.9 L 297.0,-15.3";
 const WALL_SEAMS = (() => {
   const out = [];
   for (let d = -70; d <= 70; d += 7) out.push(d);
@@ -1083,8 +1087,12 @@ function OutfieldWall({ uid, awayName, homeName }) {
         })}
         <rect x="-105" y="-160" width="410" height="400" fill={`url(#wallShade-${uid})`} />
       </g>
-      <path d={wallArc(279.8, -75, 75)} fill="none" stroke="#E2C774" strokeOpacity="0.9" strokeWidth="1.8" />
-      <path d={wallArc(284, -75, 75)} fill="none" stroke="#0B1F19" strokeOpacity="0.6" strokeWidth="2" />
+      {/* One gold line along the base of the wall (Jamie, Dec 24: "should just be gold") */}
+      <g fill="none" stroke="#E2C774" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round">
+        <path d={WALL_FENCE} />
+        <path d={wallArc(275.9, -75, -45.5)} />
+        <path d={wallArc(275.9, 45.5, 75)} />
+      </g>
       {awayName && (
         <text fontFamily="Inter, sans-serif" fontSize="15" fontWeight="800" letterSpacing="1.5" fill="#F2EEE3" dy="5.3">
           <textPath href={`#wallText-${uid}`} startOffset="30%" textAnchor="middle">{name(awayName)}</textPath>
