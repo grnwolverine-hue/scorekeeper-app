@@ -1764,11 +1764,16 @@ function LookPicker({ area: startArea }) {
   const chosenRaw = look.skins[area][mode];
   const chosen = chosenRaw && ownsSkinIn(own, chosenRaw) ? chosenRaw : null; // a preview pick that isn't owned shows as None
   const pick = (id) => setLook((l) => withSkin(l, area, mode, id));
+  // Selected tile (Jamie, Dec 24: the ring was hard to see on busy skins): a thick ring in the text colour with a
+  // page-coloured gap, so it stands out from any pattern, plus a check badge (added on the tile itself).
   const sw = (on) => ({
     width: "100%",
     aspectRatio: "1 / 1",
     borderRadius: 10,
-    border: on ? `3px solid ${C.accent}` : `1px solid ${C.border}`,
+    border: on ? `2px solid ${C.bg}` : `1px solid ${C.border}`,
+    outline: on ? `3px solid ${C.text}` : "none",
+    outlineOffset: 0,
+    boxShadow: on ? `0 0 0 5px ${C.bg}` : "none",
     padding: 0,
     cursor: "pointer",
   });
@@ -1818,7 +1823,7 @@ function LookPicker({ area: startArea }) {
       <button
         onClick={() => pick(null)}
         aria-pressed={!chosen}
-        style={{ background: C.control, color: C.chalk, border: !chosen ? `3px solid ${C.accent}` : `1px solid ${C.border}`, borderRadius: 12, fontFamily: "Inter", minHeight: 44 }}
+        style={{ background: C.control, color: C.chalk, border: !chosen ? `3px solid ${C.text}` : `1px solid ${C.border}`, borderRadius: 12, fontFamily: "Inter", minHeight: 44 }}
         className="w-full text-sm font-semibold mb-3"
       >
         None (plain)
@@ -1853,6 +1858,11 @@ function LookPicker({ area: startArea }) {
                     {!has && (
                       <span style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)", color: "#F2EEE3", display: "flex", alignItems: "center", justifyContent: "center" }}>
                         <LockIcon />
+                      </span>
+                    )}
+                    {has && chosen === k.id && (
+                      <span data-testid="skin-check" aria-hidden="true" style={{ position: "absolute", right: 3, bottom: 3, width: 20, height: 20, borderRadius: 999, background: C.text, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
                       </span>
                     )}
                   </button>
