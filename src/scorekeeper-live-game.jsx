@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Minus, Plus, RotateCcw, Settings, ChevronDown, ChevronUp, Users, Eye, X, Pencil, Home, Link2, FileText, Bell, Calendar, Check } from "lucide-react";
 import { initializeApp } from "firebase/app";
 import {
@@ -46,6 +46,7 @@ import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
 import * as LOC from "./lib/locations/loc-app.mjs";
+import { pickerLocations } from "./lib/schedule-locations.mjs";
 import { generateRoundRobin, generatePooledRoundRobin, generateSingleElim, generateDoubleElim, generateTripleElim, TRIPLE_MIN, TRIPLE_MAX } from "./lib/brackets.mjs";
 import { BracketImageViewer, TournamentBracketButton } from "./bracket-image-viewer.jsx";
 import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.mjs";
@@ -3781,45 +3782,21 @@ function NotificationOptIn({ myUid }) {
 }
 
 function LocationPicker({ value, onChange, sharedLocations, onAddLocation }) {
+  // Dec 25: choices are the approved cities plus places this team already used (lib/schedule-locations.mjs).
+  // A new place is kept with the schedule entry only; nothing is added to a shared list.
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
-  const [newType, setNewType] = useState("city");
   const cities = sharedLocations.filter((l) => l.type === "city");
-  const leagues = sharedLocations.filter((l) => l.type === "league");
+  const used = sharedLocations.filter((l) => l.type !== "city");
 
   if (adding) {
     return (
       <div style={{ background: C.surfaceAlt }} className="rounded-lg p-2 flex flex-col gap-2">
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setNewType("city")}
-            style={{
-              background: newType === "city" ? C.gold : C.bg,
-              color: newType === "city" ? INK_ON_GOLD : C.chalkDim,
-              fontFamily: "Inter",
-            }}
-            className="flex-1 rounded-lg py-1.5 text-[11px] font-semibold"
-          >
-            City
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewType("league")}
-            style={{
-              background: newType === "league" ? C.gold : C.bg,
-              color: newType === "league" ? INK_ON_GOLD : C.chalkDim,
-              fontFamily: "Inter",
-            }}
-            className="flex-1 rounded-lg py-1.5 text-[11px] font-semibold"
-          >
-            League/Tournament
-          </button>
-        </div>
         <input
           value={newLabel}
           onChange={(e) => setNewLabel(e.target.value)}
-          placeholder={newType === "city" ? "e.g. Prince George" : "e.g. August Long Weekend Slam"}
+          placeholder="City, ball park, league or tournament"
+          aria-label="New location"
           style={{ background: C.bg, color: C.chalk, fontFamily: "Inter" }}
           className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
         />
@@ -3827,7 +3804,7 @@ function LocationPicker({ value, onChange, sharedLocations, onAddLocation }) {
           <button
             type="button"
             onClick={async () => {
-              const saved = await onAddLocation(newLabel, newType);
+              const saved = await onAddLocation(newLabel);
               if (saved) onChange(saved);
               setNewLabel("");
               setAdding(false);
@@ -3863,18 +3840,18 @@ function LocationPicker({ value, onChange, sharedLocations, onAddLocation }) {
       <option value="" style={{ background: C.surface }}>
         Location (optional)
       </option>
-      {cities.length > 0 && (
-        <optgroup label="Cities">
-          {cities.map((l) => (
+      {used.length > 0 && (
+        <optgroup label="Used before">
+          {used.map((l) => (
             <option key={l.id} value={l.label} style={{ background: C.surface }}>
               {l.label}
             </option>
           ))}
         </optgroup>
       )}
-      {leagues.length > 0 && (
-        <optgroup label="Leagues &amp; Tournaments">
-          {leagues.map((l) => (
+      {cities.length > 0 && (
+        <optgroup label="Cities">
+          {cities.map((l) => (
             <option key={l.id} value={l.label} style={{ background: C.surface }}>
               {l.label}
             </option>
@@ -11085,39 +11062,6 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authUid]);
 
-  // A shared, growing reference list of cities and leagues/tournaments for
-  // the My Schedule location picker — fetched once, since it's meant to be
-  // the same list for everyone rather than scoped to any one team.
-  const [sharedLocations, setSharedLocations] = useState([]);
-  useEffect(() => {
-    getDocs(collection(db, "locations"))
-      .then((snap) => {
-        setSharedLocations(
-          snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => (a.label || "").localeCompare(b.label || ""))
-        );
-      })
-      .catch((err) => console.error("Loading shared locations failed:", err));
-  }, []);
-
-  async function addSharedLocation(label, type) {
-    const trimmed = label.trim();
-    if (!trimmed) return null;
-    // Reuse an existing entry with the same label + type instead of creating
-    // a near-duplicate every time someone types something that's basically
-    // already there.
-    const existing = sharedLocations.find((l) => l.label.toLowerCase() === trimmed.toLowerCase() && l.type === type);
-    if (existing) return existing.label;
-    const ref = await addDoc(collection(db, "locations"), {
-      label: trimmed,
-      type, // "city" | "league"
-      createdBy: authUser?.uid || null,
-      createdAt: serverTimestamp(),
-    });
-    setSharedLocations((list) => [...list, { id: ref.id, label: trimmed, type }].sort((a, b) => a.label.localeCompare(b.label)));
-    return trimmed;
-  }
   const [showLeagueMode, setShowLeagueMode] = useState(false);
   const [leagueEntryMode, setLeagueEntryMode] = useState(null); // null | "login" | "newManager" | "request"
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false);
@@ -11244,6 +11188,21 @@ export default function App() {
   const [leagueTeamsList, setLeagueTeamsList] = useState([]);
   const [myScheduledGames, setMyScheduledGames] = useState([]);
   const [mySchedule, setMySchedule] = useState([]);
+  // My Schedule location picker (Dec 25): the approved city list (config/locations, loaded once by LOC) plus
+  // places this team has already used on its own schedule. Nothing is downloaded or shared for it any more:
+  // the old "locations" collection was read in full on every app open (lib/schedule-locations.mjs).
+  const [locVersion, setLocVersion] = useState(0);
+  useEffect(() => LOC.subscribe(() => setLocVersion((v) => v + 1)), []);
+  const [typedLocations, setTypedLocations] = useState([]);
+  const sharedLocations = useMemo(() => pickerLocations(LOC.cities(), mySchedule, typedLocations), [locVersion, mySchedule, typedLocations]);
+  async function addSharedLocation(label) {
+    const trimmed = (label || "").trim();
+    if (!trimmed) return null;
+    const existing = sharedLocations.find((l) => l.label.toLowerCase() === trimmed.toLowerCase());
+    if (existing) return existing.label;
+    setTypedLocations((list) => [...list, trimmed]);
+    return trimmed;
+  }
   const [showMyCalendar, setShowMyCalendar] = useState(false);
   const [enforcementEnabled, setEnforcementEnabled] = useState(false);
   const [mySubscriptionTier, setMySubscriptionTier] = useState("basic");
