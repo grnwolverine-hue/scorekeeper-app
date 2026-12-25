@@ -236,15 +236,25 @@ export function makeSprayChartCard(deps) {
                         strokeLinecap: "round",
                         "data-ball": R,
                       }),
-                      J("circle", {
-                        cx: tip.x,
-                        cy: tip.y,
-                        r: isSel ? 8 : 6,
-                        fill: color,
-                        stroke: C.chalk,
-                        strokeWidth: "1.5",
-                        "data-dot": R,
-                      }),
+                      // Outs are a red X with a white edge (Jamie, Dec 20 mockups; built Dec 24); the rest stay dots.
+                      D.c === "out"
+                        ? J(
+                            "g",
+                            { "data-dot": R, strokeLinecap: "round" },
+                            J("line", { x1: tip.x - (isSel ? 7 : 5.5), y1: tip.y - (isSel ? 7 : 5.5), x2: tip.x + (isSel ? 7 : 5.5), y2: tip.y + (isSel ? 7 : 5.5), stroke: "#FFFFFF", strokeWidth: 5 }),
+                            J("line", { x1: tip.x + (isSel ? 7 : 5.5), y1: tip.y - (isSel ? 7 : 5.5), x2: tip.x - (isSel ? 7 : 5.5), y2: tip.y + (isSel ? 7 : 5.5), stroke: "#FFFFFF", strokeWidth: 5 }),
+                            J("line", { x1: tip.x - (isSel ? 7 : 5.5), y1: tip.y - (isSel ? 7 : 5.5), x2: tip.x + (isSel ? 7 : 5.5), y2: tip.y + (isSel ? 7 : 5.5), stroke: color, strokeWidth: 2.6 }),
+                            J("line", { x1: tip.x + (isSel ? 7 : 5.5), y1: tip.y - (isSel ? 7 : 5.5), x2: tip.x - (isSel ? 7 : 5.5), y2: tip.y + (isSel ? 7 : 5.5), stroke: color, strokeWidth: 2.6 })
+                          )
+                        : J("circle", {
+                            cx: tip.x,
+                            cy: tip.y,
+                            r: isSel ? 8 : 6,
+                            fill: color,
+                            stroke: C.chalk,
+                            strokeWidth: "1.5",
+                            "data-dot": R,
+                          }),
                       showAll &&
                         J("circle", {
                           cx: end.x,

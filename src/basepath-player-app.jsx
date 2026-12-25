@@ -22,11 +22,12 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
+import { glyphsForGame } from "./lib/mini-diamond.mjs";
 import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON, SKINS_ON as SKIN_SHOP_ON, setSkinOwnership, ownsSkin as bpOwnsSkin } from "./lib/look.mjs";
 import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
-import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
+import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, MiniDiamonds, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
 import { HOME_PLATE, sprayPointsFor, filterSpray, countByCategory, clampToFrame } from "./spray-logic.mjs";
 import { ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, DIVISION_AVG, FLAG_PA } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
@@ -3227,7 +3228,7 @@ function MyLeagueStats({ authUser }) {
               const full = bpCompleteLine(mine, g.paLedger, rosterPlayerId);
               addLine(careerTotals, full);
               if (gameSeasonId === activeSeasonId) addLine(seasonTotals, full);
-              log.push({ date: g.gameDate, opp: g.opponentName, ...mine });
+              log.push({ date: g.gameDate, opp: g.opponentName, ...mine, abs: glyphsForGame(g, rosterPlayerId) });
             });
         }
         // Player rating: every roster spot this account is linked to (across
@@ -3441,9 +3442,13 @@ function MyLeagueStats({ authUser }) {
                     <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
                       {g.date} vs {g.opp}
                     </span>
-                    <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs">
-                      {g.H}-{g.AB}
-                      {g.RBI ? `, ${g.RBI} RBI` : ""}
+                    <span className="flex items-center gap-2 shrink-0">
+                      {/* Mini diamond per at-bat (Dec 24): games scored since Nov 22 */}
+                      <MiniDiamonds list={g.abs} max={5} />
+                      <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs">
+                        {g.H}-{g.AB}
+                        {g.RBI ? `, ${g.RBI} RBI` : ""}
+                      </span>
                     </span>
                   </div>
                 ))}

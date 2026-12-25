@@ -33,6 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { benchOptions, lineupPayload, readLineupPayload } from "./lib/bench-manager.mjs";
+import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
@@ -1269,15 +1270,24 @@ function SprayChart({ data }) {
                   points outside the frame are pulled to its edge instead of disappearing. */}
               <svg viewBox={`${BOARD_VB.minX} ${BOARD_VB.minY} ${BOARD_VB.w} ${BOARD_VB.h}`} className="w-full" style={{ maxHeight: "52vh" }}>
                 <FieldBackground />
-                {filtered.map((d, i) => (
-                  <circle
-                    key={i}
-                    cx={Math.min(BOARD_VB.minX + BOARD_VB.w - 9, Math.max(BOARD_VB.minX + 9, d.x))}
-                    cy={Math.min(BOARD_VB.minY + BOARD_VB.h - 9, Math.max(BOARD_VB.minY + 9, d.y))}
-                    r="8"
-                    strokeWidth="1.5" style={{ fill: d.category === "out" ? C.foul : d.category === "error" ? "#3B82F6" : d.category === "hr" ? C.gold : C.advance, stroke: C.chalk }}
-                  />
-                ))}
+                {filtered.map((d, i) => {
+                  const cx = Math.min(BOARD_VB.minX + BOARD_VB.w - 9, Math.max(BOARD_VB.minX + 9, d.x));
+                  const cy = Math.min(BOARD_VB.minY + BOARD_VB.h - 9, Math.max(BOARD_VB.minY + 9, d.y));
+                  // Outs: red X with a white edge (Dec 24); hits, home runs and errors stay dots.
+                  if (d.category === "out") {
+                    return (
+                      <g key={i} strokeLinecap="round">
+                        <path d={`M ${cx - 7} ${cy - 7} L ${cx + 7} ${cy + 7} M ${cx + 7} ${cy - 7} L ${cx - 7} ${cy + 7}`} stroke="#FFFFFF" strokeWidth="6" />
+                        <path d={`M ${cx - 7} ${cy - 7} L ${cx + 7} ${cy + 7} M ${cx + 7} ${cy - 7} L ${cx - 7} ${cy + 7}`} style={{ stroke: C.foul }} strokeWidth="3" />
+                      </g>
+                    );
+                  }
+                  return (
+                    <circle key={i} cx={cx} cy={cy} r="8"
+                      strokeWidth="1.5" style={{ fill: d.category === "error" ? "#3B82F6" : d.category === "hr" ? C.gold : C.advance, stroke: C.chalk }}
+                    />
+                  );
+                })}
               </svg>
             </div>
             <div className="flex items-end justify-center gap-6 mt-4">
@@ -12409,7 +12419,7 @@ export default function App() {
       getState: () => ({
         teamId, teamName: ourTeamName, gameDate, gameTime, opponentName, isHome: weAreHome,
         location: { city: locCity, ballpark: locBallpark, field: locField },
-        usRuns, themRuns, lineup, spares, ourStats, paLedger, spray: packSpray(sprayData),
+        usRuns, themRuns, lineup, spares, ourStats, paLedger, abTrack: packAbTrack(ourInningTrack), spray: packSpray(sprayData),
         leagueId: teamLeagueId, divisionId: teamDivisionId,
         scheduleGameId: appliedScheduledGame && appliedScheduledGame.gameId,
         myScheduleId: (() => {
@@ -12505,6 +12515,7 @@ export default function App() {
           gameDate,
           playerStats,
           paLedger: paLedger.map((e) => ({ id: e.id, outcome: e.outcome, rbi: e.rbi, adr: e.adr, xbs: e.xbs || [] })),
+          abTrack: packAbTrack(ourInningTrack), // Dec 24: final base per at-bat, for the mini diamonds in Basepath's game log
           spray: packSpray(sprayData), // ball locations for each player's spray chart in Basepath
           gameKey: ratingGameKey,
           ratingLevel: divLevel,
@@ -14098,7 +14109,7 @@ export default function App() {
                 Undo last play
               </button>
               </div>
-              <BattingOrderList title={`Batting order — ${ourLabel}`} players={lineup} currentIdx={batterIdx % lineup.length} logo={teamLogo} look={sideLook(teamBrand)} />
+              <BattingOrderList title={`Batting order — ${ourLabel}`} players={lineup} currentIdx={batterIdx % lineup.length} logo={teamLogo} look={sideLook(teamBrand)} atBats={glyphMap(ourInningTrack, lineup)} />
             </>
           ) : (
             <>
@@ -14197,6 +14208,7 @@ export default function App() {
                 title="Batting order — Opposition"
                 players={oppLineup}
                 currentIdx={oppBatterIdx}
+                atBats={Object.fromEntries((oppLineup || []).map((p) => [p.id, glyphsFromTrack(theirInningTrack, String(p.number))]))}
                 logo={oppTeamLogo}
                 onSelect={(p, idx) => {
                   setTheirCurrentBatter(String(p.number));

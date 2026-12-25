@@ -49,6 +49,8 @@ export function buildGameRecord(s) {
       xbs: (e.xbs || []).map(str),
     })),
     spray: (s.spray || []).map((p) => ({ id: str(p.id), x: num(p.x), y: num(p.y), c: str(p.c), o: str(p.o) })),
+    // Dec 24: final base per at-bat ([{ id, o, b, i }]) for the mini diamonds; older records don't have it.
+    abTrack: (s.abTrack || []).map((a) => ({ id: str(a.id), o: str(a.o), b: num(a.b), i: num(a.i) })),
     leagueId: s.leagueId || null,
     divisionId: s.divisionId || null,
     scheduleGameId: s.scheduleGameId || null,

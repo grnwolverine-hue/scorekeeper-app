@@ -1417,10 +1417,47 @@ function Linescore({ usRuns, themRuns, usHits, themHits, currentInning, usLabel,
 
 
 
+/* ---------- Mini diamond per at-bat (Dec 24; lib/mini-diamond.mjs) ---------- */
+// Lines from home = how far the batter got, filled = scored, red X = out, blue dot = sacrifice, dashed = walk.
+function MiniDiamond({ g, size = 18, ink }) {
+  const hit = ink || C.hitFg, idle = ink ? ink : C.border;
+  const P = [[9, 16], [16, 9], [9, 2], [2, 9]]; // home, 1st, 2nd, 3rd
+  const label = !g ? "" : g.kind === "out" ? g.outcome.toLowerCase() + ", out" : g.kind === "sac" ? "sacrifice" : `${g.outcome}${g.scored ? ", scored" : g.bases > 1 ? `, reached ${["", "1st", "2nd", "3rd"][g.bases] || ""}` : ""}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" role="img" aria-label={label} style={{ flex: "none" }}>
+      {g && g.kind === "reach" && g.scored && <polygon points="9,16 16,9 9,2 2,9" style={{ fill: hit }} fillOpacity={g.outcome === "HR" ? 0.9 : 0.3} />}
+      {[0, 1, 2, 3].map((k) => {
+        const on = g && g.kind === "reach" && k < g.bases;
+        const [x1, y1] = P[k], [x2, y2] = P[(k + 1) % 4];
+        return (
+          <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: on ? hit : idle }} strokeWidth={on ? 2.2 : 1.4} strokeLinecap="round"
+            strokeOpacity={on || ink ? 1 : 0.9} strokeDasharray={on && g.walk && k === 0 ? "2 2" : undefined} />
+        );
+      })}
+      {g && g.kind === "out" && (
+        <g style={{ stroke: ink || C.outFg }} strokeWidth="2" strokeLinecap="round">
+          <line x1="6" y1="6" x2="12" y2="12" /><line x1="12" y1="6" x2="6" y2="12" />
+        </g>
+      )}
+      {g && g.kind === "sac" && <circle cx="9" cy="9" r="2.6" style={{ fill: ink || C.otherFg }} />}
+    </svg>
+  );
+}
+function MiniDiamonds({ list, ink, max = 6 }) {
+  if (!list || !list.length) return null;
+  const shown = list.slice(-max);
+  return (
+    <span className="flex items-center shrink-0" style={{ gap: 3 }} data-testid="mini-diamonds">
+      {list.length > max && <span style={{ color: ink || C.textFaint, fontFamily: "Inter", fontSize: 10 }}>+{list.length - max}</span>}
+      {shown.map((g, i) => <MiniDiamond key={i} g={g} ink={ink} />)}
+    </span>
+  );
+}
+
 /* ---------- Live batting order, current batter highlighted ---------- */
 // look = sideLook(team brand). When the team has a second colour (Jamie, Dec 20, ideas B + C): the title
 // and the order numbers use it. The card's stripe comes from the theme (CARD_BG).
-function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) {
+function BattingOrderList({ title, players, currentIdx, logo, onSelect, look, atBats }) {
   const trim = look && look.trim && look.trim !== look.colour ? look.trim : null;
   return (
     <div>
@@ -1470,8 +1507,11 @@ function BattingOrderList({ title, players, currentIdx, logo, onSelect, look }) 
                   <span style={{ color: C.textFaint, fontFamily: "Inter" }} className="text-xs">
                     {p.pos}
                   </span>
+                  {atBats && atBats[p.id] && atBats[p.id].length > 0 && (
+                    <span className="ml-auto"><MiniDiamonds list={atBats[p.id]} /></span>
+                  )}
                   {isCurrent && (
-                    <span style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className="text-xs ml-auto">
+                    <span style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className={`text-xs ${atBats && atBats[p.id] && atBats[p.id].length ? "" : "ml-auto"}`}>
                       at bat
                     </span>
                   )}
@@ -1946,4 +1986,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, SkinCheckoutNotice, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, SkinCheckoutNotice, MiniDiamond, MiniDiamonds, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
