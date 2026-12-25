@@ -7,18 +7,20 @@ import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO, useLook } from "./s
 import { SKINS_ON, ownsSkin, skinTileUrl } from "./lib/look.mjs";
 import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
 import { stageList, withStage } from "./lib/tournament-stages.mjs";
-import { resolveTheme, themeVarStyle } from "./lib/theme.mjs";
+import { resolveTheme, themeVarStyle, LIGHT_THEME } from "./lib/theme.mjs";
 import { brandThemeOverrides } from "./lib/brand.mjs";
 
 // The tournament's own colours (Dec 16): the picture and the viewer around it use tournament.brand,
 // whatever screen opened it (a coach's team colours, a player's Basepath colours). None = DiamondHQ gold.
-const tourTheme = (t) => brandThemeOverrides(t && t.brand);
+// Follows the viewer's light / dark mode (Jamie, Dec 24: "the bracket images don't follow light/dark mode").
+const tourTheme = (t, mode = "dark") =>
+  mode === "light" ? { ...LIGHT_THEME, ...brandThemeOverrides(t && t.brand, "light") } : brandThemeOverrides(t && t.brand, "dark");
 
 const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/\s+/g, "-") || "bracket";
 
 // view: "rr" | "elim" (one stage) | "fields" (every stage by field) | "bracket" (whatever bracketType holds)
 // stacked: pools one above the other (upright phone, Dec 20). The saved picture matches what's on screen.
-export function bracketImage(tournament, results, schedule, view = "bracket", stacked = false, skinDataUrl = "") {
+export function bracketImage(tournament, results, schedule, view = "bracket", stacked = false, skinDataUrl = "", mode = "dark") {
   const stages = stageList(tournament);
   const st = stages.find((x) => x.key === view);
   if (st) tournament = withStage(tournament, st);
@@ -34,7 +36,7 @@ export function bracketImage(tournament, results, schedule, view = "bracket", st
     umps: tournament.umps || {},
     title: tournament.name || "Tournament",
     subtitle: `Updated ${today}`,
-    colors: resolveTheme(tourTheme(tournament)),
+    colors: resolveTheme(tourTheme(tournament, mode)),
     logoDataUrl: DIAMOND_HQ_PLATE_LOGO,
     stacked,
     skinDataUrl,
@@ -63,25 +65,28 @@ export function svgToPngBlob({ svg, width, height }) {
 // survives the SVG → PNG step (Dec 24; exports carry the exporter's personal options). "" = no skin.
 function useExportSkin() {
   const [look, , area] = useLook();
-  const id = SKINS_ON && look && look.skins && look.skins[area] ? look.skins[area].dark : null;
+  const mode = look && look.mode === "light" ? "light" : "dark";
+  const id = SKINS_ON && look && look.skins && look.skins[area] ? look.skins[area][mode] : null;
   const owned = !!id && ownsSkin(id);
   const [dataUrl, setDataUrl] = useState("");
   useEffect(() => {
     let live = true;
     if (!owned) { setDataUrl(""); return undefined; }
-    fetch(skinTileUrl(id, "dark"))
+    fetch(skinTileUrl(id, mode))
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("no tile"))))
       .then((blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); }))
       .then((u) => live && setDataUrl(String(u)))
       .catch(() => live && setDataUrl(""));
     return () => { live = false; };
-  }, [id, owned]);
+  }, [id, owned, mode]);
   return dataUrl;
 }
 
 export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [zoom, setZoom] = useState(1);
   const skinDataUrl = useExportSkin();
+  const [lookNow] = useLook();
+  const mode = lookNow && lookNow.mode === "light" ? "light" : "dark";
   const stages = stageList(tournament);
   const [view, setView] = useState(() => {
     const st = stages.find((x) => x.type === tournament.bracketType);
@@ -129,11 +134,11 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   }, []);
   const built = useMemo(() => {
     try {
-      return { ...bracketImage(tournament, results, schedule, view, narrow && !landscape, skinDataUrl), error: null };
+      return { ...bracketImage(tournament, results, schedule, view, narrow && !landscape, skinDataUrl, mode), error: null };
     } catch (err) {
       return { error: err.message || "Couldn't draw the bracket." };
     }
-  }, [tournament, results, schedule, view, narrow, landscape, skinDataUrl]);
+  }, [tournament, results, schedule, view, narrow, landscape, skinDataUrl, mode]);
   const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
   const count = Object.keys(results || {}).length;
 
@@ -172,7 +177,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const btn = { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, fontFamily: "Inter" };
   if (landscape && src) {
     return (
-      <div style={{ ...themeVarStyle(tourTheme(tournament)), background: C.bg }} className="fixed inset-0 z-[200]" data-testid="bracket-image-viewer" data-landscape="1">
+      <div style={{ ...themeVarStyle(tourTheme(tournament, mode)), background: C.bg }} className="fixed inset-0 z-[200]" data-testid="bracket-image-viewer" data-landscape="1">
         <div className="w-full h-full overflow-auto" style={{ WebkitOverflowScrolling: "touch" }}>
           <img
             src={src}
@@ -188,7 +193,7 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
     );
   }
   return (
-    <div style={{ ...themeVarStyle(tourTheme(tournament)), background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
+    <div style={{ ...themeVarStyle(tourTheme(tournament, mode)), background: C.bg }} className="fixed inset-0 z-[200] flex flex-col" data-testid="bracket-image-viewer">
       <div style={{ borderBottom: "1px solid " + C.border }} className="flex items-center gap-2 px-3 py-2">
         <button onClick={onClose} style={btn} className="rounded-lg p-2" aria-label="Close">
           <X size={18} />

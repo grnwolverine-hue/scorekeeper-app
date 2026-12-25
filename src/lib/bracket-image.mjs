@@ -479,6 +479,15 @@ let UMPS = {};
 const NEEDS_COLOUR = "#E5484D";
 const umpText = (key) => (UMPS[key] && UMPS[key].ump ? `Ump: ${UMPS[key].ump}` : "");
 export const LATE_COLOUR = "#FF8A3D"; // times moved since the plan (games running long)
+// Light mode (Dec 24): the picture follows the viewer's mode, and these two need to be darker on cream to read.
+const lightBg = (C) => {
+  const m = /^#([0-9A-Fa-f]{6})/.exec((C && C.bg) || "");
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150;
+};
+const lateOf = (C) => (lightBg(C) ? "#B45309" : LATE_COLOUR);
+const needsOf = (C) => (lightBg(C) ? "#B91C1C" : NEEDS_COLOUR);
 const seedOf = (team) => (team && SEED[team]) || null;
 const seedMark = (x, y, team, C, anchor = "start") => {
   const n = seedOf(team);
@@ -537,10 +546,10 @@ function gameBox(x, y, game, games, results, C) {
   const sc = SCHED[game.id];
   const when = fmtSchedule(sc);
   const ut = umpText(game.id);
-  if (ut) s += `<text x="${x + 2}" y="${y + BOX_H + 13}" font-family="${FONT}" font-size="10.5" fill="${UMPS[game.id].needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(ut, sc && sc.changed ? 18 : 34))}</text>`;
-  if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 30))}</text>`;
+  if (ut) s += `<text x="${x + 2}" y="${y + BOX_H + 13}" font-family="${FONT}" font-size="10.5" fill="${UMPS[game.id].needs ? needsOf(C) : C.chalkDim}">${esc(clip(ut, sc && sc.changed ? 18 : 34))}</text>`;
+  if (when) s += `<text x="${x + BOX_W}" y="${y - 6}" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? lateOf(C) : C.chalk}">${esc(clip(when, 30))}</text>`;
   if (sc && sc.changed) {
-    s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${LATE_COLOUR}" stroke-width="1.5"/>`;
+    s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${lateOf(C)}" stroke-width="1.5"/>`;
     s += greyWas(x + BOX_W, y + BOX_H + 13, sc.planWhen, C, "end");
   }
   s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
@@ -617,10 +626,10 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
       s += `<text x="${x0 + 30}" y="${y + 17}" font-family="${FONT}" font-size="13" font-weight="${awayWon ? 700 : 500}" fill="${done && !awayWon ? C.chalkDim : C.chalk}">${esc(clip(g.away, 16))}</text>`;
       s += `<text x="${x0 + width / 2}" y="${y + 17}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${done ? C.gold : C.chalkDim}">${done ? `${a} – ${h}` : "@"}</text>`;
       const sc = SCHED[g.key];
-      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(clip(when, 34))}</text>`;
+      if (when) s += `<text x="${x0 + width / 2}" y="${y - 3}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="${sc.changed ? 800 : 600}" fill="${sc.changed ? lateOf(C) : C.chalk}">${esc(clip(when, 34))}</text>`;
       if (sc && sc.changed) s += greyWas(x0 + width, y - 3, sc.planWhen, C, "end");
       const ut = umpText(g.key);
-      if (ut) s += `<text x="${x0 + 2}" y="${y - 3}" font-family="${FONT}" font-size="10.5" fill="${UMPS[g.key].needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(ut, 20))}</text>`;
+      if (ut) s += `<text x="${x0 + 2}" y="${y - 3}" font-family="${FONT}" font-size="10.5" fill="${UMPS[g.key].needs ? needsOf(C) : C.chalkDim}">${esc(clip(ut, 20))}</text>`;
       s += seedMark(x0 + width - 16, y + 17, g.home, C, "middle");
       s += `<text x="${x0 + width - 30}" y="${y + 17}" text-anchor="end" font-family="${FONT}" font-size="13" font-weight="${homeWon ? 700 : 500}" fill="${done && !homeWon ? C.chalkDim : C.chalk}">${esc(clip(g.home, 16))}</text>`;
       y += 30;
@@ -670,7 +679,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   // Header: title and details on one line when they fit; otherwise the details wrap under the title (Dec 20).
   const shownTitle = clip(title, 48);
   const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
-  const detailParts = [FORMAT_NAMES[type], subtitle, Array.isArray(data.seeds) && data.seeds.length ? "Gold number = seed" : "", rrNote].filter(Boolean);
+  const detailParts = [FORMAT_NAMES[type], subtitle, Array.isArray(data.seeds) && data.seeds.length ? "Coloured number = seed" : "", rrNote].filter(Boolean);
   const detailX = PAD + Math.ceil(shownTitle.length * 11.5) + 16;
   const moved = Object.values(SCHED).some((x) => x.changed);
   let detailLines = null; // set below once the width is known
@@ -795,10 +804,10 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
   if (!detailLines) {
     svg += `<text x="${detailX}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(detailParts.join(" · "))}</text>`;
-    if (moved) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+    if (moved) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${lateOf(C)}">Orange = time moved</text>`;
   } else {
     detailLines.forEach((ln, i) => (svg += `<text x="${PAD}" y="${PAD + 38 + i * 16}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(ln)}</text>`));
-    if (moved) svg += `<text x="${PAD}" y="${PAD + 38 + detailLines.length * 16}" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+    if (moved) svg += `<text x="${PAD}" y="${PAD + 38 + detailLines.length * 16}" font-family="${FONT}" font-size="12" font-weight="700" fill="${lateOf(C)}">Orange = time moved</text>`;
   }
   svg += titleRule(C, PAD, width - PAD, PAD + 30 + (detailLines ? (detailLines.length + (moved ? 1 : 0)) * 16 + 4 : 0));
   svg += body;
@@ -855,8 +864,8 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
         const sides = gameSides(g.stage.type, g.stage.data, g.key, results);
         const r = results[g.key];
         anyChanged = anyChanged || sc.changed;
-        body += `<rect x="${x}" y="${ry}" width="${COL}" height="${ROW - 6}" rx="8" fill="${C.card}" stroke="${sc.changed ? LATE_COLOUR : C.border}"${sc.changed ? ' stroke-width="1.5"' : ""}/>`;
-        body += `<text x="${x + 10}" y="${ry + 17}" font-family="${FONT}" font-size="13" font-weight="800" fill="${sc.changed ? LATE_COLOUR : C.chalk}">${esc(fmtClock(sc.when))}</text>`;
+        body += `<rect x="${x}" y="${ry}" width="${COL}" height="${ROW - 6}" rx="8" fill="${C.card}" stroke="${sc.changed ? lateOf(C) : C.border}"${sc.changed ? ' stroke-width="1.5"' : ""}/>`;
+        body += `<text x="${x + 10}" y="${ry + 17}" font-family="${FONT}" font-size="13" font-weight="800" fill="${sc.changed ? lateOf(C) : C.chalk}">${esc(fmtClock(sc.when))}</text>`;
         if (sc.changed) body += greyWas(x + 10, ry + 33, sc.planWhen, C, "start");
         body += `<text x="${x + 100}" y="${ry + 17}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(/^G\d+$/.test(g.key) ? g.key : g.sub || "")}</text>`;
         const a = sides ? sides.firstLabel : "", b = sides ? sides.secondLabel : "";
@@ -868,7 +877,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
         body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
         if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;
         const um = umpMap[g.key];
-        if (um && um.ump) body += `<text x="${x + 100}" y="${ry + 48}" font-family="${FONT}" font-size="11" fill="${um.needs ? NEEDS_COLOUR : C.chalkDim}">${esc(clip(`Ump: ${um.ump}`, 30))}</text>`;
+        if (um && um.ump) body += `<text x="${x + 100}" y="${ry + 48}" font-family="${FONT}" font-size="11" fill="${um.needs ? needsOf(C) : C.chalkDim}">${esc(clip(`Ump: ${um.ump}`, 30))}</text>`;
       });
       colMax = Math.max(colMax, rows.length);
     });
@@ -883,7 +892,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
   svg += skinLayer(skinDataUrl);
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
   svg += `<text x="${PAD + Math.ceil(shownTitle.length * 11.5) + 16}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(["Schedule by field", subtitle, `${Number(gameLengthMin) || DEFAULT_GAME_LENGTH}-min games`].filter(Boolean).join(" · "))}</text>`;
-  if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;
+  if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${lateOf(C)}">Orange = time moved</text>`;
   svg += titleRule(C, PAD, width - PAD, PAD + 30);
   svg += body;
   const fy = height - footerH + 8;
