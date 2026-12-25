@@ -383,7 +383,8 @@ function renumberGames(bracket) {
 
 
 // ---------------------------------------------------------------------------------------------------------
-// Triple elimination (Jamie, Dec 24: "true triple knockout", out after the 3rd loss). 3 to 16 teams.
+// Triple elimination (Jamie, Dec 24: "true triple knockout", out after the 3rd loss). 3 to 12 teams
+// (Jamie, Dec 25: "12 teams is enough").
 // - Winners bracket and 1-loss bracket: exactly the double-elimination bracket (same seeding, same losers
 //   bracket rules, same hand-built 9-10 team layout).
 // - 2-loss bracket: every 1-loss-bracket loser drops in, in waves (one per 1-loss round). When survivors
@@ -394,7 +395,7 @@ function renumberGames(bracket) {
 //   champion wins F1 (both then have 2 losses); then the championship series against the winners-bracket
 //   champion (0 losses): GF1, and GF2-GF4 only if needed. tripleFinals() works out which are played.
 // Games = 3 x (teams - 1) + the champion's losses (0-2).
-export const TRIPLE_MIN = 3, TRIPLE_MAX = 16;
+export const TRIPLE_MIN = 3, TRIPLE_MAX = 12;
 export function generateTripleElim(teamNames) {
   const n = teamNames.length;
   if (n < TRIPLE_MIN || n > TRIPLE_MAX) throw new Error(`Triple elimination needs ${TRIPLE_MIN} to ${TRIPLE_MAX} teams.`);

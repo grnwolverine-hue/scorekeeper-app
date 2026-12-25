@@ -94,8 +94,8 @@ t("double elim: playable for 3 to 32 teams, everyone but the champion loses twic
   }
 });
 
-t("triple elim: 3 to 16 teams, playable, everyone but the champion loses 3 times, finals stop at 3 losses", () => {
-  for (let n = 3; n <= 16; n++) {
+t("triple elim: 3 to 12 teams, playable, everyone but the champion loses 3 times, finals stop at 3 losses", () => {
+  for (let n = 3; n <= 12; n++) {
     const te = generateTripleElim(names(n));
     const games = [...te.wbRounds, ...te.lbRounds, ...te.lb2Rounds].flatMap((r) => r.games);
     assert.equal(games.length, 3 * n - 6, `n=${n} bracket games before the finals (WB n-1, 1-loss n-2, 2-loss n-3)`);
@@ -142,7 +142,7 @@ t("triple elim: 3 to 16 teams, playable, everyone but the champion loses 3 times
       assert.ok(state.games.every((g) => g.status !== "if"), "nothing left as if-needed once decided");
     }
   }
-  assert.throws(() => generateTripleElim(names(17)), /3 to 16/);
+  assert.throws(() => generateTripleElim(names(13)), /3 to 12/);
   // before any finals results: F1 on, F2 maybe, GF1 on, GF2-GF4 maybe
   const te8 = generateTripleElim(names(8));
   assert.deepEqual(tripleFinals(te8, () => null).games.map((g) => g.status), ["on", "if", "on", "if", "if", "if"]);
@@ -151,7 +151,7 @@ t("triple elim: 3 to 16 teams, playable, everyone but the champion loses 3 times
 });
 
 t("triple elim: from 6 teams up, no straight rematch in the 2-loss bracket", () => {
-  for (let n = 6; n <= 16; n++) {
+  for (let n = 6; n <= 12; n++) {
     const te = generateTripleElim(names(n));
     const side2 = new Set(te.lb2Rounds.flatMap((r) => r.games.map((g) => g.id)));
     const games = [...te.wbRounds, ...te.lbRounds, ...te.lb2Rounds].flatMap((r) => r.games).sort((a, b) => num(a.id) - num(b.id));

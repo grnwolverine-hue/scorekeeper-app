@@ -41,6 +41,7 @@ import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
 import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT, EARLY_BIRD_SEASON } from "./earlybird.mjs";
+import { leagueTier, leagueTeamPrice, overCapDue, currentRosterLock, rosterRows, dollars, OVERCAP, MAX_ADD_TEAMS } from "./lib/league-billing.mjs";
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
@@ -5608,6 +5609,204 @@ export function HostTournamentCard({ leagueId, teams, games, schedule, seasons, 
   );
 }
 
+// Back from a league checkout (Dec 25): ?menu=leaguedash&leaguePaid=teams|rosters|cancelled. Read once per page load.
+let leaguePaidReturn = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get("leaguePaid");
+  } catch (e) {
+    return null;
+  }
+})();
+
+// League Setup: paid teams (add more at the full season price) and rosters ($10 per player over 20 at lock).
+// Jamie, Dec 25. Prices and maths: lib/league-billing.mjs; the server (DA-functions leagueBilling.js) charges.
+export function LeaguePlanCard({ leagueId, league, teams, onChanged }) {
+  const tier = leagueTier(league);
+  const early = earlyBirdOn();
+  const unit = leagueTeamPrice(tier, early);
+  const regular = leagueTeamPrice(tier, false);
+  const allowed = league && Number(league.teamsAllowed) > 0 ? Number(league.teamsAllowed) : null;
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCount, setAddCount] = useState(1);
+  const [busy, setBusy] = useState(null); // "teams" | "rosters" | null
+  const [err, setErr] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [counts, setCounts] = useState(null); // { teamId: roster size }
+  const teamKey = teams.map((t) => t.id).sort().join(",");
+  useEffect(() => {
+    let cancelled = false;
+    setCounts(null);
+    Promise.all(
+      teams.map((t) =>
+        getDoc(doc(db, "teams", t.id))
+          .then((snap) => [t.id, snap.exists() && Array.isArray(snap.data().roster) ? snap.data().roster.length : 0])
+          .catch(() => [t.id, 0])
+      )
+    ).then((pairs) => {
+      if (!cancelled) setCounts(Object.fromEntries(pairs));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamKey]);
+  const lock = currentRosterLock(league);
+  const rows = counts ? rosterRows(teams, counts, lock) : [];
+  const owed = counts ? overCapDue(counts, lock && lock.paid) : { players: 0, amount: 0 };
+  const seasonName = ((league && league.seasons) || []).find((x) => x.id === (league && league.activeSeasonId))?.name || null;
+  const returnDir = window.location.origin + window.location.pathname.replace(/[^/]*$/, "");
+  const lockedOn = lock && lock.at ? new Date(lock.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : null;
+  const cardBtn = { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" };
+  const sub = { color: C.chalkDim, fontFamily: "Inter" };
+
+  async function addTeams() {
+    setBusy("teams");
+    setErr(null);
+    try {
+      const { data } = await httpsCallable(functions, "createLeagueAddTeamsCheckout")({ leagueId, count: addCount, returnDir });
+      window.location.href = data.url;
+    } catch (e) {
+      setErr(e?.message || "Couldn't start checkout. Try again.");
+      setBusy(null);
+    }
+  }
+  async function lockRosters() {
+    setBusy("rosters");
+    setErr(null);
+    setMsg(null);
+    try {
+      const { data } = await httpsCallable(functions, "lockLeagueRosters")({ leagueId, returnDir });
+      if (data && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setMsg("Rosters locked. No team is over 20 players, so there's nothing to pay.");
+      onChanged();
+    } catch (e) {
+      setErr(e?.message || "Couldn't lock rosters. Try again.");
+    }
+    setBusy(null);
+  }
+
+  return (
+    <Card>
+      <Eyebrow>Paid teams & rosters</Eyebrow>
+      {allowed ? (
+        <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2" data-testid="paid-teams">
+          {allowed} paid · {teams.length} in the league
+        </div>
+      ) : (
+        <div style={sub} className="text-sm mt-2">This league has no team limit on record.</div>
+      )}
+      {allowed && !addOpen && (
+        <button onClick={() => setAddOpen(true)} style={cardBtn} className="w-full rounded-xl py-3.5 text-sm font-semibold mt-2">
+          Add teams
+        </button>
+      )}
+      {allowed && addOpen && (
+        <div style={{ border: `1px solid ${C.line}`, borderRadius: 12 }} className="p-3 mt-2 flex flex-col gap-2">
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={() => setAddCount((n) => Math.max(1, n - 1))}
+              aria-label="One fewer team"
+              style={{ background: C.surfaceAlt, color: C.chalk, width: 48, height: 48, fontSize: 22 }}
+              className="rounded-xl font-bold"
+            >
+              −
+            </button>
+            <div style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }} className="w-12 text-center">
+              {addCount}
+            </div>
+            <button
+              onClick={() => setAddCount((n) => Math.min(MAX_ADD_TEAMS, n + 1))}
+              aria-label="One more team"
+              style={{ background: C.surfaceAlt, color: C.chalk, width: 48, height: 48, fontSize: 22 }}
+              className="rounded-xl font-bold"
+            >
+              +
+            </button>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span style={sub} className="text-sm">
+              {addCount === 1 ? "1 team" : addCount + " teams"} · {tier === "pro" ? "Managed" : "Self-serve"}
+            </span>
+            <span style={{ color: C.chalk, fontFamily: DISPLAY_FONT, fontSize: 26, fontWeight: 700 }}>{dollars(unit * addCount)}</span>
+          </div>
+          <div style={sub} className="text-xs">
+            {"CAD, before GST. " +
+              (early
+                ? "Early bird for the " + EARLY_BIRD_SEASON + ": " + dollars(unit) + " per team when you pay by " + earlyBirdEndsLabel() + ". "
+                : dollars(unit) + " per team for the season. ") +
+              "Added teams renew with your league at " + dollars(regular) + " per team."}
+          </div>
+          <button onClick={addTeams} disabled={busy === "teams"} style={cardBtn} className="w-full rounded-xl py-3.5 text-sm font-semibold disabled:opacity-60">
+            {busy === "teams" ? "Starting checkout…" : "Continue to checkout"}
+          </button>
+          <button onClick={() => setAddOpen(false)} style={sub} className="text-sm underline py-1">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      <div style={{ borderTop: `1px solid ${C.line}` }} className="mt-3 pt-3">
+        <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm font-semibold">
+          Rosters{seasonName ? " · " + seasonName : ""}
+        </div>
+        <div style={sub} className="text-xs mt-1">
+          {"Up to " + OVERCAP.cap + " players per team. Lock rosters once your teams are set: " + dollars(OVERCAP.price) + " for each player over " + OVERCAP.cap +
+            ". Coaches can still change their rosters. Lock again later and only new players over " + OVERCAP.cap + " are charged."}
+        </div>
+        {!counts ? (
+          <div style={sub} className="text-sm mt-2">Counting players…</div>
+        ) : rows.length === 0 ? (
+          <div style={sub} className="text-sm mt-2">No teams in the league yet.</div>
+        ) : (
+          <div className="flex flex-col gap-1 mt-2" data-testid="roster-rows">
+            {rows.map((r) => (
+              <div key={r.id} className="flex items-center justify-between gap-2">
+                <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm flex-1 min-w-0 truncate">
+                  {r.name}
+                </span>
+                <span style={{ color: r.due ? C.gold : C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+                  {r.count} players{r.over ? ` · ${r.over} over ${OVERCAP.cap}` : ""}
+                  {r.over ? (r.due ? ` · ${r.due} to pay` : " · paid") : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div style={sub} className="text-xs mt-2">
+          {lockedOn
+            ? `Locked ${lockedOn} · ${(lock && lock.players) || 0} over ${OVERCAP.cap} paid this season.`
+            : "Not locked yet this season."}
+        </div>
+        {counts && rows.length > 0 && (
+          <button onClick={lockRosters} disabled={busy === "rosters"} style={cardBtn} className="w-full rounded-xl py-3.5 text-sm font-semibold mt-2 disabled:opacity-60">
+            {busy === "rosters"
+              ? owed.players
+                ? "Starting checkout…"
+                : "Locking…"
+              : owed.players
+                ? `Lock rosters and pay ${dollars(owed.amount)}`
+                : lock
+                  ? "Lock again"
+                  : "Lock rosters"}
+          </button>
+        )}
+      </div>
+      {msg && (
+        <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm mt-2">
+          {err}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [league, setLeague] = useState(null);
   useBrand(league?.brand || null, 3); // league screens use the league's brand (none = today's gold)
@@ -5661,7 +5860,22 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [teamRequests, setTeamRequests] = useState([]);
   const [requestBusy, setRequestBusy] = useState(null); // teamId currently being decided, or null
   const [approveError, setApproveError] = useState(null);
-  const [activeTab, setActiveTab] = useState("calendar"); // "calendar" | "stats" | "setup"
+  // Back from a league checkout: open Setup, say what happened, and reload the league while the webhook catches up.
+  const [paidNotice, setPaidNotice] = useState(() => {
+    const v = leaguePaidReturn;
+    leaguePaidReturn = null;
+    return v === "teams" || v === "rosters" || v === "cancelled" ? v : null;
+  });
+  const [activeTab, setActiveTab] = useState(() => (paidNotice ? "setup" : "calendar")); // "calendar" | "stats" | "setup"
+  useEffect(() => {
+    if (!paidNotice || paidNotice === "cancelled") return;
+    const a = setTimeout(() => setLoadAttempt((x) => x + 1), 4000);
+    const b = setTimeout(() => setLoadAttempt((x) => x + 1), 12000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, []);
   const [printMode, setPrintMode] = useState("calendar"); // "calendar" | "stats" — which print-only content is active
 
   function exportPdf(mode) {
@@ -6005,7 +6219,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
         );
         if (approvedSnap.size >= league.teamsAllowed) {
           setApproveError(
-            `You're at your paid team limit (${league.teamsAllowed}). Add more teams to your plan to approve additional requests.`
+            `You're at your paid team limit (${league.teamsAllowed}). Tap Add teams under Paid teams & rosters, then approve.`
           );
           setRequestBusy(null);
           return;
@@ -7174,6 +7388,22 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
 
         {activeTab === "setup" && (
         <>
+        {paidNotice && (
+          <Card>
+            <div className="flex items-start justify-between gap-2" data-testid="league-paid-notice">
+              <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+                {paidNotice === "teams"
+                  ? "Payment received. Your new teams show under Paid teams & rosters in a few seconds."
+                  : paidNotice === "rosters"
+                    ? "Payment received. Rosters are locked for this season."
+                    : "Checkout cancelled. Nothing was charged."}
+              </span>
+              <button onClick={() => setPaidNotice(null)} aria-label="Dismiss">
+                <IconHit><X size={20} style={{ color: C.chalkDim }} /></IconHit>
+              </button>
+            </div>
+          </Card>
+        )}
         <Card>
           <Eyebrow>Seasons</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
@@ -7326,6 +7556,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             </div>
           )}
         </Card>
+        <LeaguePlanCard leagueId={leagueId} league={league} teams={teams} onChanged={() => setLoadAttempt((x) => x + 1)} />
         <Card>
           <div className="flex items-center justify-between">
             <Eyebrow>Teams registered</Eyebrow>
@@ -10782,7 +11013,7 @@ export default function App() {
       }
       return "join";
     }
-    return params.get("menu"); // "coach" | "league" | "tournament" | "organize" | null
+    return params.get("menu"); // "coach" | "league" | "leaguedash" | "tournament" | "organize" | null
   });
   useEffect(() => {
     if (!pendingMenuDeepLink) return;
@@ -10800,6 +11031,11 @@ export default function App() {
       }
     } else if (pendingMenuDeepLink === "league") {
       setLeagueDropdownOpen(true);
+    } else if (pendingMenuDeepLink === "leaguedash") {
+      // Back from a league checkout (Dec 25): straight to the league dashboard.
+      setLeagueEntryMode("login");
+      setShowLeagueMode(true);
+      setShowSplash(false);
     } else if (pendingMenuDeepLink === "tournament") {
       setTournamentDropdownOpen(true);
     } else if (pendingMenuDeepLink === "organize") {
@@ -12852,8 +13088,8 @@ export default function App() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {[
-                        { key: "league_full_core", title: "Self-serve", price: earlyBirdOn() ? "$60 first year, then $100/yr" : "$100/yr per team" },
-                        { key: "league_full_pro", title: "Managed", price: earlyBirdOn() ? "$90 first year, then $150/yr" : "$150/yr per team" },
+                        { key: "league_full_core", title: "Self-serve", price: earlyBirdOn() ? "$60 per team for the " + EARLY_BIRD_SEASON + ", then $100/yr" : "$100/yr per team" },
+                        { key: "league_full_pro", title: "Managed", price: earlyBirdOn() ? "$90 per team for the " + EARLY_BIRD_SEASON + ", then $150/yr" : "$150/yr per team" },
                       ].map((opt) => (
                         <button
                           key={opt.key}
@@ -12923,7 +13159,7 @@ export default function App() {
                             <span style={{ color: C.text, fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: 700 }}>{fmtPrice(leagueTeamCount * (early ? first : regular))}</span>
                           </div>
                           <div style={{ color: C.textFaint, fontFamily: "Inter", fontSize: 12 }} className="text-center">
-                            {"CAD, before GST. " + (early ? "First season only: " + fmtPrice(first) + " per team if you pay by " + earlyBirdEndsLabel() + ", then " + fmtPrice(regular) + " per team each year. " : fmtPrice(regular) + " per team, per season. ") + "Up to 20 players per team; $10 per player over 20."}
+                            {"CAD, before GST. " + (early ? "Early bird for the " + EARLY_BIRD_SEASON + ": " + fmtPrice(first) + " per team when you pay by " + earlyBirdEndsLabel() + ". It renews a year later at " + fmtPrice(regular) + " per team. " : fmtPrice(regular) + " per team, per year. ") + "Up to 20 players per team; $10 for each player over 20, paid when you lock rosters."}
                           </div>
                         </div>
                       );

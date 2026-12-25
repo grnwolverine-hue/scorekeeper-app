@@ -404,8 +404,8 @@ const playTriple = (d, pick) => {
   return res;
 };
 
-test("triple elim: every size 3-16 draws, lists every game, and plays out to a full set of placings", () => {
-  for (let n = 3; n <= 16; n++) {
+test("triple elim: every size 3-12 draws, lists every game, and plays out to a full set of placings", () => {
+  for (let n = 3; n <= 12; n++) {
     const d = generateTripleElim(T(n));
     d.seeds = T(n);
     const ids = Object.keys(tIndex(d));
@@ -460,7 +460,7 @@ test("triple elim finals: if-needed games only open when needed", () => {
 });
 
 test("triple elim: auto times keep every game after the games that feed it, finals in order", () => {
-  for (const n of [4, 6, 8, 12, 16]) {
+  for (const n of [4, 6, 8, 12]) {
     const d = generateTripleElim(T(n));
     const list = allBracketGames("tripleElim", d);
     const e = {};
