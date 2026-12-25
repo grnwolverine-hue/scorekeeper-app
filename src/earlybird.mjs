@@ -36,6 +36,9 @@ export function earlyBird(key, now = new Date()) {
   const sale = Math.round(list * (100 - pct)) / 100;
   return { pct, list, sale };
 }
+// Jamie, Dec 24: no start-date rule (a league or tournament doesn't have to start by a set date), but the copy
+// should read as this coming season only, not events years ahead.
+export const EARLY_BIRD_SEASON = "2027 season";
 export function earlyBirdEndsLabel() {
   return "Mar 15";
 }

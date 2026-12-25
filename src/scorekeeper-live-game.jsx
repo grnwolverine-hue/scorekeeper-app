@@ -39,7 +39,7 @@ import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, us
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
-import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT } from "./earlybird.mjs";
+import { earlyBird, earlyBirdOn, earlyBirdEndsLabel, fmtPrice, EARLY_BIRD_PERCENT, EARLY_BIRD_SEASON } from "./earlybird.mjs";
 import { jsx as __jsx, jsxs as __jsxs, Fragment as __Fragment } from "react/jsx-runtime";
 import * as DAG from "./lib/game.mjs";
 import { countableGames } from "./lib/league-results.mjs";
@@ -192,8 +192,8 @@ function OrganizerTournamentPicker({ onCheckout, busy, error, fixedTier = null }
           return (
             <button key={k} type="button" onClick={(e) => { e.isTrusted && (setTier(k), setPlainCount(1), setCoachCount(0)); }} style={{ ...SCREEN_CARD, minHeight: 84, borderRadius: 14 }} className="px-4 py-3 flex flex-col items-start justify-center text-left">
               <span style={{ fontFamily: "Inter", fontSize: 17, fontWeight: 600, color: C.text }}>{o.name}</span>
-              <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{early ? money(o.plain) + " per team early bird" : money(o.plain) + " per team"}</span>
-              <span style={{ fontFamily: "Inter", fontSize: 12, color: C.textFaint }}>{early ? "Regular " + money(o.reg[0]) + " per team" : "+" + money(o.coach - o.plain) + " with coach pass"}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 14, color: BOARD_ACCENT }}>{early ? money(o.plain) + " per team · early bird, " + EARLY_BIRD_SEASON : money(o.plain) + " per team"}</span>
+              <span style={{ fontFamily: "Inter", fontSize: 12, color: C.textFaint }}>{early ? "Regular " + money(o.reg[0]) + " per team · buy by " + earlyBirdEndsLabel() : "+" + money(o.coach - o.plain) + " with coach pass"}</span>
             </button>
           );
         })}
