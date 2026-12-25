@@ -644,7 +644,15 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} [p.logoDataUrl] small logo for the footer
  * @returns {{ svg: string, width: number, height: number }}
  */
-export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "", stacked = false }) {
+// The exporter's own skin behind the picture (Jamie, Dec 20: exports carry the exporter's personal options).
+// skinDataUrl must be a data: URL (an SVG drawn into a canvas can't load outside images). Tile 260 px.
+function skinLayer(skinDataUrl) {
+  if (!skinDataUrl || !/^data:image\//.test(skinDataUrl)) return "";
+  return `<defs><pattern id="dhqSkin" width="260" height="260" patternUnits="userSpaceOnUse"><image href="${skinDataUrl}" xlink:href="${skinDataUrl}" width="260" height="260"/></pattern></defs><rect width="100%" height="100%" fill="url(#dhqSkin)"/>`;
+}
+export { skinLayer };
+
+export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", logoDataUrl = "", stacked = false, skinDataUrl = "" }) {
   // stacked: pools one above the other for an upright phone (Jamie, Dec 20); side by side otherwise.
   CLIP_N = 0;
   SCHED = {};
@@ -783,6 +791,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   const height = Math.ceil(PAD + headerH + h + 30 + footerH);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
+  svg += skinLayer(skinDataUrl);
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
   if (!detailLines) {
     svg += `<text x="${detailX}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(detailParts.join(" · "))}</text>`;
@@ -810,7 +819,7 @@ const fmtClock = (when) => {
 };
 
 // stages: [{type, data}] to show the round robin and the playoffs together (defaults to the one type/data)
-export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "" }) {
+export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", skinDataUrl = "" }) {
   const parts = (stages && stages.length ? stages : [{ type, data }]).filter((p) => p && p.data && FORMAT_NAMES[p.type]);
   if (!parts.length) throw new Error("No bracket to draw yet.");
   SEED = {};
@@ -869,8 +878,9 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
   const footerH = 46;
   const height = Math.ceil(y + footerH);
   const shownTitle = clip(title, 48);
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
+  svg += skinLayer(skinDataUrl);
   svg += `<text x="${PAD}" y="${PAD + 18}" font-family="${FONT}" font-size="20" font-weight="800" fill="${C.chalk}">${esc(shownTitle)}</text>`;
   svg += `<text x="${PAD + Math.ceil(shownTitle.length * 11.5) + 16}" y="${PAD + 18}" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">${esc(["Schedule by field", subtitle, `${Number(gameLengthMin) || DEFAULT_GAME_LENGTH}-min games`].filter(Boolean).join(" · "))}</text>`;
   if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${LATE_COLOUR}">Orange = time moved</text>`;

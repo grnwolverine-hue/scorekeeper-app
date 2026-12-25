@@ -1527,6 +1527,49 @@ function SkinOffer({ id, own, shop, onClose, onOwned }) {
   );
 }
 
+// Back from a skin checkout (Dec 24): Stripe returns with ?skin=bought&skinId=… or ?skin=cancelled.
+// Shows a short notice, then tidies the address bar. The skin itself unlocks when the webhook lands (seconds).
+function readSkinReturn() {
+  if (typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search);
+  const st = q.get("skin");
+  if (st !== "bought" && st !== "cancelled") return null;
+  return { status: st, id: q.get("skinId") || "" };
+}
+function SkinCheckoutNotice() {
+  const [ret, setRet] = useState(readSkinReturn);
+  const [own, setOwn] = useState(getSkinOwnership);
+  useEffect(() => onSkinOwnership((o) => setOwn(o)), []);
+  useEffect(() => {
+    if (!ret) return undefined;
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("skin"); u.searchParams.delete("skinId");
+      window.history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+    } catch (e) { /* leave the address as is */ }
+    const t = setTimeout(() => setRet(null), 9000);
+    return () => clearTimeout(t);
+  }, [ret]);
+  if (!ret || !SKINS_ON) return null;
+  const isPack = SKIN_PACKS.some((p) => p.id === ret.id);
+  const name = isPack ? (SKIN_PACKS.find((p) => p.id === ret.id) || {}).name + " pack" : (ALL_SKINS.find((k) => k.id === ret.id) || {}).name || "Your skin";
+  const landed = isPack ? ownsPackIn(own, ret.id) : ownsSkinIn(own, ret.id);
+  const msg = ret.status === "cancelled"
+    ? "Checkout cancelled. Nothing was charged."
+    : landed
+      ? `${name} added! Pick it in Light mode & skins.`
+      : `Payment received. ${name} will unlock in a few seconds.`;
+  return (
+    <div role="status" data-testid="skin-notice" onClick={() => setRet(null)}
+      style={{ position: "fixed", left: 12, right: 12, bottom: 16, zIndex: 300, borderRadius: 14, padding: "12px 14px",
+        background: ret.status === "cancelled" ? C.control : C.accent, color: ret.status === "cancelled" ? C.text : C.inkOnAccent,
+        border: "1px solid " + (ret.status === "cancelled" ? C.border : C.accent), fontFamily: "Inter", fontWeight: 600, fontSize: 15,
+        boxShadow: "0 6px 24px rgba(0,0,0,0.35)", maxWidth: 480, margin: "0 auto" }}>
+      {msg}
+    </div>
+  );
+}
+
 // Look picker (Jamie, Dec 20). PREVIEW ONLY on staging: any skin can be tried, nothing is bought, and the choices
 // are saved on this phone only. Mode is one switch for the phone; each area has its own skin for dark and for light,
 // so picking here sets the skin for the chosen area in the mode that is on. "None" = the plain page.
@@ -1781,4 +1824,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, SkinCheckoutNotice, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

@@ -3,7 +3,8 @@
    tournament doc and the live results; this file never talks to Firestore. */
 import React, { useState, useMemo, useEffect } from "react";
 import { X, Plus, Minus } from "lucide-react";
-import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO } from "./scrimmage-shared.jsx";
+import { C, getThemeHex, INK_ON_GOLD, DIAMOND_HQ_PLATE_LOGO, useLook } from "./scrimmage-shared.jsx";
+import { SKINS_ON, ownsSkin, skinTileUrl } from "./lib/look.mjs";
 import { buildBracketSVG, buildFieldScheduleSVG } from "./lib/bracket-image.mjs";
 import { stageList, withStage } from "./lib/tournament-stages.mjs";
 import { resolveTheme, themeVarStyle } from "./lib/theme.mjs";
@@ -17,7 +18,7 @@ const fileSafe = (s) => String(s || "bracket").replace(/[^A-Za-z0-9 _.-]+/g, "")
 
 // view: "rr" | "elim" (one stage) | "fields" (every stage by field) | "bracket" (whatever bracketType holds)
 // stacked: pools one above the other (upright phone, Dec 20). The saved picture matches what's on screen.
-export function bracketImage(tournament, results, schedule, view = "bracket", stacked = false) {
+export function bracketImage(tournament, results, schedule, view = "bracket", stacked = false, skinDataUrl = "") {
   const stages = stageList(tournament);
   const st = stages.find((x) => x.key === view);
   if (st) tournament = withStage(tournament, st);
@@ -36,6 +37,7 @@ export function bracketImage(tournament, results, schedule, view = "bracket", st
     colors: resolveTheme(tourTheme(tournament)),
     logoDataUrl: DIAMOND_HQ_PLATE_LOGO,
     stacked,
+    skinDataUrl,
   });
 }
 
@@ -57,8 +59,29 @@ export function svgToPngBlob({ svg, width, height }) {
   });
 }
 
+// The viewer's own dark skin for the area they're in (the picture is always drawn dark), as a data: URL so it
+// survives the SVG → PNG step (Dec 24; exports carry the exporter's personal options). "" = no skin.
+function useExportSkin() {
+  const [look, , area] = useLook();
+  const id = SKINS_ON && look && look.skins && look.skins[area] ? look.skins[area].dark : null;
+  const owned = !!id && ownsSkin(id);
+  const [dataUrl, setDataUrl] = useState("");
+  useEffect(() => {
+    let live = true;
+    if (!owned) { setDataUrl(""); return undefined; }
+    fetch(skinTileUrl(id, "dark"))
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("no tile"))))
+      .then((blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); }))
+      .then((u) => live && setDataUrl(String(u)))
+      .catch(() => live && setDataUrl(""));
+    return () => { live = false; };
+  }, [id, owned]);
+  return dataUrl;
+}
+
 export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   const [zoom, setZoom] = useState(1);
+  const skinDataUrl = useExportSkin();
   const stages = stageList(tournament);
   const [view, setView] = useState(() => {
     const st = stages.find((x) => x.type === tournament.bracketType);
@@ -106,11 +129,11 @@ export function BracketImageViewer({ tournament, results, schedule, onClose }) {
   }, []);
   const built = useMemo(() => {
     try {
-      return { ...bracketImage(tournament, results, schedule, view, narrow && !landscape), error: null };
+      return { ...bracketImage(tournament, results, schedule, view, narrow && !landscape, skinDataUrl), error: null };
     } catch (err) {
       return { error: err.message || "Couldn't draw the bracket." };
     }
-  }, [tournament, results, schedule, view, narrow, landscape]);
+  }, [tournament, results, schedule, view, narrow, landscape, skinDataUrl]);
   const src = built.svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(built.svg) : null;
   const count = Object.keys(results || {}).length;
 

@@ -1448,7 +1448,7 @@ function PrintableReport({
     </div>
   );
   return (
-    <div className="print-only" style={{ background: C.bg, padding: 24, fontFamily: "Inter" }}>
+    <div className="print-only" style={{ background: PAGE_BG, padding: 24, fontFamily: "Inter" }}>{/* PAGE_BG: the exporter's skin shows in the PDF (Dec 24) */}
       <style>{FONT_IMPORT}</style>
 
       {/* Page 1: home team scoresheet */}
@@ -7652,7 +7652,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
       </div>
     </div>
 
-    <div className="print-only" style={{ background: C.bg, padding: 24, fontFamily: "Inter" }}>
+    <div className="print-only" style={{ background: PAGE_BG, padding: 24, fontFamily: "Inter" }}>{/* PAGE_BG: the exporter's skin shows in the PDF (Dec 24) */}
       <style>{FONT_IMPORT}</style>
       {printMode === "calendar" && (() => {
         const sortedTeams = orderedTeams;
