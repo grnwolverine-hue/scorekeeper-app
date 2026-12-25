@@ -194,8 +194,8 @@ const BADGE_SINGLES = [
   { id: "top-3", label: "Top 3 in your division", short: "TOP 3", category: "League", rarity: 66, verified: true, undated: true, check: (g, c) => !!(c.rating && c.rating.rank && c.rating.rank <= 3 && c.rating.of >= 4) },
   { id: "div-leader", label: "#1 in your division", short: "#1 IN DIVISION", category: "League", rarity: 78, verified: true, undated: true, check: (g, c) => !!(c.rating && c.rating.rank === 1 && c.rating.of >= 4) },
   // Profile / season
-  { id: "profile-complete", label: "Completed your player profile", short: "PROFILE", category: "Profile", rarity: 5, undated: true, check: (g, c) => !!c.player && PROFILE_FIELDS_FOR_BADGE.every((f) => !!c.player[f]) },
-  { id: "shared-card", label: "Shared your card", short: "SHARED", category: "Profile", rarity: 6, undated: true, check: (g, c) => !!(c.player && c.player.sharedCard) },
+  { id: "profile-complete", label: "Completed your player profile", short: "PROFILE COMPLETE", category: "Profile", rarity: 5, undated: true, check: (g, c) => !!c.player && PROFILE_FIELDS_FOR_BADGE.every((f) => !!c.player[f]) },
+  { id: "shared-card", label: "Shared your card", short: "CARD SHARED", category: "Profile", rarity: 6, undated: true, check: (g, c) => !!(c.player && c.player.sharedCard) },
   { id: "goal-reached", label: "Hit a season goal", short: "GOAL HIT", category: "Profile", rarity: 8, undated: true, check: (g, c) => goalsMet(c).some(Boolean) },
   { id: "all-goals", label: "All active goals reached", short: "ALL GOALS", category: "Profile", rarity: 40, undated: true, check: (g, c) => { const m = goalsMet(c); return m.length > 0 && m.every(Boolean); } },
 ];
@@ -4484,6 +4484,20 @@ function cardTier(rating) {
   return (rating && rating.pa > 0 && CARD_TIERS[rating.level]) || CARD_TIERS.U;
 }
 const tierCss = (t) => `linear-gradient(135deg, ${t.border.map(([o, c]) => `${c} ${Math.round(o * 100)}%`).join(", ")})`;
+// Card badge labels (Dec 24, Jamie's shared card): "SHARED" / "PROFILE" didn't read as badges to someone else.
+// Cards shared before this still carry the old labels, so they're renamed when shown.
+const BADGE_RELABEL = { SHARED: "CARD SHARED", PROFILE: "PROFILE COMPLETE" };
+const badgeLabel = (l) => BADGE_RELABEL[l] || l;
+// Small star drawn on each badge chip (on screen and in the shared picture).
+const starPath = (cx, cy, r) => {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (Math.PI / 5) * i - Math.PI / 2, rr = i % 2 ? r * 0.45 : r;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(2)},${(cy + rr * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts;
+};
+
 /* Up to 3 earned badges for the card, rarest first, one per ladder (its highest level). */
 function cardBadgesFor(games, ctx) {
   try {
@@ -4700,7 +4714,7 @@ export async function renderCardImage({ player, rating, stats, adj, badges = [],
     ctx.font = `700 9px Inter, sans-serif`;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "1px";
     let bx = lx;
-    badges.forEach((label) => {
+    badges.map(badgeLabel).forEach((label) => {
       const bw = ctx.measureText(label).width + 30;
       rrPath(ctx, bx, badgeY, bw, badgeH, 10, 10, 10, 10);
       ctx.fillStyle = "#ffffff12";
@@ -4710,7 +4724,11 @@ export async function renderCardImage({ player, rating, stats, adj, badges = [],
       ctx.stroke();
       ctx.fillStyle = tier.badge[0];
       ctx.beginPath();
-      ctx.arc(bx + 10, badgeY + badgeH / 2, 2.5, 0, Math.PI * 2);
+      starPath(bx + 10, badgeY + badgeH / 2 + 0.3, 4.6).forEach((pt, i) => {
+        const [px, py] = pt.split(",").map(Number);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
       ctx.fill();
       ctx.fillStyle = T.chalk;
       ctx.textAlign = "left";
@@ -5039,8 +5057,8 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
                   <div className="flex gap-1.5 mt-2.5 flex-wrap" data-testid="card-badges">
                     {cardBadges.map((label) => (
                       <div key={label} style={{ border: `1px solid ${tier.badge[1]}bb`, background: "#ffffff12", color: C.chalk, fontFamily: "Inter", letterSpacing: "0.1em", fontSize: 9 }} className="rounded-full pl-2 pr-3 py-1 font-bold flex items-center gap-1.5 whitespace-nowrap">
-                        <span style={{ width: 5, height: 5, borderRadius: 5, background: tier.badge[0], display: "inline-block" }} />
-                        {label}
+                        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon points={starPath(5, 5.3, 4.8).join(" ")} style={{ fill: tier.badge[0] }} /></svg>
+                        {badgeLabel(label)}
                       </div>
                     ))}
                   </div>
@@ -5394,7 +5412,7 @@ export function SharedCardPage({ cardId }) {
   return (
     <div style={{ ...pageVars, background: pageSkin + "#0A0A0A", minHeight: "100vh" }} className="flex justify-center" data-testid="shared-card-page">
       <style>{FONT_IMPORT}</style>
-      <div className="w-full max-w-md px-4 pt-6 pb-10 flex flex-col gap-4">
+      <div className="w-full max-w-md px-4 pt-3 pb-2 flex flex-col gap-3">
         <div style={{ color: C.gold, fontFamily: DISPLAY_FONT, fontWeight: 700, letterSpacing: "0.3em" }} className="text-center text-sm">DIAMOND HQ</div>
         {state.status === "loading" && <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-sm py-20">Loading the card…</div>}
         {(state.status === "missing" || state.status === "error") && (
@@ -5417,12 +5435,14 @@ export function SharedCardPage({ cardId }) {
               authUser={null}
               onLogGame={() => {}}
             />
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-xs -mt-2">Tap the card to flip it.</div>
           </>
         )}
-        <a href={openOutsideUrl(new URL("./basepath.html", location.href).href)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-2xl flex items-center justify-center text-base font-bold">
-          Make your own card with Basepath
-        </a>
+        {/* Pinned to the bottom (Dec 24): Messenger's own toolbar hid it below the card. */}
+        <div style={{ position: "sticky", bottom: 0, paddingTop: 12, paddingBottom: "max(12px, env(safe-area-inset-bottom))", background: "linear-gradient(to top, #0A0A0A 60%, #0A0A0A00)", marginTop: -8 }}>
+          <a href={openOutsideUrl(new URL("./basepath.html", location.href).href)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-2xl flex items-center justify-center text-base font-bold" data-testid="make-own-card">
+            Make your own card with Basepath
+          </a>
+        </div>
         {inAppBrowser() && /iPhone|iPad/i.test(navigator.userAgent) && (
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-center text-xs -mt-2">
             Already have Basepath? Open it from your home screen. To get it, tap ⋯ and choose Open in Safari.
