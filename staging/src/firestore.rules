@@ -294,6 +294,13 @@ service cloud.firestore {
     match /leagues/{leagueId} {
       allow get: if request.auth != null;
       allow list: if false;
+      // CHANGED Dec 25 (league checkout extras): a new league's paid team count is empty or the buyer's
+      // allowlist teamCount; the billing fields are only written by the Cloud Functions.
+      function leagueTeamsAllowedOk() {
+        return request.resource.data.get("teamsAllowed", null) == null ||
+          (exists(/databases/$(database)/documents/allowlist/$(request.auth.token.email)) &&
+           request.resource.data.get("teamsAllowed", null) == get(/databases/$(database)/documents/allowlist/$(request.auth.token.email)).data.get("teamCount", null));
+      }
       // CHANGED Nov 29: createdBy must be the caller (the first-manager rule
       // depends on it) and a league can't be created already licensed.
       // CHANGED Dec 2026 (account passes step 1): an active league pass on the
@@ -305,6 +312,9 @@ service cloud.firestore {
         ) &&
         request.resource.data.createdBy == request.auth.uid &&
         request.resource.data.get("licensed", false) == false &&
+        !("rosterLocks" in request.resource.data) &&
+        !("billing" in request.resource.data) &&
+        leagueTeamsAllowedOk() &&
         brandCreateOk();
       // Managers can update anything about their league EXCEPT "licensed" —
       // that field controls whether real-game stat import into Basepath is
@@ -314,7 +324,7 @@ service cloud.firestore {
       // outright, so there's no client path to self-grant it.
       allow update: if request.auth != null &&
         exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid)) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["licensed"]) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(["licensed", "teamsAllowed", "rosterLocks", "billing"]) &&
         brandUpdateOk();
       allow delete: if request.auth != null &&
         exists(/databases/$(database)/documents/leagues/$(leagueId)/managers/$(request.auth.uid));
