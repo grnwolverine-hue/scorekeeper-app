@@ -22,6 +22,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
+import { localToday } from "./lib/coach-home.mjs";
 import { glyphsForGame } from "./lib/mini-diamond.mjs";
 import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON, SKINS_ON as SKIN_SHOP_ON, setSkinOwnership, ownsSkin as bpOwnsSkin } from "./lib/look.mjs";
 import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
@@ -2738,7 +2739,7 @@ function TeamCheckIn({ authUser }) {
 
   function hasProAccess() {
     if (!enforcementEnabled) return true;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localToday();
     const isActivePromo = subscriptionStatus === "promo" && !!promoExpiresAt && promoExpiresAt >= today;
     const isActivePaid = subscriptionStatus === "active";
     if (!isActivePaid && !isActivePromo) return false;
@@ -2767,7 +2768,7 @@ function TeamCheckIn({ authUser }) {
 
   if (loading || !teamId || !rosterPlayerId) return null; // not linked to a real roster spot — nothing to check into
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const normalizedLeague = leagueGames.map((g) => ({
     id: g.id,
     source: "league",
@@ -5704,7 +5705,7 @@ export default function App() {
   function hasActiveCoreAccess() {
     if (!playerCoreEnforcementEnabled) return true;
     if (includedPass) return true;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localToday();
     const isActivePromo = playerSubscriptionStatus === "promo" && !!playerPromoExpiresAt && playerPromoExpiresAt >= today;
     const isActivePaid =
       playerSubscriptionStatus === "active" &&

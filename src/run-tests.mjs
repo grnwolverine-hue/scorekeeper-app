@@ -25,11 +25,13 @@ for (const t of tests.sort()) {
     fs.rmSync(path.join(path.dirname(t), "admin.test-bundle.mjs"), { force: true });
   }
 }
-try {
-  console.log(execFileSync(process.execPath, ["test/league-invite-flow.cjs"], { encoding: "utf8" }).trim());
-} catch (e) {
-  failed++;
-  console.log("FAIL league invite flow\n" + (e.stdout || "") + (e.stderr || ""));
+for (const flow of ["league-invite-flow", "coach-home-flow"]) {
+  try {
+    console.log(execFileSync(process.execPath, [`test/${flow}.cjs`], { encoding: "utf8" }).trim());
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${flow}\n` + (e.stdout || "") + (e.stderr || ""));
+  }
 }
 try {
   console.log(execFileSync(process.execPath, ["test/render-smoke.cjs"], { encoding: "utf8" }).trim());

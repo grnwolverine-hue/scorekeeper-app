@@ -39,6 +39,7 @@ function open(db, user, search) {
   const pause = (ms = 80) => new Promise((r) => setTimeout(r, ms));
   return { w, text, wait, click, btns, type, pause, q: (s) => w.document.querySelector(s), errs, done: () => { assert.deepEqual(errs, []); w.close(); } };
 }
+module.exports.open = open;
 let n = 0; const t = async (name, fn) => { try { await fn(); n++; } catch (e) { console.log("FAIL league invite flow: " + name + "\n" + e.stack); process.exit(1); } };
 if (require.main === module) (async () => {
   const db = seed(); let coachLink, mgrLink;

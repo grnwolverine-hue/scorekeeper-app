@@ -36,6 +36,7 @@ import { benchOptions, lineupPayload, readLineupPayload } from "./lib/bench-mana
 import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
+import { localToday, gameWhen, leagueGameRows, tournamentGameRows, tournamentOver, firstTab, savePick, takePick, totalRuns } from "./lib/coach-home.mjs";
 import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
@@ -1153,7 +1154,7 @@ const CODE_COLOR = { GAME: "#D4AF37", ROSTER: "#3B82F6", SEASON: "#3DAA5C", PLAY
 // correctly there than a millisecond number.
 function hasActiveSubscription({ enforcementEnabled, subscriptionTier, subscriptionStatus, promoExpiresAt }, requiredTier = "basic") {
   if (!enforcementEnabled) return true;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const isActivePromo = subscriptionStatus === "promo" && !!promoExpiresAt && promoExpiresAt >= today;
   const isActivePaid = subscriptionStatus === "active";
   if (!isActivePaid && !isActivePromo) return false;
@@ -3908,7 +3909,7 @@ function MyCalendarScreen({
   });
   const [selectedDate, setSelectedDate] = useState(null);
   const isCoach = myTeamRole === "coach";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [teamGameRecords, setTeamGameRecords] = useState([]);
   const [viewingRecord, setViewingRecord] = useState(null);
   useEffect(() => {
@@ -5379,7 +5380,7 @@ function GamesToSettleCard({ games, leagueId, uid }) {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [manual, setManual] = useState({});
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const flagged = games.filter(
     (x) => x.result && !settledNow[x.id] &&
       (x.result.status === "flagged" || (x.result.status === "pending" && (x.homeSubmission || x.awaySubmission) && x.date && x.date < today)),
@@ -5931,7 +5932,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [announceBusy, setAnnounceBusy] = useState(false);
   const [announceTargetType, setAnnounceTargetType] = useState("league"); // "league" | "division" | "team"
   const [announceTargetId, setAnnounceTargetId] = useState("");
-  const [announceDate, setAnnounceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [announceDate, setAnnounceDate] = useState(() => localToday());
 
   useEffect(() => {
     let cancelled = false;
@@ -6070,7 +6071,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
       setAnnounceMessage("");
       setAnnounceTargetType("league");
       setAnnounceTargetId("");
-      setAnnounceDate(new Date().toISOString().slice(0, 10));
+      setAnnounceDate(localToday());
     } catch (err) {
       console.error("Posting announcement failed:", err);
     } finally {
@@ -6117,7 +6118,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const topByR = [...statLeaders].sort((a, b) => b.R - a.R).slice(0, 5);
   const topByBunt = [...statLeaders].filter((p) => p.BUNT > 0).sort((a, b) => b.BUNT - a.BUNT).slice(0, 5);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const scheduleInSelectedSeason =
     selectedSeasonId === "__all__" ? schedule : schedule.filter((g) => effectiveSeasonId(g) === (selectedSeasonId || activeSeasonId));
   // Health checks intentionally look at ALL scheduled games, not just the
@@ -8744,7 +8745,7 @@ function TournamentDatesCard({ tournament, tournamentId, onSaved }) {
   const [end, setEnd] = useState(tournament.endDate || tournament.startDate || "");
   const [err, setErr] = useState(null);
   const w = tournamentWindow(tournament);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const locked = !!w && today >= w.start;
   const fmt = (d) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : "");
   async function save() {
@@ -10962,6 +10963,160 @@ function LeagueJoinByLink({ authUser, onExit }) {
   );
 }
 
+// Everything the coach home needs, live: teams this account coaches, their league games and tournament games.
+function useCoachGames(uid, teamIds) {
+  const [teams, setTeams] = useState(null); // null = loading
+  const [error, setError] = useState(false);
+  const [leagues, setLeagues] = useState({}); // leagueId -> name
+  const [sched, setSched] = useState({}); // "teamId|homeTeamId" / "teamId|awayTeamId" -> games
+  const [tours, setTours] = useState({}); // tournamentId -> { t, results, entries, names }
+  const ids = teamIds.join(",");
+  useEffect(() => {
+    if (!uid || !ids) return undefined;
+    let cancelled = false;
+    const stops = [];
+    const fail = (what) => (err) => console.error(`Coach home: ${what} failed:`, err);
+    const put = (id, patch) => !cancelled && setTours((x) => ({ ...x, [id]: { ...(x[id] || {}), ...patch } }));
+    (async () => {
+      const list = (await Promise.all(ids.split(",").map(async (id) => {
+        const [team, me] = await Promise.all([getDoc(doc(db, "teams", id)), getDoc(doc(db, "teams", id, "members", uid))]).catch(() => []);
+        if (!team || !team.exists() || !me.exists() || me.data().role !== "coach") return null;
+        const d = team.data();
+        return { id, name: d.ourTeamName || "(unnamed team)", leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
+      }))).filter(Boolean);
+      if (cancelled) return;
+      setTeams(list);
+      [...new Set(list.flatMap((x) => [x.leagueId, x.pendingLeagueId]).filter(Boolean))].forEach((id) =>
+        getDoc(doc(db, "leagues", id)).then((s) => !cancelled && setLeagues((x) => ({ ...x, [id]: s.exists() ? s.data().name || "" : "" }))).catch(fail("league name"))
+      );
+      list.filter((x) => x.leagueId).forEach((x) =>
+        ["homeTeamId", "awayTeamId"].forEach((side) =>
+          stops.push(onSnapshot(query(collection(db, "leagues", x.leagueId, "schedule"), where(side, "==", x.id)), (snap) => {
+            if (!cancelled) setSched((m) => ({ ...m, [`${x.id}|${side}`]: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }));
+          }, fail("league schedule")))
+        )
+      );
+      [...new Set(list.flatMap((x) => x.tournaments.map((t) => t.id)))].forEach((id) => {
+        const map = (snap) => Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+        stops.push(onSnapshot(doc(db, "tournaments", id), (snap) => put(id, { t: snap.exists() ? { id, ...snap.data() } : null }), fail("tournament")));
+        stops.push(onSnapshot(collection(db, "tournaments", id, "gameResults"), (snap) => put(id, { results: map(snap) }), fail("tournament results")));
+        stops.push(onSnapshot(collection(db, "tournaments", id, "schedule"), (snap) => put(id, { entries: map(snap) }), fail("tournament times")));
+        // the name each team joined under, which is the one in the bracket
+        getDocs(collection(db, "tournaments", id, "codes")).then((snap) => put(id, { names: Object.fromEntries(snap.docs.map((d) => d.data()).filter((c) => c.teamId).map((c) => [c.teamId, c.teamName])) })).catch((err) => { fail("tournament teams")(err); put(id, { names: {} }); });
+      });
+      if (cancelled) stops.forEach((stop) => stop());
+    })().catch((err) => { fail("loading")(err); if (!cancelled) setError(true); });
+    return () => { cancelled = true; stops.forEach((stop) => stop()); };
+  }, [uid, ids]);
+  return { teams, error, leagues, sched, tours };
+}
+
+// First screen for a coach: League | Tournament tabs, their teams, and the games to pick from (lib/coach-home.mjs).
+function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTeam, onJoinTournament, onClose }) {
+  const { teams, error, leagues, sched, tours } = useCoachGames(uid, teamIds);
+  const [tab, setTab] = useState(null); // null = the tab with the next game
+  const [showAll, setShowAll] = useState({});
+  const today = localToday();
+  const list = teams || [];
+  const leagueTeams = list.filter((x) => x.leagueId || x.pendingLeagueId).map((x) => ({
+    team: x, key: x.id, name: leagues[x.leagueId || x.pendingLeagueId], pending: !x.leagueId, loading: !!x.leagueId && !(sched[`${x.id}|homeTeamId`] && sched[`${x.id}|awayTeamId`]),
+    rows: x.leagueId ? leagueGameRows([...(sched[`${x.id}|homeTeamId`] || []), ...(sched[`${x.id}|awayTeamId`] || [])], x.id, today) : [],
+  }));
+  const tournamentTeams = list.flatMap((x) => x.tournaments.map((reg) => {
+    const d = tours[reg.id] || {};
+    const loading = d.t === undefined || !d.results || !d.entries || !d.names;
+    return { team: x, key: `${x.id}|${reg.id}`, tournament: d.t, name: (d.t && d.t.name) || reg.name, gone: d.t === null || tournamentOver(d.t, today), loading, noBracket: !!d.t && !stageList(d.t).length, rows: loading || !d.t ? [] : tournamentGameRows(d.t, d.results, d.entries, d.names[x.id] || x.name) };
+  })).filter((x) => !x.gone);
+  const auto = firstTab({ leagueRows: leagueTeams.flatMap((x) => x.rows), tournamentRows: tournamentTeams.flatMap((x) => x.rows), leagueTeams: leagueTeams.length, tournamentTeams: tournamentTeams.length });
+  const active = tab || auto;
+  const cards = active === "league" ? leagueTeams : tournamentTeams;
+  const locked = saving || !!busyPick;
+  const sub = { color: C.textMuted, fontFamily: "Inter" };
+  return (
+    <div data-testid="coach-home" style={{ background: PAGE_BG }} className="fixed inset-0 z-[90] overflow-y-auto px-3 py-4 no-print">
+      <style>{FONT_IMPORT}</style>
+      <div className="max-w-md mx-auto flex flex-col gap-3 pb-8">
+        <ScreenHeader title="My games" onBack={onClose} backLabel="Menu" />
+        <div className="flex gap-2" role="tablist">
+          {[["league", "League"], ["tournament", "Tournament"]].map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={active === k} onClick={() => setTab(k)}
+              style={{ background: active === k ? C.gold : C.surfaceAlt, color: active === k ? INK_ON_GOLD : C.chalk, fontFamily: "Inter", minHeight: 52, border: `1px solid ${active === k ? C.gold : C.line}` }}
+              className="flex-1 rounded-xl text-base font-semibold">
+              {l}
+            </button>
+          ))}
+        </div>
+        {saving && <div style={sub} className="text-sm">Saving your last game. You can pick the next one in a moment.</div>}
+        {pickError && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">{pickError}</div>}
+        {error ? (
+          <Card><div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">Couldn't load your teams. Check your connection, then go to Menu and open Coach again.</div></Card>
+        ) : teams === null ? (
+          <div style={sub} className="text-base">Loading your teams…</div>
+        ) : (
+          <>
+            {cards.length === 0 && (
+              <Card>
+                <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
+                  {active === "league" ? "None of your teams are in a league yet. Open the invite link your league sent, or paste its code in your team's Lineup → Us → League." : "None of your teams are in a tournament right now. Open the invite link the organizer sent, or join with a code."}
+                </div>
+                {active === "tournament" && (
+                  <button onClick={onJoinTournament} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-xl text-base font-semibold mt-3">Join with a code</button>
+                )}
+              </Card>
+            )}
+            {cards.map((x) => {
+              const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
+              return (
+                <Card key={x.key}>
+                  <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1 }}>{x.team.name}</div>
+                  <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm mb-2">{x.name || (active === "league" ? "League" : "Tournament")}</div>
+                  {x.pending ? <div style={sub} className="text-sm">Waiting for the league to approve this team.</div>
+                    : x.loading ? <div style={sub} className="text-sm">Loading games…</div>
+                    : rows.length === 0 ? <div style={sub} className="text-sm">{x.noBracket ? "The bracket isn't out yet." : active === "league" ? "No upcoming games on the schedule." : "No game ready for this team right now."}</div> : null}
+                  <div className="flex flex-col gap-2">
+                    {rows.map((g) => (
+                      <button key={g.id} data-testid="home-game" disabled={locked || g.sent} onClick={() => onPick({ teamId: x.team.id, leagueId: x.team.leagueId, tournament: x.tournament ? { id: x.tournament.id, name: x.name, level: x.tournament.level || null } : null, tourBracket: x.tournament ? { stages: stageList(x.tournament), results: tours[x.tournament.id].results } : null, game: g })}
+                        style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 64, border: `1px solid ${C.line}` }}
+                        className="w-full rounded-xl px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
+                        <span className="min-w-0">
+                          <span className="block text-base font-semibold">{g.isHome === false ? "@" : "vs"} {g.opp}</span>
+                          <span style={{ color: C.textMuted }} className="block text-sm">{[g.label, gameWhen(g.date, g.time, today), g.location].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        <span style={{ color: g.sent ? C.textMuted : C.gold }} className="text-sm font-semibold shrink-0">
+                          {g.sent ? "Score sent" : busyPick === `${x.team.id}|${g.id}` ? "Opening…" : "Score"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {x.rows.length > 4 && (
+                    <button onClick={() => setShowAll((m) => ({ ...m, [x.key]: !m[x.key] }))} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">
+                      {showAll[x.key] ? "Show fewer" : `Show all ${x.rows.length} games`}
+                    </button>
+                  )}
+                </Card>
+              );
+            })}
+            {list.length > 0 && (
+              <Card>
+                <Eyebrow>Lineup or unscheduled game</Eyebrow>
+                <div style={sub} className="text-sm mt-1 mb-2">Open a team to edit its lineup or score a game that isn't on a schedule.</div>
+                <div className="flex flex-col gap-2">
+                  {list.map((x) => (
+                    <button key={x.id} disabled={locked} onClick={() => onOpenTeam(x.id)} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }}
+                      className="w-full rounded-xl px-4 text-left text-base font-medium flex items-center justify-between disabled:opacity-60">
+                      {x.name}<Chevron dir="right" />
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function LeagueModeRoot({ authUser, onExit, entryMode, inviteCode = "" }) {
   const byLink = entryMode === "coachLink" || entryMode === "managerLink";
   const [joinedByInvite, setJoinedByInvite] = useState(false);
@@ -11750,7 +11905,7 @@ export default function App() {
     setOppManagerName("");
     setBenchManager("");
     setOppBenchManager("");
-    setGameDate(new Date().toISOString().slice(0, 10));
+    setGameDate(localToday());
     setGameTime("");
     setAppliedScheduledGame(null);
     setManualGameEntry(false);
@@ -12111,6 +12266,12 @@ export default function App() {
         setOppTeamBrand(brand);
       })
       .catch((err) => console.error("Opponent logo lookup failed:", err));
+    // their manager's name too (Dec 26), unless one is already typed in
+    getDoc(doc(db, "teams", appliedScheduledGame.oppTeamId))
+      .then((snap) => {
+        if (!cancelled && snap.exists() && snap.data().managerName) setOppManagerName((cur) => cur || snap.data().managerName);
+      })
+      .catch((err) => console.error("Opponent manager lookup failed:", err));
     return () => {
       cancelled = true;
     };
@@ -12140,6 +12301,7 @@ export default function App() {
         if (cancelled) return;
         const d = snap.exists() ? snap.data() : {};
         setOppTeamBrand(normalizeBrand(d.brand));
+        if (d.managerName) setOppManagerName((cur) => cur || d.managerName);
         setOppTeamLogo(d.logoDataUrl ? { name: `${tourOppName} logo`, url: d.logoDataUrl } : null);
       } catch (err) {
         console.error("Tournament opponent lookup failed:", err);
@@ -12151,7 +12313,7 @@ export default function App() {
   }, [ratingTournament?.id, tourOppName, appliedScheduledGame?.oppTeamId]);
 
 
-  const [gameDate, setGameDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [gameDate, setGameDate] = useState(() => localToday());
   const [gameTime, setGameTime] = useState("");
   const [locCity, setLocCity] = useState("");
   const [locBallpark, setLocBallpark] = useState("");
@@ -12182,7 +12344,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!teamId || !teamDataLoaded || gameEnded) return;
+    // not while the "resume?" question is up: the blank screen behind it would be saved over the game being offered
+    if (!teamId || !teamDataLoaded || gameEnded || resumePrompt) return;
     const timer = setTimeout(() => {
       try {
         const snapshot = {
@@ -12204,7 +12367,7 @@ export default function App() {
     }, 800);
     return () => clearTimeout(timer);
   }, [
-    teamId, teamDataLoaded, gameEnded,
+    teamId, teamDataLoaded, gameEnded, resumePrompt,
     weAreHome, inning, half, outs, bases, batterIdx,
     oppLineup, oppSpares, theirOuts, theirBases, theirCurrentBatter, oppBatterIdx,
     usRuns, themRuns, ourStats, theirStats, ourInningTrack, theirInningTrack,
@@ -12283,13 +12446,19 @@ export default function App() {
     setOppManagerName(s.oppManagerName || "");
     setBenchManager(s.benchManager || "");
     setOppBenchManager(s.oppBenchManager || "");
-    setGameDate(s.gameDate || new Date().toISOString().slice(0, 10));
+    setGameDate(s.gameDate || localToday());
     setGameTime(s.gameTime || "");
     setLocCity(s.locCity || "");
     setLocBallpark(s.locBallpark || "");
     setLocField(s.locField || "");
     setAppliedScheduledGame(s.appliedScheduledGame || null);
     setManualGameEntry(!!s.manualGameEntry);
+    if (pendingPick) {
+      // they picked a game, then chose to go back to the unfinished one instead
+      setPendingPick(null);
+      setCoachHomeOpen(false);
+      setShowSplash(false);
+    }
     setResumePrompt(null);
   }
 
@@ -12307,6 +12476,76 @@ export default function App() {
     locCity && locBallpark && locField
       ? `${locCity} / ${locBallpark} / Field ${locField}`
       : appliedScheduledGame?.location || "";
+  // ---------- Coach home (Dec 26): pick a team's game and everything about the matchup fills in ----------
+  const [coachHomeOpen, setCoachHomeOpen] = useState(true);
+  const [pendingPick, setPendingPick] = useState(() => takePick(window.sessionStorage));
+  const [pickError, setPickError] = useState(null);
+  const gameUnderway = playLog.length > 0 && !gameEnded;
+  useEffect(() => { if (showSplash && !pendingPick) setCoachHomeOpen(true); }, [showSplash]);
+  // A pick (or "open team", which has no game) that had to wait: for a reload that cleared a finished game, for the
+  // sign-in, or for the right team to load.
+  useEffect(() => {
+    if (!pendingPick || !authUser || !teamId || resumePrompt) return;
+    if (pendingPick.teamId !== teamId) {
+      switchActiveTeam(pendingPick.teamId).catch((err) => {
+        console.error("Switching teams for the picked game failed:", err);
+        setPendingPick(null);
+        setPickError("Couldn't open that team. Check your connection and try again.");
+      });
+      return;
+    }
+    if (!teamDataLoaded) return;
+    // next tick: if this team has an unfinished game on this device, the "resume?" question comes first
+    const timer = setTimeout(() => {
+      applyPickedGame(pendingPick);
+      setPendingPick(null);
+      setCoachHomeOpen(false);
+      setShowSplash(false);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pendingPick, authUser, teamId, teamDataLoaded, resumePrompt]);
+  function chooseGame(pick) {
+    setPickError(null);
+    // The finished game's score, plays and stats are still on the scoring screen: start clean with a reload.
+    if (gameEnded && savePick(window.sessionStorage, pick)) {
+      window.location.href = window.location.pathname + "?menu=coach";
+      return;
+    }
+    setPendingPick(pick);
+  }
+  function applyPickedGame({ game: g, tournament, tourBracket: bracket }) {
+    setShowTeamHub(false);
+    setShowSettings(false);
+    setShowLineup(false);
+    // nothing from another matchup carries over
+    setOppLineup((g && g.oppLineup ? g.oppLineup : []).map((p, i) => ({ id: `sched_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })));
+    setOppSpares([]);
+    setOppManagerName("");
+    setOppBenchManager("");
+    setUmpireName("");
+    setOppTeamLogo(null);
+    setOppTeamBrand(null);
+    setMyScheduleLinkId(null);
+    setLineupExchangeStatus("idle");
+    setOppLineupPullStatus(g && g.oppLineup && g.oppLineup.length ? "found" : "idle");
+    setTourBracket(bracket || null);
+    setOpponentName(g ? g.opp : "");
+    setGameDate((g && g.date) || localToday());
+    setGameTime((g && g.time) || "");
+    setLocCity((g && g.locCity) || "");
+    setLocBallpark((g && g.locBallpark) || "");
+    setLocField((g && g.locField) || "");
+    if (g && g.isHome !== null) setWeAreHome(g.isHome);
+    if (g && g.kind === "tournament") {
+      setAppliedScheduledGame(null);
+      setManualGameEntry(true);
+      setRatingTournament({ ...tournament, bracketGame: g.bracketGame });
+    } else {
+      setRatingTournament(null);
+      setManualGameEntry(false);
+      setAppliedScheduledGame(g ? { gameId: g.id, opp: g.opp, oppTeamId: g.oppTeamId, isHome: g.isHome, date: g.date, time: g.time, location: g.location } : null);
+    }
+  }
   const leagueName = locBallpark; // the ball park IS the league in this system — no need to track separately
   const [exportCode, setExportCode] = useState(null);
   const [publishError, setPublishError] = useState(null);
@@ -12992,7 +13231,8 @@ export default function App() {
             try {
               const ref = doc(db, "tournaments", ratingTournament.id, "gameResults", bg.key);
               const existing = await getDoc(ref);
-              const ours = bg.ourSide === "second" ? [themRuns, usRuns] : [usRuns, themRuns];
+              const us = totalRuns(usRuns), them = totalRuns(themRuns); // the runs are kept per inning
+              const ours = bg.ourSide === "second" ? [them, us] : [us, them];
               const r = resultFromScore(bg.kind, ours[0], ours[1]);
               if (r && !(existing.exists() && existing.data().reportedBy === "organizer")) {
                 await setDoc(ref, { ...r, reportedBy: "coach", reportedByTeamId: teamId, reportedByUid: (auth.currentUser && auth.currentUser.uid) || null, reportedAt: serverTimestamp() });
@@ -13115,7 +13355,7 @@ export default function App() {
         </div>
         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs text-center mb-6 max-w-xs">
           Found a game that didn't finish — {s.weAreHome ? "vs" : "@"} {s.opponentName || "opponent"}, inning{" "}
-          {s.inning} {s.half}, {s.usRuns?.[0] ?? 0}-{s.themRuns?.[0] ?? 0}. Last saved {savedAgo} minute
+          {s.inning} {s.half}, {totalRuns(s.usRuns)}-{totalRuns(s.themRuns)}. Last saved {savedAgo} minute
           {savedAgo === 1 ? "" : "s"} ago on this device.
         </div>
         <div className="w-full max-w-xs flex flex-col gap-3">
@@ -13624,6 +13864,19 @@ export default function App() {
             </div>
           </div>
         )}
+      {authUser && !authUser.isAnonymous && !showSplash && coachHomeOpen && !needsTeamSetup && !showAddTeam && !gameUnderway && (
+        <CoachHome
+          uid={authUser.uid}
+          teamIds={myTeamIds}
+          saving={gameEnded && leagueSyncStatus === "syncing"}
+          busyPick={pendingPick ? `${pendingPick.teamId}|${pendingPick.game ? pendingPick.game.id : ""}` : null}
+          pickError={pickError}
+          onPick={chooseGame}
+          onOpenTeam={(id) => chooseGame({ teamId: id, game: null })}
+          onJoinTournament={() => { setTournamentEntryMode("join"); setShowTournamentMode(true); setShowSplash(false); }}
+          onClose={() => setShowSplash(true)}
+        />
+      )}
       {showMyCalendar && !authUser && (
         <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
           <div className="max-w-md mx-auto flex flex-col gap-3">
@@ -13906,7 +14159,7 @@ export default function App() {
           <>
             <ScreenHeader modeToggle={false} title="Team & messages" onBack={() => { setShowTeamHub(false); setShowSettings(true); }} backLabel="Back" />
             {authUser && teamId && myTeamRole === "coach" && !appliedScheduledGame && (() => {
-              const todayIso = new Date().toISOString().slice(0, 10);
+              const todayIso = localToday();
               const upcomingMine = mySchedule.filter((x) => x.date >= todayIso);
               const current = mySchedule.find((x) => x.id === myScheduleLinkId);
               if (!upcomingMine.length && !current) return null;
@@ -14030,14 +14283,14 @@ export default function App() {
                         Pulled from {teamLeagueName || "your league"}'s schedule. Tap a game to fill in opponent,
                         home/away, date, time, and field all at once.
                       </div>
-                      {myScheduledGames.filter((g) => g.date >= new Date().toISOString().slice(0, 10)).length === 0 ? (
+                      {myScheduledGames.filter((g) => g.date >= localToday()).length === 0 ? (
                         <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-2">
                           No upcoming games on the schedule yet.
                         </div>
                       ) : (
                         <div className="flex flex-col gap-1.5 mb-2">
                           {myScheduledGames
-                            .filter((g) => g.date >= new Date().toISOString().slice(0, 10))
+                            .filter((g) => g.date >= localToday())
                             .map((g) => {
                               const isHomeGame = g.homeTeamId === teamId;
                               const opp = isHomeGame ? g.awayTeamName : g.homeTeamName;

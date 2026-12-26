@@ -20,10 +20,10 @@ export const getFirestore = () => ({});
 let auto = 0;
 export const doc = (a, ...p) => { const path = [a && a.path, ...p].filter(Boolean).join("/"); return { path: a && a.col ? `${a.path}/${p[0] || "auto" + ++auto}` : path, get id() { return this.path.split("/").pop(); } }; };
 export const collection = (a, ...p) => ({ path: [a && a.path, ...p].filter(Boolean).join("/"), col: true });
-export const query = (c) => c; export const where = () => ({});
+export const query = (c, ...w) => ({ ...c, w: w.filter((x) => x && x.f) }); export const where = (f, op, v) => (op === "==" ? { f, v } : {});
 const snap = (path) => ({ id: path.split("/").pop(), ref: { path }, exists: () => path in DB, data: () => (path in DB ? structuredClone(DB[path]) : undefined) });
 export const getDoc = async (r) => { if (!W.__USER) deny(); return snap(r.path); };
-const list = (c) => { const docs = Object.keys(DB).filter((k) => k.startsWith(c.path + "/") && k.split("/").length === c.path.split("/").length + 1).map(snap); return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) }; };
+const list = (c) => { const docs = Object.keys(DB).filter((k) => k.startsWith(c.path + "/") && k.split("/").length === c.path.split("/").length + 1 && (c.w || []).every((x) => DB[k][x.f] === x.v)).map(snap); return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) }; };
 export const getDocs = async (c) => { if (!W.__USER) deny(); return list(c); };
 export const onSnapshot = (r, f) => { let last; const tick = () => { const now = JSON.stringify(r.col ? list(r).docs.map((d) => [d.id, d.data()]) : DB[r.path] ?? null); if (now !== last) { last = now; f(r.col ? list(r) : snap(r.path)); } }; const id = setInterval(tick, 20); setTimeout(tick); return () => clearInterval(id); };
 function allowed(path, had) {
