@@ -70,6 +70,15 @@ if (require.main === module) (async () => {
     p.q('[aria-label="Leave Helpers"]').click(); await p.wait("Leave Helpers?"); p.click("Leave team"); await p.pause(300); assert.ok(!("teams/t4/members/co" in db)); assert.ok("leagues/lg/teams/t4" in db); assert.deepEqual(db["users/co"].teamIds, ["t1"]);
     await rm("Blazers"); await p.pause(800); assert.deepEqual([db["users/co"].teamIds, db["users/co"].teamId], [[], null]); assert.ok(!home(p)); assert.ok(/create|new team/i.test(p.text())); assert.equal(db["teams/t1"].ourTeamName, "Blazers"); p.done();
   });
+  await t("each team shows once per tab, with one Edit, and can always be opened", async () => {
+    const db = await seed(); db["teams/t5"] = { ourTeamName: "Loners", ...far }; db["teams/t5/members/co"] = { role: "coach" }; db["users/co"].teamIds.push("t5");
+    db["tournaments/tr2"] = { ...db["tournaments/tr"], name: "Fall Bash" }; db["tournaments/tr2/codes/c1"] = { teamId: "t1", teamName: "Blazers" }; db["teams/t1"].registeredTournaments.push({ id: "tr2", name: "Fall Bash" });
+    const p = await start(db); await enter(p); await p.wait("vs Diggers"); await p.wait("Loners");
+    const names = () => [...home(p).querySelectorAll('[data-testid="home-team"]')].map((x) => x.textContent), edits = () => home(p).querySelectorAll('[aria-label^="Edit "]').length;
+    assert.deepEqual([names(), edits()], [["Blazers", "Rockets", "Loners"], 3]);
+    [...home(p).querySelectorAll('[role="tab"]')][1].click(); await p.wait("Fall Bash"); await p.pause(); assert.deepEqual([names(), edits(), games(p).length], [["Blazers", "Loners"], 2, 6]);
+    p.q('[aria-label="Open Loners"]').click(); for (let i = 0; i < 80 && home(p); i++) await p.pause(25); await p.pause(300); assert.ok(!home(p)); assert.equal(db["users/co"].activeTeamId, "t5"); p.done();
+  });
   await t("a pick kept through a reload is applied once", async () => {
     const next = { teamId: "t2", leagueId: "lg", tournament: null, game: { id: "g2", kind: "league", isHome: false, opp: "Sluggers", oppTeamId: "o2", date: day(3), time: "20:30", location: "", oppLineup: [] } };
     const p = await start(await seed(), (q) => q.w.sessionStorage.setItem("dhqPickedGame", JSON.stringify(next))); await p.pause(150); if (p.btns("Continue").length) p.click("Continue"); await p.pause(1500);

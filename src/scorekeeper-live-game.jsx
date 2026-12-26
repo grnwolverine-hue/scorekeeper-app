@@ -11097,8 +11097,8 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   const { teams, error, leagues, sched, tours, patchTeam } = useCoachGames(uid, teamIds);
   const [tab, setTab] = useState(null); // null = the tab with the next game
   const [showAll, setShowAll] = useState({});
-  const [editing, setEditing] = useState(null); // key of the card whose team info is open
-  const [removing, setRemoving] = useState(null); // same key, once Remove / Leave is tapped
+  const [editing, setEditing] = useState(null); // id of the team whose info is open
+  const [removing, setRemoving] = useState(null); // same id, once Remove / Leave is tapped
   const today = localToday();
   const list = (teams || []).filter((x) => teamIds.includes(x.id)); // a removed team goes right away
   const leagueTeams = list.filter((x) => x.leagueId || x.pendingLeagueId).map((x) => ({
@@ -11112,17 +11112,23 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   })).filter((x) => !x.gone);
   const auto = firstTab({ leagueRows: leagueTeams.flatMap((x) => x.rows), tournamentRows: tournamentTeams.flatMap((x) => x.rows), leagueTeams: leagueTeams.length, tournamentTeams: tournamentTeams.length });
   const active = tab || auto;
-  const cards = active === "league" ? leagueTeams : tournamentTeams;
+  // One card per team (Jamie, Dec 26: teams were listed twice). A team in two tournaments is one card with both; a team
+  // in neither a league nor a tournament gets a card on both tabs, or there'd be no way to open it.
+  const parts = active === "league" ? leagueTeams : tournamentTeams;
+  const cards = [
+    ...list.map((team) => ({ team, parts: parts.filter((x) => x.team.id === team.id) })).filter((c) => c.parts.length),
+    ...list.filter((team) => ![...leagueTeams, ...tournamentTeams].some((x) => x.team.id === team.id)).map((team) => ({ team, parts: [] })),
+  ];
   const locked = saving || !!busyPick;
   const stop = () => { setEditing(null); setRemoving(null); };
-  const form = (team, key) => removing === key ? (
+  const form = (team) => removing === team.id ? (
     <TeamRemoveBox team={team} onRemove={async (t) => { const why = await onRemoveTeam(t); if (!why) stop(); return why; }} onCancel={() => (team.canEdit ? setRemoving(null) : stop())} />
   ) : (
     <TeamInfoForm
       team={team}
       onCancel={() => setEditing(null)}
       onMore={() => onOpenTeam(team.id, true)}
-      onRemove={() => setRemoving(key)}
+      onRemove={() => setRemoving(team.id)}
       onSaved={(next) => {
         patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone });
         onTeamSaved(team.id, next);
@@ -11130,9 +11136,10 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
       }}
     />
   );
-  const editButton = (team, key) => team.canEdit && (
-    <button aria-label={`Edit ${team.name}`} disabled={locked} onClick={() => { setRemoving(null); setEditing(key); }} style={{ ...SCREEN_CARD, color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-60">
-      <Pencil size={16} /> Edit
+  const teamButton = (team) => (
+    <button aria-label={`${team.canEdit ? "Edit" : "Leave"} ${team.name}`} disabled={locked} onClick={() => { setRemoving(team.canEdit ? null : team.id); setEditing(team.id); }}
+      style={{ ...SCREEN_CARD, color: team.canEdit ? C.gold : C.foul, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-60">
+      {team.canEdit ? <><Pencil size={16} /> Edit</> : "Leave"}
     </button>
   );
   const sub = { color: C.textMuted, fontFamily: "Inter" };
@@ -11158,7 +11165,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
           <div style={sub} className="text-base">Loading your teams…</div>
         ) : (
           <>
-            {cards.length === 0 && (
+            {parts.length === 0 && (
               <Card>
                 <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
                   {active === "league" ? "None of your teams are in a league yet. Open the invite link your league sent, or paste its code in your team's Lineup → Us → League." : "None of your teams are in a tournament right now. Open the invite link the organizer sent, or join with a code."}
@@ -11168,63 +11175,57 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                 )}
               </Card>
             )}
-            {cards.map((x) => {
-              if (editing === x.key) return <Card key={x.key}>{form(x.team, x.key)}</Card>;
-              const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
-              return (
-                <Card key={x.key}>
-                  <div className="flex items-start justify-between gap-3 mb-2">
-                    <div className="min-w-0">
-                      <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1, overflowWrap: "anywhere" }}>{x.team.name}</div>
-                      <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm">{x.name || (active === "league" ? "League" : "Tournament")}</div>
+            {cards.map(({ team, parts: mine }) => (
+              <Card key={team.id}>
+                {editing === team.id ? form(team) : (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div data-testid="home-team" style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1, overflowWrap: "anywhere" }}>{team.name}</div>
+                        {mine.length === 1 && <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm">{mine[0].name || (active === "league" ? "League" : "Tournament")}</div>}
+                        {mine.length === 0 && <div style={sub} className="text-sm">Not in a league or tournament</div>}
+                      </div>
+                      {teamButton(team)}
                     </div>
-                    {editButton(x.team, x.key)}
-                  </div>
-                  {x.pending ? <div style={sub} className="text-sm">Waiting for the league to approve this team.</div>
-                    : x.loading ? <div style={sub} className="text-sm">Loading games…</div>
-                    : rows.length === 0 ? <div style={sub} className="text-sm">{x.noBracket ? "The bracket isn't out yet." : active === "league" ? "No upcoming games on the schedule." : "No game ready for this team right now."}</div> : null}
-                  <div className="flex flex-col gap-2">
-                    {rows.map((g) => (
-                      <button key={g.id} data-testid="home-game" disabled={locked || g.sent} onClick={() => onPick({ teamId: x.team.id, leagueId: x.team.leagueId, tournament: x.tournament ? { id: x.tournament.id, name: x.name, level: x.tournament.level || null } : null, tourBracket: x.tournament ? { stages: stageList(x.tournament), results: tours[x.tournament.id].results } : null, game: g })}
-                        style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 64, border: `1px solid ${C.line}` }}
-                        className="w-full rounded-xl px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
-                        <span className="min-w-0">
-                          <span className="block text-base font-semibold">{g.isHome === false ? "@" : "vs"} {g.opp}</span>
-                          <span style={{ color: C.textMuted }} className="block text-sm">{[g.label, gameWhen(g.date, g.time, today), g.location].filter(Boolean).join(" · ")}</span>
-                        </span>
-                        <span style={{ color: g.sent ? C.textMuted : C.gold }} className="text-sm font-semibold shrink-0">
-                          {g.sent ? "Score sent" : busyPick === `${x.team.id}|${g.id}` ? "Opening…" : "Score"}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  {x.rows.length > 4 && (
-                    <button onClick={() => setShowAll((m) => ({ ...m, [x.key]: !m[x.key] }))} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">
-                      {showAll[x.key] ? "Show fewer" : `Show all ${x.rows.length} games`}
+                    {mine.map((x) => {
+                      const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
+                      return (
+                        <div key={x.key} className="mt-2">
+                          {mine.length > 1 && <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm mb-2">{x.name || "Tournament"}</div>}
+                          {x.pending ? <div style={sub} className="text-sm">Waiting for the league to approve this team.</div>
+                            : x.loading ? <div style={sub} className="text-sm">Loading games…</div>
+                            : rows.length === 0 ? <div style={sub} className="text-sm">{x.noBracket ? "The bracket isn't out yet." : active === "league" ? "No upcoming games on the schedule." : "No game ready for this team right now."}</div> : null}
+                          <div className="flex flex-col gap-2">
+                            {rows.map((g) => (
+                              <button key={g.id} data-testid="home-game" disabled={locked || g.sent} onClick={() => onPick({ teamId: team.id, leagueId: team.leagueId, tournament: x.tournament ? { id: x.tournament.id, name: x.name, level: x.tournament.level || null } : null, tourBracket: x.tournament ? { stages: stageList(x.tournament), results: tours[x.tournament.id].results } : null, game: g })}
+                                style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 64, border: `1px solid ${C.line}` }}
+                                className="w-full rounded-xl px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
+                                <span className="min-w-0">
+                                  <span className="block text-base font-semibold">{g.isHome === false ? "@" : "vs"} {g.opp}</span>
+                                  <span style={{ color: C.textMuted }} className="block text-sm">{[g.label, gameWhen(g.date, g.time, today), g.location].filter(Boolean).join(" · ")}</span>
+                                </span>
+                                <span style={{ color: g.sent ? C.textMuted : C.gold }} className="text-sm font-semibold shrink-0">
+                                  {g.sent ? "Score sent" : busyPick === `${team.id}|${g.id}` ? "Opening…" : "Score"}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          {x.rows.length > 4 && (
+                            <button onClick={() => setShowAll((m) => ({ ...m, [x.key]: !m[x.key] }))} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">
+                              {showAll[x.key] ? "Show fewer" : `Show all ${x.rows.length} games`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <button aria-label={`Open ${team.name}`} disabled={locked} onClick={() => onOpenTeam(team.id)} style={{ color: C.gold, fontFamily: "Inter", minHeight: 48, borderTop: `1px solid ${C.border}` }}
+                      className="w-full mt-3 pt-2 -mb-2 text-left text-sm font-semibold flex items-center justify-between disabled:opacity-60">
+                      {busyPick === `${team.id}|` ? "Opening…" : "Lineup or unscheduled game"}<Chevron dir="right" />
                     </button>
-                  )}
-                </Card>
-              );
-            })}
-            {list.length > 0 && (
-              <Card>
-                <Eyebrow>Lineup or unscheduled game</Eyebrow>
-                <div style={sub} className="text-sm mt-1 mb-2">Open a team to edit its lineup or score a game that isn't on a schedule.</div>
-                <div className="flex flex-col gap-2">
-                  {list.map((x) => editing === `team|${x.id}` ? <div key={x.id} className="py-2">{form(x, `team|${x.id}`)}</div> : (
-                    <div key={x.id} className="flex gap-2">
-                    <button disabled={locked} onClick={() => onOpenTeam(x.id)} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }}
-                      className="flex-1 min-w-0 rounded-xl px-4 text-left text-base font-medium flex items-center justify-between disabled:opacity-60">
-                      <span className="truncate">{x.name}</span><Chevron dir="right" />
-                    </button>
-                    {x.canEdit ? editButton(x, `team|${x.id}`) : (
-                      <button aria-label={`Leave ${x.name}`} disabled={locked} onClick={() => { setEditing(`team|${x.id}`); setRemoving(`team|${x.id}`); }} style={{ ...SCREEN_CARD, color: C.foul, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold shrink-0 disabled:opacity-60">Leave</button>
-                    )}
-                    </div>
-                  ))}
-                </div>
+                  </>
+                )}
               </Card>
-            )}
+            ))}
           </>
         )}
       </div>
