@@ -1839,9 +1839,19 @@ function AddPlayerForm({ initial, onAdd, onCancel, title = "Add player", submitL
   );
 }
 
-function RosterPicker({ roster, excludeIds, onPick, onPickup, onCancel }) {
+// A picker that opens right under the button that was tapped, moved into view if it runs off the screen (Jamie, Dec 26).
+function OpenHere({ children }) {
+  const ref = React.useRef(null);
+  useEffect(() => {
+    if (ref.current && ref.current.scrollIntoView) ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+  return <div ref={ref} data-testid="open-here" style={{ scrollMarginTop: 140, scrollMarginBottom: 16 }} className="mt-2 mb-2">{children}</div>;
+}
+
+// Add: pick from the roster. Swap also passes `spares`; the opposition has no roster (roster null), only spares.
+function RosterPicker({ roster, excludeIds = [], onPick, onPickup, onCancel, title = "Choose from roster", spares = null, onPickSpare, rosterClosed = null }) {
   const [pickingUp, setPickingUp] = useState(false);
-  const available = roster.filter((p) => !excludeIds.includes(p.id));
+  const available = (roster || []).filter((p) => !excludeIds.includes(p.id));
 
   if (pickingUp) {
     return (
@@ -1854,41 +1864,54 @@ function RosterPicker({ roster, excludeIds, onPick, onPickup, onCancel }) {
     );
   }
 
-  return (
-    <Card>
-      <Eyebrow>Choose from roster</Eyebrow>
-      <div className="flex flex-col gap-1.5 mt-1">
-        {available.length === 0 ? (
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-            Everyone on the roster is already in the lineup or spares.
-          </div>
-        ) : (
-          available.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => onPick(p)}
-              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
-              className="rounded-lg px-3 py-2 text-sm font-medium text-left flex items-center justify-between"
-            >
-              <span>{p.name}</span>
-              <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs">
-                #{p.number}
-              </span>
-            </button>
-          ))
-        )}
+  const note = { color: C.textMuted, fontFamily: "Inter" };
+  const choices = (players, pick) => (
+    <div className="grid grid-cols-2 gap-2">
+      {players.map((p, i) => (
         <button
-          onClick={() => setPickingUp(true)}
-          style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter" }}
-          className="rounded-lg px-3 py-2 text-sm font-semibold mt-1"
+          key={p.id}
+          onClick={() => pick(p, i)}
+          style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", minHeight: 48 }}
+          className="min-w-0 rounded-xl px-3 py-2 text-base font-medium text-left flex items-center justify-between gap-2"
         >
-          + Add pickup player
+          <span className="truncate">{p.name}</span>
+          <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs shrink-0">
+            #{p.number}
+          </span>
         </button>
-        <button
-          onClick={onCancel}
-          style={{ color: C.chalkDim, fontFamily: "Inter" }}
-          className="text-xs mt-1 text-center"
-        >
+      ))}
+    </div>
+  );
+  return (
+    <Card style={{ border: "1px solid " + C.goldEdge }}>
+      <Eyebrow>{title}</Eyebrow>
+      <div className="flex flex-col gap-2 mt-1">
+        {spares && spares.length > 0 && (
+          <>
+            <div style={note} className="text-sm">Spares</div>
+            {choices(spares, (p, i) => onPickSpare(i))}
+          </>
+        )}
+        {rosterClosed ? (
+          <div style={note} className="text-sm">{rosterClosed}</div>
+        ) : roster && (
+          <>
+            {spares && <div style={note} className="text-sm">Roster</div>}
+            {available.length > 0 ? choices(available, (p) => onPick(p)) : (
+              <div style={note} className="text-sm">
+                {roster.length === 0 ? "Your roster is empty. Add players under Team roster below, or add a pickup player." : "Everyone on the roster is already in the lineup or spares."}
+              </div>
+            )}
+            <button
+              onClick={() => setPickingUp(true)}
+              style={{ background: C.surfaceAlt, color: C.gold, fontFamily: "Inter", minHeight: 48 }}
+              className="rounded-xl px-3 py-2 text-base font-semibold"
+            >
+              + Add pickup player
+            </button>
+          </>
+        )}
+        <button onClick={onCancel} style={{ color: C.chalkDim, fontFamily: "Inter", minHeight: 44 }} className="text-sm text-center">
           Cancel
         </button>
       </div>
@@ -2048,6 +2071,8 @@ function LineupManager({
   onRemove,
   onMove,
   onSwap,
+  onSwapIn, // (lineup index, player) — someone from the roster, or a pickup
+  swapRosterClosed = null, // why nobody from the roster can come in right now
   onEdit,
   onClose,
   tabs,
@@ -2083,9 +2108,12 @@ function LineupManager({
 }) {
   // Team info is locked until Edit is pressed, and only the team manager gets Edit (Jamie, Dec 21).
   const [editingTeamInfo, setEditingTeamInfo] = useState(false);
-  const [addingTo, setAddingTo] = useState(null); // "lineup" | "spares" | null
+  const [addingTo, setAddingTo] = useState(null); // batting-order slot number | "spares" | null
   const [confirmRemove, setConfirmRemove] = useState(null); // { t: "lineup"|"spares"|"roster", i }
-  const [swappingIdx, setSwappingIdx] = useState(null); // lineup index being subbed, or null
+  const [swappingId, setSwappingId] = useState(null); // id of the player being swapped out, or null
+  // One picker open at a time; tapping the same button again closes it.
+  const toggleAdd = (where) => { setSwappingId(null); setAddingTo((cur) => (cur === where ? null : where)); };
+  const toggleSwap = (id) => { setAddingTo(null); setSwappingId((cur) => (cur === id ? null : id)); };
   const [editing, setEditing] = useState(null); // { target: "lineup"|"spares", idx } | null
   const [showRosterMgr, setShowRosterMgr] = useState(false);
   const [rosterEditing, setRosterEditing] = useState(null); // idx | null
@@ -2363,40 +2391,6 @@ function LineupManager({
                   }}
                   onCancel={() => setEditing(null)}
                 />
-              ) : swappingIdx === i ? (
-                <div>
-                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-1.5">
-                    Swap in for {p.name}:
-                  </div>
-                  {spares.length === 0 ? (
-                    <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-                      No spares available.
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {spares.map((s, si) => (
-                        <button
-                          key={s.id}
-                          onClick={() => {
-                            onSwap(i, si);
-                            setSwappingIdx(null);
-                          }}
-                          style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
-                          className="rounded-xl px-4 py-3 text-sm font-medium"
-                        >
-                          #{s.number} {s.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    onClick={() => setSwappingIdx(null)}
-                    style={{ color: C.chalkDim, fontFamily: "Inter" }}
-                    className="text-xs mt-2"
-                  >
-                    Cancel
-                  </button>
-                </div>
               ) : (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
@@ -2421,14 +2415,15 @@ function LineupManager({
                     {[
                       { l: "Up", on: i > 0, f: () => onMove(i, -1), icon: <ChevronUp size={22} /> },
                       { l: "Down", on: i < lineup.length - 1, f: () => onMove(i, 1), icon: <ChevronDown size={22} /> },
-                      { l: "Edit", on: true, f: () => setEditing({ target: "lineup", idx: i }), icon: <Pencil size={20} /> },
-                      { l: "Swap", on: spares.length > 0, f: () => setSwappingIdx(i), gold: true },
+                      { l: "Edit", on: true, f: () => { setSwappingId(null); setEditing({ target: "lineup", idx: i }); }, icon: <Pencil size={20} /> },
+                      { l: "Swap", on: !!roster || spares.length > 0, f: () => toggleSwap(p.id), gold: true },
                     ].map((b) => (
                       <button
                         key={b.l}
                         onClick={b.f}
                         disabled={!b.on}
                         aria-label={b.l}
+                        aria-expanded={b.gold ? swappingId === p.id : undefined}
                         style={{
                           flex: 1,
                           minHeight: 48,
@@ -2447,6 +2442,21 @@ function LineupManager({
                       </button>
                     ))}
                   </div>
+                  {swappingId === p.id && (
+                    <OpenHere>
+                      <RosterPicker
+                        title={`Swap in for ${p.name}`}
+                        roster={roster}
+                        excludeIds={assignedIds}
+                        spares={spares}
+                        rosterClosed={swapRosterClosed}
+                        onPickSpare={(si) => { onSwap(i, si); setSwappingId(null); }}
+                        onPick={(x) => { onSwapIn(i, x); setSwappingId(null); }}
+                        onPickup={(x) => { onSwapIn(i, x); setSwappingId(null); }}
+                        onCancel={() => setSwappingId(null)}
+                      />
+                    </OpenHere>
+                  )}
                   {confirmRemove && confirmRemove.t === "lineup" && confirmRemove.i === i && (
                   <div style={{ background: C.errBg, border: "1px solid " + C.errBorder, borderRadius: 16 }} className="p-3 flex flex-col gap-2 mt-0">
                     <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
@@ -2477,52 +2487,39 @@ function LineupManager({
           {Array.from({ length: MAX_LINEUP - lineup.length }).map((_, k) => {
             const slotNum = lineup.length + k + 1;
             return (
-              <div
-                key={`empty-${slotNum}`}
-                style={{ borderTop: lineup.length + k > 0 ? `1px solid ${C.line}` : "none" }}
-                className="flex items-center justify-between px-4 py-1"
-              >
-                <span style={{ color: C.silverDim, fontFamily: "IBM Plex Mono" }} className="text-sm">
-                  {slotNum}. Empty
-                </span>
-                <button
-                  onClick={() => setAddingTo("lineup")}
-                  style={{ color: C.gold, fontFamily: "Inter" }}
-                  className="text-base font-semibold px-3 py-4"
-                >
-                  + Add
-                </button>
+              <div key={`empty-${slotNum}`} style={{ borderTop: lineup.length + k > 0 ? `1px solid ${C.line}` : "none" }} className="px-4 py-1">
+                <div className="flex items-center justify-between">
+                  <span style={{ color: C.silverDim, fontFamily: "IBM Plex Mono" }} className="text-sm">
+                    {slotNum}. Empty
+                  </span>
+                  <button
+                    onClick={() => toggleAdd(slotNum)}
+                    aria-expanded={addingTo === slotNum}
+                    style={{ color: C.gold, fontFamily: "Inter" }}
+                    className="text-base font-semibold px-3 py-4"
+                  >
+                    + Add
+                  </button>
+                </div>
+                {addingTo === slotNum && (
+                  <OpenHere>
+                    {roster ? (
+                      <RosterPicker
+                        roster={roster}
+                        excludeIds={assignedIds}
+                        onPick={(p) => { onAdd("lineup", p); setAddingTo(null); }}
+                        onPickup={(p) => { onAdd("lineup", p); setAddingTo(null); }}
+                        onCancel={() => setAddingTo(null)}
+                      />
+                    ) : (
+                      <AddPlayerForm onAdd={(p) => { onAdd("lineup", p); setAddingTo(null); }} onCancel={() => setAddingTo(null)} />
+                    )}
+                  </OpenHere>
+                )}
               </div>
             );
           })}
         </Card>
-        {addingTo === "lineup" && (
-          <div className="mt-2">
-            {roster ? (
-              <RosterPicker
-                roster={roster}
-                excludeIds={assignedIds}
-                onPick={(p) => {
-                  onAdd("lineup", p);
-                  setAddingTo(null);
-                }}
-                onPickup={(p) => {
-                  onAdd("lineup", p);
-                  setAddingTo(null);
-                }}
-                onCancel={() => setAddingTo(null)}
-              />
-            ) : (
-              <AddPlayerForm
-                onAdd={(p) => {
-                  onAdd("lineup", p);
-                  setAddingTo(null);
-                }}
-                onCancel={() => setAddingTo(null)}
-              />
-            )}
-          </div>
-        )}
       </div>
 
       <div>
@@ -2597,7 +2594,7 @@ function LineupManager({
           )}
         </Card>
         {addingTo === "spares" ? (
-          <div className="mt-2">
+          <OpenHere>
             {roster ? (
               <RosterPicker
                 roster={roster}
@@ -2621,11 +2618,11 @@ function LineupManager({
                 onCancel={() => setAddingTo(null)}
               />
             )}
-          </div>
+          </OpenHere>
         ) : (
           spares.length < MAX_SPARES && (
             <button
-              onClick={() => setAddingTo("spares")}
+              onClick={() => toggleAdd("spares")}
               style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter" }}
               className="w-full rounded-xl py-4 text-base font-semibold mt-2"
             >
@@ -12930,25 +12927,32 @@ export default function App() {
       return copy;
     });
   }
+  // Lineup screen Swap. Before the first play it only changes the lineup; writing it in the play log would make the app
+  // think the game had started. Once scoring starts it's a real substitution.
   function swapPlayer(lineupIdx, spareIdx) {
-    pushHistory();
     const outPlayer = lineup[lineupIdx];
     const inPlayer = spares[spareIdx];
-    const newLineup = [...lineup];
-    const newSpares = [...spares];
-    newLineup[lineupIdx] = inPlayer;
-    newSpares[spareIdx] = outPlayer;
-    setLineup(newLineup);
-    setSpares(newSpares);
-    setPlayLog((log) => [
-      { inning, half, team: "us", batter: `SUB: #${outPlayer.number} ${outPlayer.name} OUT → #${inPlayer.number} ${inPlayer.name} IN`, outcome: "SUB", runs: 0 },
-      ...log,
-    ]);
+    if (!outPlayer || !inPlayer) return;
+    if (playLog.length > 0) return substituteIn(outPlayer.id, inPlayer.id);
+    setLineup((l) => l.map((p, i) => (i === lineupIdx ? inPlayer : p)));
+    setSpares((l) => l.map((p, i) => (i === spareIdx ? outPlayer : p)));
+  }
+  // Swap in someone from the roster (or a pickup). They take the spot, and the position if they have none of their own.
+  // During a game the player coming out goes to the spares, because the box score only counts the lineup and spares.
+  function swapInPlayer(lineupIdx, player) {
+    const outPlayer = lineup[lineupIdx];
+    if (!outPlayer) return;
+    const inPlayer = { ...player, pos: player.pos && player.pos !== "—" ? player.pos : outPlayer.pos };
+    if (playLog.length === 0) {
+      setLineup((l) => l.map((p, i) => (i === lineupIdx ? inPlayer : p)));
+    } else if (spares.length < MAX_SPARES) {
+      substituteIn(outPlayer.id, inPlayer.id, [...spares, inPlayer]);
+    }
   }
 
   // In-game substitution (our team), including a runner already on base (lib/substitutions.mjs).
-  function substituteIn(outId, inId) {
-    const r = DAG.substitutePlayer({ lineup, spares, bases, outId, inId });
+  function substituteIn(outId, inId, bench = spares) {
+    const r = DAG.substitutePlayer({ lineup, spares: bench, bases, outId, inId });
     if (!r) return;
     pushHistory();
     setLineup(r.lineup);
@@ -14185,6 +14189,8 @@ export default function App() {
               onRemove={lineupTab === "us" ? removePlayer : removeOppPlayer}
               onMove={lineupTab === "us" ? movePlayer : moveOppPlayer}
               onSwap={lineupTab === "us" ? swapPlayer : swapOppPlayer}
+              onSwapIn={swapInPlayer}
+              swapRosterClosed={lineupTab === "us" && playLog.length > 0 && spares.length >= MAX_SPARES ? `Your spares are full (${MAX_SPARES}). Remove one to bring in someone from the roster.` : null}
               onEdit={lineupTab === "us" ? editPlayer : editOppPlayer}
               onClose={() => setShowLineup(false)}
               roster={lineupTab === "us" ? roster : null}
