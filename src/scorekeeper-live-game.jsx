@@ -4410,6 +4410,21 @@ function TeamLeaguePanel({
     }
   }
 
+  // Joining finishes by itself once the league approves (Dec 26): the server adds the team, and this listener
+  // finishes it from here too, so nobody has to tap Check status.
+  const finishRef = React.useRef(null);
+  finishRef.current = checkStatus;
+  useEffect(() => {
+    if (!teamPendingLeagueId || teamLeagueId || !teamId) return undefined;
+    return onSnapshot(
+      doc(db, "leagues", teamPendingLeagueId, "teamRequests", teamId),
+      (snap) => {
+        if (snap.exists() && (snap.data().status === "approved" || snap.data().status === "denied")) finishRef.current();
+      },
+      (err) => console.error("Watching the league request failed:", err)
+    );
+  }, [teamPendingLeagueId, teamLeagueId, teamId]);
+
   async function checkStatus() {
     setBusy(true);
     setError(null);
@@ -4439,12 +4454,19 @@ function TeamLeaguePanel({
             console.error("League logo copy failed:", err);
           }
         }
-        await setDoc(doc(db, "leagues", teamPendingLeagueId, "teams", teamId), {
-          teamName: ourTeamName || "(unnamed team)",
-          divisionId: req.divisionId || teamPendingDivisionId,
-          joinedAt: serverTimestamp(),
-          ...(leagueLogo ? { logoDataUrl: leagueLogo } : {}),
-        });
+        const entryRef = doc(db, "leagues", teamPendingLeagueId, "teams", teamId);
+        const entry = await getDoc(entryRef);
+        if (!entry.exists()) {
+          await setDoc(entryRef, {
+            teamName: ourTeamName || "(unnamed team)",
+            divisionId: req.divisionId || teamPendingDivisionId,
+            joinedAt: serverTimestamp(),
+            ...(leagueLogo ? { logoDataUrl: leagueLogo } : {}),
+          });
+        } else if (leagueLogo && !entry.data().logoDataUrl) {
+          // The server added the team already; only the logo is missing (just the team's manager may set it).
+          await setDoc(entryRef, { logoDataUrl: leagueLogo }, { merge: true }).catch((err) => console.error("League logo copy failed:", err));
+        }
         await setDoc(
           doc(db, "teams", teamId),
           { leagueId: teamPendingLeagueId, divisionId: req.divisionId || teamPendingDivisionId, pendingLeagueId: null, pendingDivisionId: null },
@@ -5853,6 +5875,23 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [loadError, setLoadError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [teamRequests, setTeamRequests] = useState([]);
+  // Approved, but not in the league's team list yet: watched until they appear.
+  const [joiningTeams, setJoiningTeams] = useState([]);
+  const joiningIds = joiningTeams.map((x) => x.teamId).sort().join(",");
+  useEffect(() => {
+    const stops = joiningIds ? joiningIds.split(",").map((id) =>
+      onSnapshot(
+        doc(db, "leagues", leagueId, "teams", id),
+        (snap) => {
+          if (!snap.exists()) return;
+          setTeams((l) => [...l.filter((x) => x.id !== id), { id, ...snap.data() }]);
+          setJoiningTeams((l) => l.filter((x) => x.teamId !== id));
+        },
+        (err) => console.error("Watching an approved team failed:", err)
+      )
+    ) : [];
+    return () => stops.forEach((stop) => stop());
+  }, [joiningIds, leagueId]);
   const [requestBusy, setRequestBusy] = useState(null); // teamId currently being decided, or null
   const [approveError, setApproveError] = useState(null);
   // Back from a league checkout: open Setup, say what happened, and reload the league while the webhook catches up.
@@ -6227,6 +6266,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
         { merge: true }
       );
       setTeamRequests((r) => r.filter((x) => x.teamId !== req.teamId));
+      setJoiningTeams((l) => [...l.filter((x) => x.teamId !== req.teamId), { ...req, status: "approved" }]);
     } catch (err) {
       console.error("Approving team request failed:", err);
       setApproveError("Something went wrong approving that request.");
@@ -7515,6 +7555,11 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               {approveError}
             </div>
           )}
+          {joiningTeams.map((x) => (
+            <div key={x.teamId} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2">
+              {x.teamName} is approved and being added. If it isn't in the list in a minute, ask its coach to open Scorekeeper, then Lineup → Us.
+            </div>
+          ))}
           {teamRequests.length === 0 ? (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
               No pending requests. Coaches show up here after they open your invite link and ask to join.
@@ -10864,7 +10909,7 @@ function LeagueJoinByLink({ authUser, onExit }) {
             />
             {team.pendingLeagueId && !team.leagueId && (
               <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
-                Once the league approves you, tap Check status to finish joining. You'll also find it in Lineup → Us → League.
+                You'll be added as soon as the league approves you. You can close this.
               </div>
             )}
           </>

@@ -65,10 +65,17 @@ if (require.main === module) (async () => {
     p.type(p.q('input[type="email"]'), "co@x.com"); p.type(p.q('input[type="password"]'), "secret1"); await p.pause();
     p.q("form").dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
     await p.wait("locked to that division"); assert.equal(p.q('[aria-label="Team that is joining"]').value, "t1"); assert.ok(p.text().includes("Taken Team (already in Old League)"));
-    p.click("Request to join"); await p.wait("tap Check status to finish joining");
+    p.click("Request to join"); await p.wait("as soon as the league approves you");
     const r = db["leagues/lg/teamRequests/t1"]; assert.deepEqual([r.status, r.divisionId, r.teamName], ["pending", "b", "Free Team"]); assert.equal(p.w.localStorage.getItem("dhqPendingLeagueCode"), null);
-    p.click("Check status"); await p.wait("Still waiting"); r.status = "approved"; p.click("Check status"); await p.wait("Linked to Spruce League");
+    p.click("Check status"); await p.wait("Still waiting"); 
+    // the manager approves in the app; both screens finish by themselves
+    const m = await manage(); await m.wait("Free Team"); m.click("Approve"); await p.wait("Linked to Spruce League"); await m.pause(150);
+    assert.ok(!m.text().includes("being added")); assert.ok(!m.text().includes("No teams have joined yet")); assert.ok(m.text().includes("Free Team")); m.done();
     assert.equal(db["leagues/lg/teams/t1"].divisionId, "b"); assert.equal(db["teams/t1"].leagueId, "lg"); assert.equal(db["teams/t0"].leagueId, "old"); p.done();
+  });
+  await t("server adds the team first: nothing is overwritten", async () => {
+    const d = seed(); d["teams/t1"].pendingLeagueId = "lg"; d["leagues/lg/teamRequests/t1"] = { status: "approved", divisionId: "a" }; d["leagues/lg/teams/t1"] = { teamName: "Free Team", divisionId: "a", number: 7 };
+    const p = open(d, U.co, coachLink); await p.wait("already signed in as"); p.click("Continue"); await p.wait("Linked to Spruce League"); assert.equal(d["leagues/lg/teams/t1"].number, 7); assert.equal(d["teams/t1"].leagueId, "lg"); p.done();
   });
   await t("coach with no team keeps the invite", async () => {
     const p = open(db, U.other, coachLink); await p.wait("already signed in as"); p.click("Continue"); await p.wait("You need a team first"); assert.ok(p.w.localStorage.getItem("dhqPendingLeagueCode")); p.done();
