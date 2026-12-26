@@ -17,6 +17,7 @@ t("tournament rows", () => {
   const rr = { rrType: "roundRobin", rrData: { rounds: generateRoundRobin(teams).map((r, i) => ({ round: i + 1, ...r })) }, homeBallpark: "Park" };
   const all = H.tournamentGameRows(rr, {}, {}, " me ");
   assert.equal(all.length, 3); assert.deepEqual(new Set(all.map((r) => r.opp)), new Set(["B", "C", "D"])); assert.ok(all.every((r) => r.isHome === (r.bracketGame.ourSide === "second")));
+  assert.equal(H.tournamentGameRows(rr, {}, {}, ["Old Name", "Me"]).length, 3);
   const timed = H.tournamentGameRows(rr, {}, { [all[0].id]: { when: "2026-07-11T09:00", field: "2" } }, "Me").find((r) => r.id === all[0].id);
   assert.deepEqual([timed.date, timed.time, timed.location], ["2026-07-11", "09:00", "Park / Field 2"]);
   assert.equal(H.tournamentGameRows(rr, { [all[0].id]: { scoreAway: 1, scoreHome: 2 } }, {}, "Me").length, 2);

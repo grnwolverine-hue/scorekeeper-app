@@ -41,10 +41,12 @@ export function leagueGameRows(schedule, teamId, today) {
     .sort(byWhen);
 }
 
-// Games this team could play next in a tournament: both sides known, no score yet.
-export function tournamentGameRows(t, results, entries, teamName) {
-  const me = String(teamName || "").trim().toLowerCase();
-  if (!t || !me) return [];
+// Games this team could play next in a tournament: both sides known, no score yet. teamNames: the name it joined under
+// and the name it has now (the organizer may have renamed it in the bracket after the coach did).
+export function tournamentGameRows(t, results, entries, teamNames) {
+  const mine = [].concat(teamNames).map((n) => String(n || "").trim().toLowerCase()).filter(Boolean);
+  if (!t || !mine.length) return [];
+  const isMe = (n) => mine.includes(String(n).trim().toLowerCase());
   const rows = [];
   for (const stage of stageList(t)) {
     let times = {};
@@ -55,7 +57,7 @@ export function tournamentGameRows(t, results, entries, teamName) {
       if ((results || {})[g.key]) continue;
       const s = gameSides(stage.type, stage.data, g.key, results || {});
       if (!s || !s.ready) continue;
-      const ourSide = String(s.first).trim().toLowerCase() === me ? "first" : String(s.second).trim().toLowerCase() === me ? "second" : null;
+      const ourSide = isMe(s.first) ? "first" : isMe(s.second) ? "second" : null;
       if (!ourSide) continue;
       const [date = "", time = ""] = String((times[g.key] && times[g.key].when) || "").split("T");
       const field = (times[g.key] && times[g.key].field) || "";

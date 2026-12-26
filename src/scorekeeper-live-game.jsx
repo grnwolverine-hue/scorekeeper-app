@@ -10982,7 +10982,8 @@ function useCoachGames(uid, teamIds) {
         const [team, me] = await Promise.all([getDoc(doc(db, "teams", id)), getDoc(doc(db, "teams", id, "members", uid))]).catch(() => []);
         if (!team || !team.exists() || !me.exists() || me.data().role !== "coach") return null;
         const d = team.data();
-        return { id, name: d.ourTeamName || "(unnamed team)", leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
+        const boss = d.managerUid || d.createdBy;
+        return { id, name: d.ourTeamName || "(unnamed team)", managerName: d.managerName || "", managerPhone: d.managerPhone || "", canEdit: !boss || boss === uid, leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
       }))).filter(Boolean);
       if (cancelled) return;
       setTeams(list);
@@ -11008,14 +11009,59 @@ function useCoachGames(uid, teamIds) {
     })().catch((err) => { fail("loading")(err); if (!cancelled) setError(true); });
     return () => { cancelled = true; stops.forEach((stop) => stop()); };
   }, [uid, ids]);
-  return { teams, error, leagues, sched, tours };
+  const patchTeam = (id, patch) => setTeams((l) => (l || []).map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  return { teams, error, leagues, sched, tours, patchTeam };
+}
+
+// Team name, manager and phone, edited from My games (Dec 26). Manager only, same as Lineup → Us → Team info.
+function TeamInfoForm({ team, onSaved, onCancel, onMore }) {
+  const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone });
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const field = { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 52 };
+  async function save() {
+    const next = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()]));
+    if (!next.ourTeamName) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await setDoc(doc(db, "teams", team.id), next, { merge: true });
+      await syncLeagueTeamName({ db, doc, getDoc, setDoc, deleteDoc }, { teamId: team.id, name: next.ourTeamName, leagueId: team.leagueId, pendingLeagueId: team.pendingLeagueId });
+      onSaved(next);
+    } catch (err) {
+      console.error("Saving team info failed:", err);
+      setFailed(true);
+      setBusy(false);
+    }
+  }
+  return (
+    <div data-testid="team-info-form" className="flex flex-col gap-3">
+      <Eyebrow>Team info</Eyebrow>
+      {[["ourTeamName", "Team name", "text"], ["managerName", "Team manager", "text"], ["managerPhone", "Contact phone", "tel"]].map(([k, label, type]) => (
+        <label key={k} style={{ color: C.textMuted, fontFamily: "Inter" }} className="block text-sm">
+          {label}
+          <input aria-label={label} type={type} maxLength={60} value={v[k]} onChange={(e) => setV((o) => ({ ...o, [k]: e.target.value }))} style={field} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
+        </label>
+      ))}
+      {team.tournaments.length > 0 && (
+        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">A new name won't change a tournament you've already joined. Ask the organizer to change it in the bracket.</div>
+      )}
+      {failed && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">Couldn't save. Check your connection and try again.</div>}
+      <div className="flex gap-2">
+        <button onClick={save} disabled={busy || !v.ourTeamName.trim()} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="flex-1 rounded-xl text-base font-semibold disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
+        <button onClick={onCancel} disabled={busy} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-base font-semibold">Cancel</button>
+      </div>
+      <button onClick={onMore} disabled={busy} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">Roster, logo, colours and home field</button>
+    </div>
+  );
 }
 
 // First screen for a coach: League | Tournament tabs, their teams, and the games to pick from (lib/coach-home.mjs).
-function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTeam, onJoinTournament, onClose }) {
-  const { teams, error, leagues, sched, tours } = useCoachGames(uid, teamIds);
+function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTeam, onTeamSaved, onJoinTournament, onClose }) {
+  const { teams, error, leagues, sched, tours, patchTeam } = useCoachGames(uid, teamIds);
   const [tab, setTab] = useState(null); // null = the tab with the next game
   const [showAll, setShowAll] = useState({});
+  const [editing, setEditing] = useState(null); // key of the card whose team info is open
   const today = localToday();
   const list = teams || [];
   const leagueTeams = list.filter((x) => x.leagueId || x.pendingLeagueId).map((x) => ({
@@ -11025,12 +11071,29 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   const tournamentTeams = list.flatMap((x) => x.tournaments.map((reg) => {
     const d = tours[reg.id] || {};
     const loading = d.t === undefined || !d.results || !d.entries || !d.names;
-    return { team: x, key: `${x.id}|${reg.id}`, tournament: d.t, name: (d.t && d.t.name) || reg.name, gone: d.t === null || tournamentOver(d.t, today), loading, noBracket: !!d.t && !stageList(d.t).length, rows: loading || !d.t ? [] : tournamentGameRows(d.t, d.results, d.entries, d.names[x.id] || x.name) };
+    return { team: x, key: `${x.id}|${reg.id}`, tournament: d.t, name: (d.t && d.t.name) || reg.name, gone: d.t === null || tournamentOver(d.t, today), loading, noBracket: !!d.t && !stageList(d.t).length, rows: loading || !d.t ? [] : tournamentGameRows(d.t, d.results, d.entries, [d.names[x.id], x.name]) };
   })).filter((x) => !x.gone);
   const auto = firstTab({ leagueRows: leagueTeams.flatMap((x) => x.rows), tournamentRows: tournamentTeams.flatMap((x) => x.rows), leagueTeams: leagueTeams.length, tournamentTeams: tournamentTeams.length });
   const active = tab || auto;
   const cards = active === "league" ? leagueTeams : tournamentTeams;
   const locked = saving || !!busyPick;
+  const form = (team) => (
+    <TeamInfoForm
+      team={team}
+      onCancel={() => setEditing(null)}
+      onMore={() => onOpenTeam(team.id, true)}
+      onSaved={(next) => {
+        patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone });
+        onTeamSaved(team.id, next);
+        setEditing(null);
+      }}
+    />
+  );
+  const editButton = (team, key) => team.canEdit && (
+    <button aria-label={`Edit ${team.name}`} disabled={locked} onClick={() => setEditing(key)} style={{ ...SCREEN_CARD, color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-60">
+      <Pencil size={16} /> Edit
+    </button>
+  );
   const sub = { color: C.textMuted, fontFamily: "Inter" };
   return (
     <div data-testid="coach-home" style={{ background: PAGE_BG }} className="fixed inset-0 z-[90] overflow-y-auto px-3 py-4 no-print">
@@ -11065,11 +11128,17 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
               </Card>
             )}
             {cards.map((x) => {
+              if (editing === x.key) return <Card key={x.key}>{form(x.team)}</Card>;
               const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
               return (
                 <Card key={x.key}>
-                  <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1 }}>{x.team.name}</div>
-                  <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm mb-2">{x.name || (active === "league" ? "League" : "Tournament")}</div>
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <div className="min-w-0">
+                      <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1, overflowWrap: "anywhere" }}>{x.team.name}</div>
+                      <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-sm">{x.name || (active === "league" ? "League" : "Tournament")}</div>
+                    </div>
+                    {editButton(x.team, x.key)}
+                  </div>
                   {x.pending ? <div style={sub} className="text-sm">Waiting for the league to approve this team.</div>
                     : x.loading ? <div style={sub} className="text-sm">Loading games…</div>
                     : rows.length === 0 ? <div style={sub} className="text-sm">{x.noBracket ? "The bracket isn't out yet." : active === "league" ? "No upcoming games on the schedule." : "No game ready for this team right now."}</div> : null}
@@ -11101,11 +11170,14 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                 <Eyebrow>Lineup or unscheduled game</Eyebrow>
                 <div style={sub} className="text-sm mt-1 mb-2">Open a team to edit its lineup or score a game that isn't on a schedule.</div>
                 <div className="flex flex-col gap-2">
-                  {list.map((x) => (
-                    <button key={x.id} disabled={locked} onClick={() => onOpenTeam(x.id)} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }}
-                      className="w-full rounded-xl px-4 text-left text-base font-medium flex items-center justify-between disabled:opacity-60">
-                      {x.name}<Chevron dir="right" />
+                  {list.map((x) => editing === `team|${x.id}` ? <div key={x.id} className="py-2">{form(x)}</div> : (
+                    <div key={x.id} className="flex gap-2">
+                    <button disabled={locked} onClick={() => onOpenTeam(x.id)} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }}
+                      className="flex-1 min-w-0 rounded-xl px-4 text-left text-base font-medium flex items-center justify-between disabled:opacity-60">
+                      <span className="truncate">{x.name}</span><Chevron dir="right" />
                     </button>
+                    {editButton(x, `team|${x.id}`)}
+                    </div>
                   ))}
                 </div>
               </Card>
@@ -12513,10 +12585,11 @@ export default function App() {
     }
     setPendingPick(pick);
   }
-  function applyPickedGame({ game: g, tournament, tourBracket: bracket }) {
+  function applyPickedGame({ game: g, tournament, tourBracket: bracket, lineup: openLineup }) {
     setShowTeamHub(false);
     setShowSettings(false);
-    setShowLineup(false);
+    setLineupTab("us");
+    setShowLineup(!!openLineup);
     // nothing from another matchup carries over
     setOppLineup((g && g.oppLineup ? g.oppLineup : []).map((p, i) => ({ id: `sched_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })));
     setOppSpares([]);
@@ -13872,7 +13945,15 @@ export default function App() {
           busyPick={pendingPick ? `${pendingPick.teamId}|${pendingPick.game ? pendingPick.game.id : ""}` : null}
           pickError={pickError}
           onPick={chooseGame}
-          onOpenTeam={(id) => chooseGame({ teamId: id, game: null })}
+          onOpenTeam={(id, openLineup) => chooseGame({ teamId: id, game: null, lineup: !!openLineup })}
+          onTeamSaved={(id, info) => {
+            setMyTeamsList((l) => l.map((x) => (x.id === id ? { ...x, name: info.ourTeamName } : x)));
+            if (id !== teamId) return;
+            // the open team autosaves from these, so they must match what was just saved
+            setOurTeamName(info.ourTeamName);
+            setManagerName(info.managerName);
+            setManagerPhone(info.managerPhone);
+          }}
           onJoinTournament={() => { setTournamentEntryMode("join"); setShowTournamentMode(true); setShowSplash(false); }}
           onClose={() => setShowSplash(true)}
         />
