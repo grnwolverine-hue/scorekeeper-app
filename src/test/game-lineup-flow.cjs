@@ -27,6 +27,12 @@ if (require.main === module) (async () => {
     p.click("Email"); await p.pause(); p.type(p.q('[aria-label="Contact email"]'), "bea@x.com"); await p.pause(); p.click("Save"); await until(p, () => !p.q('[data-testid="team-info-form"]'), "saved"); await p.pause(900);
     assert.deepEqual([db["teams/tb"].contactBy, db["teams/tb"].managerEmail], ["email", "bea@x.com"]); assert.ok(!home(p).includes("Add how other coaches")); p.done();
   });
+  await t("Messenger: set it up, then a send copies the message and opens that person's chat", async () => {
+    const db = await seed({ ta: { contactBy: "messenger", managerMessenger: "https://www.facebook.com/al.able" }, tb: { contactBy: "" } }), p = await start(db);
+    p.click("Add how other coaches can reach you"); await p.pause(); assert.deepEqual([...p.w.document.querySelectorAll('[role="radio"]')].map((b) => b.textContent), ["Email", "Text", "Messenger", "Don't show"]); p.click("Messenger"); await p.wait("Add your Facebook username"); p.type(p.q('[aria-label="Facebook username"]'), "Bea Boss"); await p.wait("That doesn't open a chat"); assert.ok(p.btns("Save")[0].disabled);
+    p.type(p.q('[aria-label="Facebook username"]'), "facebook.com/bea.boss"); await p.pause(); assert.equal(p.btns("Check that it opens you in Messenger")[0].href, "https://m.me/bea.boss"); p.click("Save"); await until(p, () => !p.q('[data-testid="team-info-form"]'), "saved"); await p.pause(900); assert.deepEqual([db["teams/tb"].contactBy, db["teams/tb"].managerMessenger], ["messenger", "facebook.com/bea.boss"]);
+    strip(p, "Blazers").click(); await p.wait("Messenger al.able"); const a = p.btns("Send and open Messenger")[0]; assert.deepEqual([a.href, a.target], ["https://m.me/al.able", "_blank"]); a.click(); await p.wait("Message copied. Paste it in the chat with Al Able."); await p.wait("Blazers will have it"); assert.ok(/^Rockets lineup vs Blazers[^]*\?lineup=tb$/.test(p.w.__copied[0]), p.w.__copied[0]); assert.equal(names(db["leagues/lg/schedule/g1"].homeLineup), "Zed"); p.done();
+  });
   await t("their lineup arrives while the game is open, updates itself, and never overwrites a hand edit", async () => {
     const db = await seed(), p = await start(db), g = "leagues/lg/schedule/g1"; await score(p, "Today, 7:00 PM"); assert.equal(notice(p), "");
     const send = (l, sp) => { db["teams/ta"].lineupsSent = { [K]: { at: 1, lineup: l, spares: sp || [], bench: "Al" } }; db[g] = { ...db[g], awayLineup: l }; };

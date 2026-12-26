@@ -33,7 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { benchOptions, readLineupPayload } from "./lib/bench-manager.mjs";
-import { sendGameLineup, gameLineupKey, gameLineupText, lineupSig, NO_LINEUP, lineupStatus, contactOf, contactProblem, smsHref, withOpponentIds, CONTACT_WAYS } from "./lib/game-lineups.mjs";
+import { sendGameLineup, gameLineupKey, gameLineupText, lineupSig, NO_LINEUP, lineupStatus, contactOf, contactProblem, smsHref, withOpponentIds, CONTACT_WAYS, contactLabel, messengerId, messengerHref } from "./lib/game-lineups.mjs";
 import { lineupLink, lineupShareText, lineupIdFrom, savePendingLineup, clearPendingLineup, readPendingLineup, linkedLineup, leagueMatches, tournamentMatches } from "./lib/lineup-link.mjs";
 import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
@@ -2083,7 +2083,7 @@ function LineupManager({
   managerName,
   onManagerNameChange,
   managerPhone,
-  contact = { contactBy: "", managerPhone: "", managerEmail: "" },
+  contact = { contactBy: "", managerPhone: "", managerEmail: "", managerMessenger: "" },
   onContactChange,
   canEditTeamInfo = true,
   oppManagerName,
@@ -3027,7 +3027,7 @@ function LineupManager({
                 { l: "Team name", v: ourTeamName },
                 { l: "Team manager", v: managerName },
                 { l: "Contact phone", v: managerPhone, mono: true },
-                { l: "Other coaches see", v: contact.contactBy === "none" ? "Nothing" : contactOf(contact) ? `${CONTACT_WAYS.find(([k]) => k === contact.contactBy)[1]} ${contactOf(contact).value}` : "" },
+                { l: "Other coaches see", v: contact.contactBy === "none" ? "Nothing" : contactOf(contact) ? `${contactLabel(contact.contactBy)} ${contactOf(contact).value}` : "" },
               ].map((r) => (
                 <div key={r.l} style={{ borderTop: "1px solid " + C.border }} className="flex items-center justify-between gap-3 py-3 first:border-t-0">
                   <span style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14 }}>{r.l}</span>
@@ -10978,7 +10978,7 @@ function useCoachGames(uid, teamIds) {
         if (!team || !team.exists() || !me.exists() || me.data().role !== "coach") return null;
         const d = team.data();
         const boss = d.managerUid || d.createdBy;
-        return { id, name: d.ourTeamName || "(unnamed team)", managerName: d.managerName || "", managerPhone: d.managerPhone || "", contactBy: d.contactBy || "", managerEmail: d.managerEmail || "", lineup: Array.isArray(d.lineup) ? d.lineup : [], lineupsSent: d.lineupsSent || {}, canEdit: !boss || boss === uid, leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
+        return { id, name: d.ourTeamName || "(unnamed team)", managerName: d.managerName || "", managerPhone: d.managerPhone || "", contactBy: d.contactBy || "", managerEmail: d.managerEmail || "", managerMessenger: d.managerMessenger || "", lineup: Array.isArray(d.lineup) ? d.lineup : [], lineupsSent: d.lineupsSent || {}, canEdit: !boss || boss === uid, leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
       }))).filter(Boolean);
       if (cancelled) return;
       setTeams(list);
@@ -11009,7 +11009,7 @@ function useCoachGames(uid, teamIds) {
 }
 
 // How the coaches this team plays can reach its manager (Dec 26, Jamie: "the managers preferred contact info should be in
-// scheduled games"). v: { contactBy, managerPhone, managerEmail }
+// scheduled games"). v: { contactBy, managerPhone, managerEmail, managerMessenger }
 function ContactFields({ v, onChange }) {
   const box = { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 52 };
   const label = { color: C.textMuted, fontFamily: "Inter" };
@@ -11034,9 +11034,37 @@ function ContactFields({ v, onChange }) {
           <input aria-label="Contact email" type="email" maxLength={100} value={v.managerEmail} onChange={(e) => onChange({ managerEmail: e.target.value })} style={box} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
         </label>
       )}
+      {v.contactBy === "messenger" && (
+        <div>
+          <label style={label} className="block text-sm">Facebook username
+            <input aria-label="Facebook username" autoCapitalize="none" autoCorrect="off" maxLength={200} value={v.managerMessenger} onChange={(e) => onChange({ managerMessenger: e.target.value })} style={box} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
+          </label>
+          <div style={label} className="text-sm mt-1">It's the end of your Facebook profile address: facebook.com/<b>bea.boss</b>. You can paste the whole address.</div>
+          {messengerId(v.managerMessenger) && (
+            <a href={messengerHref(messengerId(v.managerMessenger))} target="_blank" rel="noopener noreferrer" style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline inline-flex items-center">Check that it opens you in Messenger</a>
+          )}
+        </div>
+      )}
       {problem && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">{problem}</div>}
     </div>
   );
+}
+
+// Copies right away, inside the tap: Messenger opens in the same tap, and a page in the background may not copy.
+function copyNow(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (ok) return Promise.resolve(true);
+  } catch (err) { /* try the newer way */ }
+  return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false);
 }
 
 // One scheduled game's lineups: send ours, see if theirs is in, reach their manager. Used on My games and in
@@ -11045,6 +11073,7 @@ function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLi
   const [opp, setOpp] = useState(undefined); // undefined = loading, null = nobody to look up
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null); // { ok, text }
+  const [copied, setCopied] = useState(null); // Messenger: null | true | false (couldn't copy)
   const key = gameLineupKey(game);
   useEffect(() => {
     let cancelled = false;
@@ -11081,8 +11110,12 @@ function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLi
   const main = { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 };
   const plain = { background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 48, border: `1px solid ${C.line}` };
   const again = status === "none" ? "Send" : "Send again";
-  const href = !contact ? null : contact.by === "text" ? smsHref(contact.to, `${text}\n${link}`, navigator.userAgent) : contact.by === "email" ? inviteMailto(contact.to, `${team.name} lineup vs ${game.opp}`, text, link) : `tel:${contact.to}`;
-  const sentAt = sent && sent.at ? new Date(sent.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const message = `${text}\n${link}`;
+  // Messenger can open the chat but not write in it (Meta only allows that for business pages), so the message is copied.
+  const href = !contact ? null : contact.by === "text" ? smsHref(contact.to, message, navigator.userAgent) : contact.by === "email" ? inviteMailto(contact.to, `${team.name} lineup vs ${game.opp}`, text, link) : contact.by === "messenger" ? messengerHref(contact.to) : `tel:${contact.to}`;
+  const newTab = contact && contact.by === "messenger" ? { target: "_blank", rel: "noopener noreferrer" } : {};
+  const copy = () => copyNow(message).then(setCopied);
+  const sentAt = sent && sent.at ? new Date(sent.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   return (
     <div data-testid="game-lineup" className="flex flex-col gap-3">
       <div>
@@ -11091,8 +11124,8 @@ function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLi
           <>
             <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base font-semibold">{(opp && opp.managerName) || "No name yet"}</div>
             {contact ? (
-              <a href={contact.by === "text" ? `sms:${contact.to}` : contact.by === "email" ? `mailto:${contact.to}` : href} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-base underline inline-flex items-center">
-                {contact.by === "text" ? "Text" : contact.by === "call" ? "Call" : "Email"} {contact.value}
+              <a href={contact.by === "text" ? `sms:${contact.to}` : contact.by === "email" ? `mailto:${contact.to}` : href} {...newTab} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-base underline inline-flex items-center">
+                {contactLabel(contact.by)} {contact.value}
               </a>
             ) : <div style={sub} className="text-sm">Hasn't added a way to reach them. Your lineup still goes to their app.</div>}
           </>
@@ -11113,7 +11146,12 @@ function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLi
           </div>
           {contact && contact.by !== "call" ? (
             <>
-              <a href={href} onClick={() => { if (!busy) send(); }} style={main} className="w-full rounded-xl text-base font-semibold flex items-center justify-center text-center px-3">{again} and {contact.by} {who}</a>
+              <a href={href} {...newTab} onClick={() => { if (contact.by === "messenger") copy(); if (!busy) send(); }} style={main} className="w-full rounded-xl text-base font-semibold flex items-center justify-center text-center px-3">{contact.by === "messenger" ? `${again} and open Messenger` : `${again} and ${contact.by} ${who}`}</a>
+              {contact.by === "messenger" && (
+                copied === null ? <div style={sub} className="text-sm">Copies your message and opens the chat with {who}. Paste it in and press send.</div>
+                  : copied ? <div role="status" style={{ color: C.text, fontFamily: "Inter" }} className="text-sm">Message copied. Paste it in the chat with {who}.<button onClick={copy} style={{ color: C.gold, minHeight: 44 }} className="underline block">Copy again</button></div>
+                    : <label style={{ color: C.text, fontFamily: "Inter" }} className="block text-sm">Couldn't copy it for you. Copy this and paste it in the chat:<textarea readOnly value={message} rows={4} onFocus={(e) => e.target.select()} style={{ background: C.bg, color: C.chalk, border: `1px solid ${C.line}` }} className="w-full rounded-xl px-3 py-2 text-sm outline-none mt-1" /></label>
+              )}
               <button onClick={send} disabled={busy} style={plain} className="w-full rounded-xl text-base font-semibold disabled:opacity-60">{busy ? "Sending…" : `${again} in the app only`}</button>
             </>
           ) : (
@@ -11164,7 +11202,7 @@ function TeamRemoveBox({ team, onRemove, onCancel }) {
 }
 
 function TeamInfoForm({ team, onSaved, onCancel, onMore, onRemove }) {
-  const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone, contactBy: team.contactBy, managerEmail: team.managerEmail });
+  const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone, contactBy: team.contactBy, managerEmail: team.managerEmail, managerMessenger: team.managerMessenger });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const field = { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 52 };
@@ -11246,7 +11284,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
       onMore={() => onOpenTeam(team.id, true)}
       onRemove={() => setRemoving(team.id)}
       onSaved={(next) => {
-        patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone, contactBy: next.contactBy, managerEmail: next.managerEmail });
+        patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone, contactBy: next.contactBy, managerEmail: next.managerEmail, managerMessenger: next.managerMessenger });
         onTeamSaved(team.id, next);
         setEditing(null);
       }}
@@ -11990,8 +12028,9 @@ export default function App() {
   const [umpireName, setUmpireName] = useState("");
   const [managerName, setManagerName] = useState("");
   const [managerPhone, setManagerPhone] = useState("");
-  const [contactBy, setContactBy] = useState(""); // how other coaches reach the manager: text | call | email | none, "" = not picked
+  const [contactBy, setContactBy] = useState(""); // how other coaches reach the manager: email | text | messenger | none, "" = not picked
   const [managerEmail, setManagerEmail] = useState("");
+  const [managerMessenger, setManagerMessenger] = useState("");
   const [oppManagerName, setOppManagerName] = useState("");
   const [benchManager, setBenchManager] = useState(""); // ours, per game (Dec 21)
   const [oppBenchManager, setOppBenchManager] = useState(""); // theirs, only from their lineup code
@@ -12442,6 +12481,7 @@ export default function App() {
       setManagerPhone(data.managerPhone || "");
       setContactBy(data.contactBy || "");
       setManagerEmail(data.managerEmail || "");
+      setManagerMessenger(data.managerMessenger || "");
       setMySubscriptionTier(data.subscriptionTier || "basic");
       setMySubscriptionStatus(data.subscriptionStatus || "inactive");
       setTeamManagerUid(data.managerUid || data.createdBy || null);
@@ -12490,12 +12530,12 @@ export default function App() {
     const t = setTimeout(() => {
       setDoc(
         doc(db, "teams", teamId),
-        { ourTeamName, managerName, managerPhone, contactBy, managerEmail, roster, lineup, spares },
+        { ourTeamName, managerName, managerPhone, contactBy, managerEmail, managerMessenger, roster, lineup, spares },
         { merge: true }
       ).catch((err) => console.error("Team save failed:", err));
     }, 600); // small debounce so rapid edits (typing, reordering) don't fire a write per keystroke
     return () => clearTimeout(t);
-  }, [teamId, teamDataLoaded, ourTeamName, managerName, managerPhone, contactBy, managerEmail, roster, lineup, spares]);
+  }, [teamId, teamDataLoaded, ourTeamName, managerName, managerPhone, contactBy, managerEmail, managerMessenger, roster, lineup, spares]);
   // A renamed team shows its new name in its league too (or on its waiting request).
   useEffect(() => {
     if (!teamId || !teamDataLoaded || myTeamRole !== "coach" || !(teamLeagueId || teamPendingLeagueId)) return;
@@ -14464,6 +14504,7 @@ export default function App() {
             setManagerPhone(info.managerPhone);
             setContactBy(info.contactBy);
             setManagerEmail(info.managerEmail);
+            setManagerMessenger(info.managerMessenger);
           }}
           onJoinTournament={() => { setTournamentEntryMode("join"); setShowTournamentMode(true); setShowSplash(false); }}
           onClose={() => setShowSplash(true)}
@@ -14658,8 +14699,8 @@ export default function App() {
               managerName={managerName}
               onManagerNameChange={setManagerName}
               managerPhone={managerPhone}
-              contact={{ contactBy, managerPhone, managerEmail }}
-              onContactChange={(p) => { if ("managerPhone" in p) setManagerPhone(p.managerPhone); if ("contactBy" in p) setContactBy(p.contactBy); if ("managerEmail" in p) setManagerEmail(p.managerEmail); }}
+              contact={{ contactBy, managerPhone, managerEmail, managerMessenger }}
+              onContactChange={(p) => { if ("managerPhone" in p) setManagerPhone(p.managerPhone); if ("contactBy" in p) setContactBy(p.contactBy); if ("managerEmail" in p) setManagerEmail(p.managerEmail); if ("managerMessenger" in p) setManagerMessenger(p.managerMessenger); }}
               canEditTeamInfo={isTeamManager}
               oppManagerName={oppManagerName}
               onOppManagerNameChange={setOppManagerName}

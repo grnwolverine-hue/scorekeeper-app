@@ -54,7 +54,23 @@ export async function sendGameLineup({ db, doc, getDoc, setDoc }, { teamId, game
 }
 
 // How a team's manager wants to be reached by the coaches they play. Nothing is shown until the manager picks.
-export const CONTACT_WAYS = [["text", "Text"], ["call", "Call"], ["email", "Email"], ["none", "Don't show"]];
+// Jamie (Dec 26): most managers will want email, some text for convenience, and Messenger covers the top three. "Call" was
+// offered for a few hours that day; a team that picked it still shows it.
+export const CONTACT_WAYS = [["email", "Email"], ["text", "Text"], ["messenger", "Messenger"], ["none", "Don't show"]];
+export const contactLabel = (by) => (by === "call" ? "Call" : (CONTACT_WAYS.find(([k]) => k === by) || ["", ""])[1]);
+// A Messenger name from whatever a manager types or pastes: bea.boss, @bea.boss, m.me/bea.boss, a messenger.com chat or a
+// Facebook profile address. Null for anything a chat can't be opened from (Facebook's "share" links, groups, a full name).
+export function messengerId(raw) {
+  const v = String(raw || "").trim();
+  const ok = (id) => (/^[A-Za-z0-9.]{3,80}$/.test(id || "") && /[A-Za-z0-9]/.test(id) ? id : null);
+  const m = /^(?:https?:\/\/)?(?:www\.|m\.|web\.)?(m\.me|messenger\.com|facebook\.com|fb\.com|fb\.me)\/(.*)$/i.exec(v);
+  if (!m) return /^(www|m|https?|fb|facebook|messenger)\.|\.(com|ca|me|net|org)$/i.test(v) ? null : ok(v.replace(/^@/, ""));
+  const [path, search = ""] = m[2].split("#")[0].split("?"), parts = path.split("/").filter(Boolean);
+  if (/^profile\.php$/i.test(parts[0] || "")) return ok(new URLSearchParams(search).get("id"));
+  if (/messenger/i.test(m[1])) return parts[0] === "t" ? ok(parts[1]) : null;
+  if (parts[0] === "people") return /^\d+$/.test(parts[2] || "") ? parts[2] : null;
+  return ["share", "groups", "pages", "events", "watch", "story.php", "photo", "marketplace"].includes((parts[0] || "").toLowerCase()) ? null : ok(parts[0]);
+}
 export function contactOf(team) {
   const by = team && team.contactBy;
   if (by === "text" || by === "call") {
@@ -65,9 +81,19 @@ export function contactOf(team) {
     const to = String(team.managerEmail || "").trim();
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) ? { by, value: to, to } : null;
   }
+  if (by === "messenger") {
+    const id = messengerId(team.managerMessenger);
+    return id ? { by, value: id, to: id } : null;
+  }
   return null;
 }
-export const contactProblem = (v) => (["text", "call", "email"].includes(v.contactBy) && !contactOf(v) ? (v.contactBy === "email" ? "Add an email address, or pick another way." : "Add a phone number, or pick another way.") : null);
+const MISSING = { email: "Add an email address, or pick another way.", text: "Add a phone number, or pick another way.", call: "Add a phone number, or pick another way." };
+export function contactProblem(v) {
+  if (contactOf(v) || !v.contactBy || v.contactBy === "none") return null;
+  if (v.contactBy !== "messenger") return MISSING[v.contactBy] || null;
+  return String(v.managerMessenger || "").trim() ? "That doesn't open a chat. Use your Facebook username, like bea.boss." : "Add your Facebook username, or pick another way.";
+}
+export const messengerHref = (id) => `https://m.me/${encodeURIComponent(id)}`;
 // iPhones want & before the message, everyone else ?
 export const smsHref = (to, body, ua = "") => `sms:${to}${/iPhone|iPad|iPod/.test(ua) ? "&" : "?"}body=${encodeURIComponent(body)}`;
 export const gameLineupText = (teamName, opp, when) => `${teamName || "Our"} lineup vs ${opp}${when && when !== "Time not set" ? ` (${when})` : ""}. Tap to see it and load it into your game:`;

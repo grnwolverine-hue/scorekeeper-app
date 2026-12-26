@@ -29,6 +29,13 @@ await t("contact: only what the manager picked, and only when it's usable", () =
   assert.equal(G.contactOf({ contactBy: "text", managerPhone: "12" }), null); assert.ok(G.contactProblem({ contactBy: "email", managerEmail: "x" })); assert.equal(G.contactProblem({ contactBy: "none" }), null); assert.equal(G.contactProblem({}), null);
   assert.equal(G.smsHref("250", "a b\nhttps://x/?l=1"), "sms:250?body=a%20b%0Ahttps%3A%2F%2Fx%2F%3Fl%3D1"); assert.ok(G.smsHref("250", "a", "iPhone").startsWith("sms:250&body="));
 });
+await t("Messenger: whatever a manager pastes", () => {
+  for (const [v, want] of [["bea.boss", "bea.boss"], [" @bea.boss ", "bea.boss"], ["https://m.me/bea.boss", "bea.boss"], ["m.me/bea.boss?ref=x", "bea.boss"], ["https://www.facebook.com/bea.boss/", "bea.boss"], ["https://m.facebook.com/bea.boss?mibextid=abc", "bea.boss"], ["facebook.com/profile.php?id=100012345", "100012345"], ["https://www.messenger.com/t/100012345/", "100012345"], ["https://www.facebook.com/people/Bea-Boss/100012345/", "100012345"],
+    ["", null], ["Bea Boss", null], ["https://www.facebook.com/share/1AbCdEf/", null], ["https://www.facebook.com/groups/slopitch", null], ["https://evil.example/bea", null], ["facebook.com", null], ["https://facebook.com/", null], ["bea@x.com", null], ["..", null]]) assert.equal(G.messengerId(v), want, v);
+  assert.deepEqual(G.contactOf({ contactBy: "messenger", managerMessenger: "fb.com/bea.boss" }), { by: "messenger", value: "bea.boss", to: "bea.boss" }); assert.equal(G.messengerHref("bea.boss"), "https://m.me/bea.boss");
+  assert.ok(G.contactProblem({ contactBy: "messenger" }).startsWith("Add your Facebook")); assert.ok(G.contactProblem({ contactBy: "messenger", managerMessenger: "Bea Boss" }).startsWith("That doesn't")); assert.equal(G.contactProblem({ contactBy: "messenger", managerMessenger: "bea.boss" }), null);
+  assert.deepEqual(G.CONTACT_WAYS.map(([k]) => k), ["email", "text", "messenger", "none"]); assert.deepEqual([G.contactLabel("call"), G.contactLabel("messenger"), G.contactLabel("")], ["Call", "Messenger", ""]);
+});
 await t("opponent ids and keys", () => {
   assert.deepEqual(G.withOpponentIds([{ opp: " moose " }, { opp: "Seed 1" }], { m: "Moose" }).map((r) => r.oppTeamId), ["m", null]); assert.equal(G.gameLineupKey({ kind: "league", id: "g" }), null); assert.equal(G.gameLineupKey({ kind: "manual", id: "u" }), null); assert.equal(G.gameLineupKey(null), null);
 });
