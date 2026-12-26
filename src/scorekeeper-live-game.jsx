@@ -53,6 +53,7 @@ import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.m
 import { themeVarStyle } from "./lib/theme.mjs";
 import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
 import { accountPassRows } from "./lib/account-home.mjs";
+import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, savePendingLeague, readPendingLeague, clearPendingLeague } from "./lib/league-invite.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
 import { stagesOf, defaultTournamentTab, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -4302,7 +4303,11 @@ function TeamLeaguePanel({
   teamLogoUrl = null,
   leagueLogoVersion = 0,
 }) {
-  const [code, setCode] = useState("");
+  // An opened invite link (lib/league-invite.mjs) fills the code in and looks the league up.
+  const [code, setCode] = useState(() => (teamLeagueId || teamPendingLeagueId ? "" : readPendingLeague(window.localStorage)));
+  useEffect(() => {
+    if (code && !teamLeagueId && !teamPendingLeagueId) lookUpCode();
+  }, []);
   const [busy, setBusy] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [error, setError] = useState(null);
@@ -4358,23 +4363,12 @@ function TeamLeaguePanel({
 
   async function lookUpCode() {
     setError(null);
-    const trimmed = code.trim();
-    if (!trimmed.startsWith("LEAGUE::")) {
+    const payload = decodeLeagueCode(code);
+    if (!payload) {
       setError("That doesn't look like a valid league code.");
       return;
     }
-    let payload;
-    try {
-      payload = JSON.parse(decodeURIComponent(escape(atob(trimmed.slice("LEAGUE::".length)))));
-    } catch (e) {
-      setError("That doesn't look like a valid league code.");
-      return;
-    }
-    const { leagueId, divisionId } = payload || {};
-    if (!leagueId) {
-      setError("That doesn't look like a valid league code.");
-      return;
-    }
+    const { leagueId, divisionId } = payload;
     setBusy(true);
     try {
       const snap = await getDoc(doc(db, "leagues", leagueId));
@@ -4405,6 +4399,7 @@ function TeamLeaguePanel({
         requestedAt: serverTimestamp(),
       });
       await setDoc(doc(db, "teams", teamId), { pendingLeagueId: foundLeague.id, pendingDivisionId: pickedDivision }, { merge: true });
+      clearPendingLeague(window.localStorage);
       onRequested(foundLeague.id, pickedDivision, foundLeague.name);
       setFoundLeague(null);
       setCode("");
@@ -4638,6 +4633,8 @@ function TeamLeaguePanel({
             </button>
             <button
               onClick={() => {
+                clearPendingLeague(window.localStorage);
+                setCode("");
                 setFoundLeague(null);
                 setError(null);
               }}
@@ -4651,7 +4648,7 @@ function TeamLeaguePanel({
       ) : (
         <div className="flex flex-col gap-2 mt-1">
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-            Paste the league code your league admin shared. Your request goes to that league's admin for approval
+            Open the invite link your league sent, or paste its code here. Your request goes to that league's admin for approval
             before results start syncing.
           </div>
           <textarea
@@ -4943,12 +4940,18 @@ function computeLeagueRatings(games, divisions, linkMap = {}) {
   return out;
 }
 
-function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, onBack, canCreateLeague, myEmail, initialMode }) {
+function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, onBack, canCreateLeague, myEmail, initialMode, inviteCode = "", currentLeagueId = null }) {
   const [mode, setMode] = useState(initialMode || null); // null | "create" | "join" | "returning" | "request"
   const [name, setName] = useState("");
   const [homeCity, setHomeCity] = useState("");
   const [homeBallpark, setHomeBallpark] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(inviteCode);
+  const invited = decodeLeagueCode(inviteCode); // from a manager invite link
+  const [invitedName, setInvitedName] = useState("");
+  useEffect(() => {
+    if (!invited) return;
+    getDoc(doc(db, "leagues", invited.leagueId)).then((snap) => setInvitedName(snap.exists() ? snap.data().name || "" : "")).catch(() => {});
+  }, [inviteCode]);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [requestStatus, setRequestStatus] = useState(null); // null = unchecked, "checking", "none", "pending", "denied", "sent"
@@ -5200,6 +5203,18 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
       )}
       {mode === "join" && (
         <div className="w-full max-w-md flex flex-col gap-3">
+          {invited ? (
+            <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-base text-center mb-1">
+              You're invited to manage <span style={{ color: C.gold }}>{invitedName || "a league"}</span> as{" "}
+              <span style={{ wordBreak: "break-all" }}>{myEmail}</span>.
+              {currentLeagueId && currentLeagueId !== invited.leagueId && (
+                <div style={{ color: C.chalkDim }} className="text-sm mt-2">
+                  This account opens one league at a time. Joining switches it from the league it opens now.
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
           <textarea
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -5211,6 +5226,8 @@ function LeagueSetupScreen({ onCreateLeague, onJoinLeague, onReturningManager, o
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs -mt-2">
             You also need to have been invited by email by an existing manager, signed in with that same email.
           </div>
+            </>
+          )}
           <button
             disabled={busy || !code.trim()}
             onClick={async () => {
@@ -5814,6 +5831,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [newDivisionName, setNewDivisionName] = useState("");
   const [newDivisionLevel, setNewDivisionLevel] = useState("");
   const [joinCode, setJoinCode] = useState(null);
+  const [invitedEmail, setInvitedEmail] = useState(""); // manager just invited: their link shows under the box
   const [codeDivisionId, setCodeDivisionId] = useState("");
   const [schedForm, setSchedForm] = useState({
     divisionId: "",
@@ -6105,14 +6123,14 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
     setInviteBusy(true);
     setInviteMsg(null);
     try {
-      await setDoc(doc(db, "leagues", leagueId, "invites", email), {
-        invitedBy: myUid,
-        invitedAt: serverTimestamp(),
-      });
-      setInviteMsg(`Invited — once they sign in with ${email} and use the league code below, they'll be a manager.`);
+      const ref = doc(db, "leagues", leagueId, "invites", email);
+      // Already invited: just show their link again (the rules don't allow rewriting an invite).
+      const had = await getDoc(ref);
+      if (!had.exists()) await setDoc(ref, { invitedBy: myUid, invitedAt: serverTimestamp() });
+      setInvitedEmail(email);
       setInviteEmail("");
     } catch (err) {
-      setInviteMsg("Couldn't send that invite — try again.");
+      setInviteMsg("Couldn't save that invite. Try again.");
     } finally {
       setInviteBusy(false);
     }
@@ -6178,8 +6196,9 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
     syncDirectory({ divisions: updated });
   }
 
+  const inviteDivisionId = divisions.some((d) => d.id === codeDivisionId) ? codeDivisionId : divisions[0]?.id || "";
   function generateJoinCode(divisionId) {
-    setJoinCode("LEAGUE::" + btoa(unescape(encodeURIComponent(JSON.stringify({ leagueId, divisionId })))));
+    setJoinCode(leagueCode(leagueId, divisionId));
   }
 
   async function approveTeamRequest(req) {
@@ -7498,7 +7517,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           )}
           {teamRequests.length === 0 ? (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
-              No pending requests. Coaches show up here after pasting your league code and picking a division.
+              No pending requests. Coaches show up here after they open your invite link and ask to join.
             </div>
           ) : (
             <div className="flex flex-col gap-2 mt-2">
@@ -7545,7 +7564,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           </div>
           {teams.length === 0 ? (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
-              No teams have joined yet — share the league code below with coaches.
+              No teams have joined yet — send coaches the link under Invite teams.
             </div>
           ) : (
             <div className="flex flex-col gap-1 mt-2">
@@ -7783,6 +7802,49 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           )}
         </Card>
         <Card>
+          <Eyebrow>Invite teams</Eyebrow>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-1 mb-2">
+            Send coaches this link. They sign in and ask to join, then you approve them here.
+          </div>
+          {divisions.length === 0 ? (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">Add a division first.</div>
+          ) : (
+            <>
+              <select
+                aria-label="Division for this invite"
+                value={inviteDivisionId}
+                onChange={(e) => { setCodeDivisionId(e.target.value); setJoinCode(null); }}
+                style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+                className="w-full rounded-xl px-3.5 py-3 text-base outline-none mb-2"
+              >
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+              <InviteShareButtons
+                key={inviteDivisionId}
+                link={coachInviteLink(window.location.origin + window.location.pathname, leagueId, inviteDivisionId)}
+                text={coachInviteText(league.name, divisions.find((d) => d.id === inviteDivisionId)?.name)}
+                subject={`Join ${league.name || "our league"}`}
+              />
+              {joinCode ? (
+                <textarea
+                  readOnly
+                  value={joinCode}
+                  style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
+                  className="w-full rounded-xl px-3.5 py-3 text-xs outline-none mt-2"
+                  rows={3}
+                  onClick={(e) => e.target.select()}
+                />
+              ) : (
+                <button onClick={() => generateJoinCode(inviteDivisionId)} style={{ color: C.chalkDim, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline px-1 mt-1">
+                  Show the code instead
+                </button>
+              )}
+            </>
+          )}
+        </Card>
+        <Card>
           <Eyebrow>Managers</Eyebrow>
           <div className="flex flex-col gap-1.5 mt-2 mb-3">
             {managers.map((m) => (
@@ -7802,13 +7864,14 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           <div className="flex gap-2 mb-2">
             <input
               value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
+              onChange={(e) => { setInviteEmail(e.target.value); setInviteMsg(null); }}
+              type="email"
               placeholder="Invite manager by email"
               style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
               className="flex-1 min-w-0 rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
             />
             <button
-              disabled={inviteBusy}
+              disabled={inviteBusy || !inviteEmail.trim()}
               onClick={inviteManager}
               style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
               className="rounded-xl px-3 py-3.5 text-sm font-semibold disabled:opacity-50"
@@ -7821,49 +7884,24 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               {inviteMsg}
             </div>
           )}
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-1">
-            Pick which division or tournament this code is for — coaches who redeem it are locked to that division,
-            they won't pick their own.
-          </div>
-          <select
-            value={codeDivisionId}
-            onChange={(e) => {
-              setCodeDivisionId(e.target.value);
-              setJoinCode(null);
-            }}
-            style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-            className="w-full rounded-xl px-3.5 py-3 text-base outline-none mb-2"
-          >
-            <option value="">Division / tournament…</option>
-            {divisions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => generateJoinCode(codeDivisionId)}
-            disabled={!codeDivisionId}
-            style={{ color: codeDivisionId ? C.gold : C.chalkDim, fontFamily: "Inter" }}
-            className="text-base underline py-3 px-3 disabled:no-underline disabled:opacity-50"
-          >
-            Get join code for this division
-          </button>
-          {joinCode && (
-            <textarea
-              readOnly
-              value={joinCode}
-              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
-              className="w-full rounded-xl px-3.5 py-3 text-xs outline-none mt-2"
-              rows={3}
-              onClick={(e) => e.target.select()}
-            />
+          {invitedEmail ? (
+            <div style={{ background: C.surfaceAlt }} className="rounded-xl p-3">
+              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mb-2">
+                <span className="font-semibold" style={{ wordBreak: "break-all" }}>{invitedEmail}</span> can now be a manager. Send them this link:
+              </div>
+              <InviteShareButtons
+                key={invitedEmail}
+                link={managerInviteLink(window.location.origin + window.location.pathname, leagueId)}
+                text={managerInviteText(league.name, invitedEmail)}
+                subject={`Help manage ${league.name || "our league"}`}
+                to={invitedEmail}
+              />
+            </div>
+          ) : (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+              Add their email, then send them the link. The app doesn't email them for you.
+            </div>
           )}
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
-            Invited managers need this code, plus signing in with the email you invited (division doesn't matter for
-            them). Coaches paste the same code into their team's League settings to request joining — the division
-            is already set by whichever code you shared with them.
-          </div>
         </Card>
         </>
         )}
@@ -10684,7 +10722,161 @@ function TournamentModeRoot({
   );
 }
 
-function LeagueModeRoot({ authUser, onExit, entryMode }) {
+// Share / Copy / Email for an invite link. Share shows only where the browser has a share sheet.
+function InviteShareButtons({ link, text, subject, to = "" }) {
+  const [copied, setCopied] = useState(null); // null | "ok" | "fail"
+  const btn = { fontFamily: "Inter", minHeight: 48, border: `1px solid ${C.line}` };
+  async function share() {
+    try {
+      await navigator.share({ title: subject, text, url: link });
+    } catch (err) {
+      if (!err || err.name !== "AbortError") copy();
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${text} ${link}`);
+      setCopied("ok");
+      setTimeout(() => setCopied(null), 2500);
+    } catch (err) {
+      setCopied("fail");
+    }
+  }
+  return (
+    <>
+      <div className="flex gap-2">
+        {typeof navigator.share === "function" && (
+          <button onClick={share} style={{ ...btn, background: C.gold, color: INK_ON_GOLD }} className="flex-1 rounded-xl px-2 text-sm font-semibold">
+            Share link
+          </button>
+        )}
+        <button onClick={copy} style={{ ...btn, background: C.surfaceAlt, color: C.chalk }} className="flex-1 rounded-xl px-2 text-sm font-semibold">
+          {copied === "ok" ? "Copied!" : "Copy link"}
+        </button>
+        <a href={inviteMailto(to, subject, text, link)} style={{ ...btn, background: C.surfaceAlt, color: C.chalk }} className="flex-1 rounded-xl px-2 text-sm font-semibold flex items-center justify-center">
+          Email
+        </a>
+      </div>
+      {copied === "fail" && (
+        <textarea readOnly value={link} rows={3} onClick={(e) => e.target.select()}
+          style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
+          className="w-full rounded-xl px-3.5 py-3 text-xs outline-none mt-2" />
+      )}
+    </>
+  );
+}
+
+// A coach opened a league's invite link: pick the team, then the same League card as the lineup's Us tab
+// (request to join, check status). Closing reloads after a change so Scorekeeper picks it up.
+function LeagueJoinByLink({ authUser, onExit }) {
+  const [teams, setTeams] = useState(null); // null = loading
+  const [teamId, setTeamId] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const uid = authUser.uid;
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const u = await getDoc(doc(db, "users", uid));
+      const d = u.exists() ? u.data() : {};
+      const ids = [...new Set([...(d.teamIds || []), d.activeTeamId, d.teamId].filter(Boolean))];
+      const list = (await Promise.all(ids.map(async (id) => {
+        try {
+          const [team, me] = await Promise.all([getDoc(doc(db, "teams", id)), getDoc(doc(db, "teams", id, "members", uid))]);
+          if (!team.exists() || !me.exists() || me.data().role !== "coach") return null;
+          return { id, ...team.data() };
+        } catch (err) {
+          return null; // a team they've left
+        }
+      }))).filter(Boolean);
+      await Promise.all(list.filter((x) => x.leagueId || x.pendingLeagueId).map(async (x) => {
+        const l = await getDoc(doc(db, "leagues", x.leagueId || x.pendingLeagueId)).catch(() => null);
+        x.leagueLabel = l && l.exists() ? l.data().name || "" : "";
+      }));
+      if (cancelled) return;
+      const free = list.filter((x) => !x.leagueId);
+      setTeams(list);
+      setTeamId((free.find((x) => x.id === d.activeTeamId) || free[0] || list[0] || {}).id || "");
+    })().catch((err) => {
+      console.error("Loading teams for the league invite failed:", err);
+      if (!cancelled) setLoadError(true);
+    });
+    return () => { cancelled = true; };
+  }, [uid]);
+  const team = (teams || []).find((x) => x.id === teamId);
+  const patch = (p) => { setChanged(true); setTeams((l) => l.map((x) => (x.id === teamId ? { ...x, ...p } : x))); };
+  const close = () => (changed ? window.location.reload() : onExit());
+  return (
+    <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
+      <style>{FONT_IMPORT}</style>
+      <div className="max-w-md mx-auto flex flex-col gap-4">
+        <ScreenHeader title="Join a league" onBack={close} backLabel="Close" />
+        {loadError ? (
+          <Card><div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">Couldn't load your teams. Check your connection and open the link again.</div></Card>
+        ) : teams === null ? (
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">Loading…</div>
+        ) : teams.length === 0 ? (
+          <Card>
+            <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mb-3">
+              You need a team first. Set one up in Scorekeeper, then open Lineup → Us → League. Your invite is saved there.
+            </div>
+            <button onClick={() => { window.location.href = window.location.pathname + "?menu=coach"; }} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }} className="w-full rounded-xl py-4 text-base font-semibold">
+              Set up my team
+            </button>
+          </Card>
+        ) : (
+          <>
+            {teams.length > 1 ? (
+              <Card>
+                <Eyebrow>Your team</Eyebrow>
+                <select aria-label="Team that is joining" value={teamId} onChange={(e) => setTeamId(e.target.value)}
+                  style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+                  className="w-full rounded-xl px-3.5 py-3 text-base outline-none mt-2">
+                  {teams.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {(x.ourTeamName || "(unnamed team)") + (x.leagueId ? ` (already in ${x.leagueLabel || "a league"})` : "")}
+                    </option>
+                  ))}
+                </select>
+              </Card>
+            ) : (
+              <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
+                Joining as <span style={{ color: C.gold }}>{team.ourTeamName || "(unnamed team)"}</span>
+              </div>
+            )}
+            <TeamLeaguePanel
+              key={team.id}
+              teamId={team.id}
+              ourTeamName={team.ourTeamName}
+              myUid={uid}
+              myEmail={authUser.email}
+              teamLeagueId={team.leagueId || null}
+              teamDivisionId={team.divisionId || null}
+              teamLeagueName={team.leagueId ? team.leagueLabel : ""}
+              teamPendingLeagueId={team.pendingLeagueId || null}
+              teamPendingDivisionId={team.pendingDivisionId || null}
+              teamPendingLeagueName={team.pendingLeagueId ? team.leagueLabel : ""}
+              teamLogoUrl={team.logoDataUrl || null}
+              onRequested={(leagueId, divisionId, name) => patch({ pendingLeagueId: leagueId, pendingDivisionId: divisionId, leagueLabel: name })}
+              onRequestWithdrawn={() => patch({ pendingLeagueId: null, pendingDivisionId: null, leagueLabel: "" })}
+              onJoined={(leagueId, divisionId, name) => patch({ leagueId, divisionId, leagueLabel: name, pendingLeagueId: null, pendingDivisionId: null })}
+              onLeft={() => patch({ leagueId: null, divisionId: null, leagueLabel: "" })}
+            />
+            {team.pendingLeagueId && !team.leagueId && (
+              <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
+                Once the league approves you, tap Check status to finish joining. You'll also find it in Lineup → Us → League.
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LeagueModeRoot({ authUser, onExit, entryMode, inviteCode = "" }) {
+  const byLink = entryMode === "coachLink" || entryMode === "managerLink";
+  const [joinedByInvite, setJoinedByInvite] = useState(false);
   useBrand(null, 2); // league mode is DiamondHQ gold, not the coach's team colour; the league's own colours win (Dec 16)
   const [resolved, setResolved] = useState(false);
   const [myLeagueId, setMyLeagueId] = useState(null);
@@ -10695,7 +10887,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
   // team request later can be capped against it.
   const [allowedLeagueTeamCount, setAllowedLeagueTeamCount] = useState(null);
   // Same "Signed in as …" check as Tournament (SignedInAsScreen), only for the splash "Login" entry.
-  const [accountConfirmed, setAccountConfirmed] = useState(!authUser || entryMode !== "login");
+  const [accountConfirmed, setAccountConfirmed] = useState(!authUser || (entryMode !== "login" && !byLink));
   const [switchedAccount, setSwitchedAccount] = useState(false);
   const exit = switchedAccount ? () => location.reload() : onExit;
   function switchAccount() {
@@ -10782,41 +10974,27 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
   }
 
   async function joinLeagueAsManager(rawCode) {
-    const trimmed = rawCode.trim();
-    if (!trimmed.startsWith("LEAGUE::")) throw new Error("That doesn't look like a valid league code.");
-    let payload;
-    try {
-      payload = JSON.parse(decodeURIComponent(escape(atob(trimmed.slice("LEAGUE::".length)))));
-    } catch (e) {
-      throw new Error("That doesn't look like a valid league code.");
-    }
-    const { leagueId } = payload || {};
+    const { leagueId } = decodeLeagueCode(rawCode) || {};
     if (!leagueId) throw new Error("That doesn't look like a valid league code.");
     const leagueSnap = await getDoc(doc(db, "leagues", leagueId));
     if (!leagueSnap.exists()) throw new Error("That league couldn't be found — the code may be out of date.");
+    const already = await getDoc(doc(db, "leagues", leagueId, "managers", authUser.uid));
     try {
-      await setDoc(doc(db, "leagues", leagueId, "managers", authUser.uid), {
+      if (!already.exists()) await setDoc(doc(db, "leagues", leagueId, "managers", authUser.uid), {
         email: authUser.email,
         joinedAt: serverTimestamp(),
       });
     } catch (err) {
-      throw new Error("No pending invite found for your account — ask an existing manager to invite your email first.");
+      throw new Error(`${authUser.email} hasn't been invited to manage this league. Sign in with the email that was invited, or ask the league to invite this one.`);
     }
     await setDoc(doc(db, "users", authUser.uid), { leagueId, email: authUser.email }, { merge: true });
     setMyLeagueId(leagueId);
     setNeedsLeagueSetup(false);
+    setJoinedByInvite(true);
   }
 
   async function reconnectAsReturningManager(rawCode) {
-    const trimmed = rawCode.trim();
-    if (!trimmed.startsWith("LEAGUE::")) throw new Error("That doesn't look like a valid league code.");
-    let payload;
-    try {
-      payload = JSON.parse(decodeURIComponent(escape(atob(trimmed.slice("LEAGUE::".length)))));
-    } catch (e) {
-      throw new Error("That doesn't look like a valid league code.");
-    }
-    const { leagueId } = payload || {};
+    const { leagueId } = decodeLeagueCode(rawCode) || {};
     if (!leagueId) throw new Error("That doesn't look like a valid league code.");
     const managerSnap = await getDoc(doc(db, "leagues", leagueId, "managers", authUser.uid));
     if (!managerSnap.exists()) {
@@ -10846,7 +11024,7 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
     return (
       <SignedInAsScreen
         email={authUser.email}
-        roleLabel="League"
+        roleLabel={entryMode === "coachLink" ? "Coach" : "League"}
         onContinue={() => setAccountConfirmed(true)}
         onSwitch={switchAccount}
         onBack={exit}
@@ -10859,14 +11037,17 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
       <AuthScreen
         onSuccess={() => {}}
         onBack={exit}
-        roleLabel="League"
+        roleLabel={entryMode === "coachLink" ? "Coach" : "League"}
         initialAuthMode={entryMode === "newManager" ? "signup" : "login"}
-        subtitle={entryMode === "newManager" ? "Create your login, then you'll paste your invite link on the next screen." : null}
+        subtitle={entryMode === "coachLink" ? "Sign in to ask to join the league." : entryMode === "managerLink" ? "Sign in with the email that was invited to manage the league." : entryMode === "newManager" ? "Create your login, then you'll paste your invite link on the next screen." : null}
       />
     );
   }
 
-  const forceSetupScreen = entryMode === "newManager" || entryMode === "request";
+  if (entryMode === "coachLink") return <LeagueJoinByLink authUser={authUser} onExit={exit} />;
+
+  // Joining from an invite goes on to the dashboard (it used to stay on the setup screen).
+  const forceSetupScreen = !joinedByInvite && (entryMode === "newManager" || entryMode === "managerLink");
 
   if (needsLeagueSetup || forceSetupScreen) {
     return (
@@ -10877,7 +11058,9 @@ function LeagueModeRoot({ authUser, onExit, entryMode }) {
         onBack={exit}
         canCreateLeague={canCreateLeague}
         myEmail={authUser.email}
-        initialMode={entryMode === "newManager" ? "join" : entryMode === "request" ? "request" : null}
+        initialMode={entryMode === "newManager" || entryMode === "managerLink" ? "join" : null}
+        inviteCode={entryMode === "managerLink" ? inviteCode : ""}
+        currentLeagueId={myLeagueId}
       />
     );
   }
@@ -10977,6 +11160,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     return params.get("menu") === "organize" ? { id: params.get("t") || null, paid: params.get("paid") === "1" } : null;
   });
+  const [leagueInvite] = useState(() => leagueInviteFromSearch(window.location.search));
   const [pendingMenuDeepLink, setPendingMenuDeepLink] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     // Tournament invite link (?join=CODE, Dec 15): keep the code until the team has joined, then open
@@ -10989,6 +11173,11 @@ export default function App() {
         /* ignore */
       }
       return "join";
+    }
+    // League invite links (Dec 26). A coach's is kept until they've asked to join.
+    if (leagueInvite) {
+      if (leagueInvite.kind === "coach") savePendingLeague(window.localStorage, leagueInvite.code);
+      return leagueInvite.kind === "coach" ? "coachLink" : "managerLink";
     }
     return params.get("menu"); // "coach" | "league" | "leaguedash" | "tournament" | "organize" | null
   });
@@ -11011,6 +11200,10 @@ export default function App() {
     } else if (pendingMenuDeepLink === "leaguedash") {
       // Back from a league checkout (Dec 25): straight to the league dashboard.
       setLeagueEntryMode("login");
+      setShowLeagueMode(true);
+      setShowSplash(false);
+    } else if (pendingMenuDeepLink === "coachLink" || pendingMenuDeepLink === "managerLink") {
+      setLeagueEntryMode(pendingMenuDeepLink);
       setShowLeagueMode(true);
       setShowSplash(false);
     } else if (pendingMenuDeepLink === "tournament") {
@@ -12889,6 +13082,7 @@ export default function App() {
       <LeagueModeRoot
         authUser={authUser}
         entryMode={leagueEntryMode}
+        inviteCode={leagueInvite ? leagueInvite.code : ""}
         onExit={() => {
           setShowLeagueMode(false);
           setLeagueEntryMode(null);

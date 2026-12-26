@@ -26,6 +26,12 @@ for (const t of tests.sort()) {
   }
 }
 try {
+  console.log(execFileSync(process.execPath, ["test/league-invite-flow.cjs"], { encoding: "utf8" }).trim());
+} catch (e) {
+  failed++;
+  console.log("FAIL league invite flow\n" + (e.stdout || "") + (e.stderr || ""));
+}
+try {
   console.log(execFileSync(process.execPath, ["test/render-smoke.cjs"], { encoding: "utf8" }).trim());
 } catch (e) {
   failed++;
