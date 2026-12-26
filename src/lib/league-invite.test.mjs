@@ -41,4 +41,9 @@ t("saved invite survives sign-in, ignores junk and a blocked store", () => {
   L.savePendingLeague(s, "junk"); assert.equal(L.readPendingLeague(s), "");
   assert.equal(L.readPendingLeague(null), ""); L.savePendingLeague(null, "x"); L.clearPendingLeague(null);
 });
+t("schedule names follow a rename, finished games keep theirs", () => {
+  const teams = [{ id: "a", teamName: "New" }, { id: "b", teamName: "B" }];
+  const g = (id, x) => ({ id, homeTeamId: "a", homeTeamName: "Old", awayTeamId: "b", awayTeamName: "B", ...x });
+  assert.deepEqual(L.scheduleNameFixes([g("1"), g("2", { result: { status: "verified" } }), g("3", { homeTeamName: "New" }), g("4", { homeTeamId: "gone" })], teams), [{ id: "1", patch: { homeTeamName: "New" } }]);
+});
 console.log(`${n} tests passed`);

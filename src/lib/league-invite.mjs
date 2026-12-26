@@ -63,3 +63,38 @@ export function readPendingLeague(store) {
 export function clearPendingLeague(store) {
   try { store.removeItem(PENDING_LEAGUE_KEY); } catch (e) { /* private mode */ }
 }
+
+// The league keeps its own copy of a team's name (team list, standings, join request). Bring it in line after a
+// rename. Coaches may update their team's league entry; a waiting request can only be replaced, not edited.
+export async function syncLeagueTeamName({ db, doc, getDoc, setDoc, deleteDoc }, { teamId, name, leagueId, pendingLeagueId }) {
+  const teamName = String(name || "").trim();
+  if (!teamId || !teamName) return "skipped";
+  if (leagueId) {
+    const ref = doc(db, "leagues", leagueId, "teams", teamId);
+    const snap = await getDoc(ref);
+    if (!snap.exists() || snap.data().teamName === teamName) return "same";
+    await setDoc(ref, { teamName }, { merge: true });
+    return "updated";
+  }
+  if (pendingLeagueId) {
+    const ref = doc(db, "leagues", pendingLeagueId, "teamRequests", teamId);
+    const snap = await getDoc(ref);
+    if (!snap.exists() || snap.data().status !== "pending" || snap.data().teamName === teamName) return "same";
+    const again = { ...snap.data(), teamName };
+    await deleteDoc(ref);
+    await setDoc(ref, again);
+    return "updated";
+  }
+  return "skipped";
+}
+
+// Scheduled games also carry the names: which games without a result need a new one after a rename
+export function scheduleNameFixes(schedule, teams) {
+  const names = Object.fromEntries((teams || []).filter((t) => t.teamName).map((t) => [t.id, t.teamName]));
+  return (schedule || []).filter((g) => !g.result).map((g) => {
+    const patch = {};
+    if (names[g.homeTeamId] && names[g.homeTeamId] !== g.homeTeamName) patch.homeTeamName = names[g.homeTeamId];
+    if (names[g.awayTeamId] && names[g.awayTeamId] !== g.awayTeamName) patch.awayTeamName = names[g.awayTeamId];
+    return { id: g.id, patch };
+  }).filter((x) => Object.keys(x.patch).length);
+}

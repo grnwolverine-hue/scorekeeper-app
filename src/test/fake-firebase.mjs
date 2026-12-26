@@ -25,7 +25,7 @@ const snap = (path) => ({ id: path.split("/").pop(), ref: { path }, exists: () =
 export const getDoc = async (r) => { if (!W.__USER) deny(); return snap(r.path); };
 const list = (c) => { const docs = Object.keys(DB).filter((k) => k.startsWith(c.path + "/") && k.split("/").length === c.path.split("/").length + 1).map(snap); return { docs, size: docs.length, empty: !docs.length, forEach: (f) => docs.forEach(f) }; };
 export const getDocs = async (c) => { if (!W.__USER) deny(); return list(c); };
-export const onSnapshot = (r, f) => { let last; const tick = () => { const now = JSON.stringify(r.col ? null : DB[r.path] ?? null); if (now !== last) { last = now; f(r.col ? list(r) : snap(r.path)); } }; const id = setInterval(tick, 20); setTimeout(tick); return () => clearInterval(id); };
+export const onSnapshot = (r, f) => { let last; const tick = () => { const now = JSON.stringify(r.col ? list(r).docs.map((d) => [d.id, d.data()]) : DB[r.path] ?? null); if (now !== last) { last = now; f(r.col ? list(r) : snap(r.path)); } }; const id = setInterval(tick, 20); setTimeout(tick); return () => clearInterval(id); };
 function allowed(path, had) {
   const u = W.__USER; if (!u) return false;
   const [, lg, sub, id] = path.split("/");
@@ -34,6 +34,8 @@ function allowed(path, had) {
   if (sub === "invites") return mgr && !had;
   if (sub === "managers" && !had) return id === u.uid && `leagues/${lg}/invites/${u.email}` in DB;
   if (sub === "teams" && !had) return DB[`teams/${id}/members/${u.uid}`]?.role === "coach" && DB[`leagues/${lg}/teamRequests/${id}`]?.status === "approved";
+  if (sub === "teamRequests" && had) return mgr;
+  if (sub === "schedule") return mgr;
   if (sub === "teamRequests" && !had) return DB[`teams/${id}/members/${u.uid}`]?.role === "coach";
   return true;
 }

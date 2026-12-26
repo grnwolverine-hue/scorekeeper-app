@@ -53,7 +53,7 @@ import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.m
 import { themeVarStyle } from "./lib/theme.mjs";
 import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
 import { accountPassRows } from "./lib/account-home.mjs";
-import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, shareData, savePendingLeague, readPendingLeague, clearPendingLeague } from "./lib/league-invite.mjs";
+import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, shareData, savePendingLeague, readPendingLeague, clearPendingLeague, syncLeagueTeamName, scheduleNameFixes } from "./lib/league-invite.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
 import { stagesOf, defaultTournamentTab, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -5875,23 +5875,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   const [loadError, setLoadError] = useState(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [teamRequests, setTeamRequests] = useState([]);
-  // Approved, but not in the league's team list yet: watched until they appear.
+  // Approved here, shown until the team appears in the (live) team list.
   const [joiningTeams, setJoiningTeams] = useState([]);
-  const joiningIds = joiningTeams.map((x) => x.teamId).sort().join(",");
-  useEffect(() => {
-    const stops = joiningIds ? joiningIds.split(",").map((id) =>
-      onSnapshot(
-        doc(db, "leagues", leagueId, "teams", id),
-        (snap) => {
-          if (!snap.exists()) return;
-          setTeams((l) => [...l.filter((x) => x.id !== id), { id, ...snap.data() }]);
-          setJoiningTeams((l) => l.filter((x) => x.teamId !== id));
-        },
-        (err) => console.error("Watching an approved team failed:", err)
-      )
-    ) : [];
-    return () => stops.forEach((stop) => stop());
-  }, [joiningIds, leagueId]);
   const [requestBusy, setRequestBusy] = useState(null); // teamId currently being decided, or null
   const [approveError, setApproveError] = useState(null);
   // Back from a league checkout: open Setup, say what happened, and reload the league while the webhook catches up.
@@ -5951,23 +5936,30 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
   useEffect(() => {
     let cancelled = false;
     setLoadError(null);
+    // Teams, join requests, schedule and results stay live (Dec 26: a new request only showed after a refresh).
+    // Resolves with the first answer, then keeps `apply` up to date until this screen closes.
+    const stops = [];
+    const live = (name, apply) =>
+      new Promise((resolve, reject) => {
+        stops.push(onSnapshot(collection(db, "leagues", leagueId, name), (snap) => {
+          if (cancelled) return;
+          apply(snap.docs);
+          resolve(snap);
+        }, reject));
+      });
     async function load() {
-      const [leagueSnap, managersSnap, teamsSnap, gamesSnap, scheduleSnap, requestsSnap, announcementsSnap] = await Promise.all([
+      const [leagueSnap, managersSnap, teamsSnap, , , , announcementsSnap] = await Promise.all([
         getDoc(doc(db, "leagues", leagueId)),
         getDocs(collection(db, "leagues", leagueId, "managers")),
-        getDocs(collection(db, "leagues", leagueId, "teams")),
-        getDocs(collection(db, "leagues", leagueId, "teamGames")),
-        getDocs(collection(db, "leagues", leagueId, "schedule")),
-        getDocs(collection(db, "leagues", leagueId, "teamRequests")),
+        live("teams", (docs) => setTeams(docs.map((d) => ({ id: d.id, ...d.data() })))),
+        live("teamGames", (docs) => setGames(docs.map((d) => ({ id: d.id, ...d.data() })))),
+        live("schedule", (docs) => setSchedule(docs.map((d) => ({ id: d.id, ...d.data() })))),
+        live("teamRequests", (docs) => setTeamRequests(docs.map((d) => ({ teamId: d.id, ...d.data() })).filter((x) => x.status === "pending"))),
         getDocs(collection(db, "leagues", leagueId, "announcements")),
       ]);
       if (cancelled) return;
       setLeague(leagueSnap.exists() ? { id: leagueSnap.id, ...leagueSnap.data() } : null);
       setManagers(managersSnap.docs.map((d) => ({ uid: d.id, ...d.data() })));
-      setTeams(teamsSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setGames(gamesSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setSchedule(scheduleSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setTeamRequests(requestsSnap.docs.map((d) => ({ teamId: d.id, ...d.data() })).filter((r) => r.status === "pending"));
       setAnnouncements(
         announcementsSnap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -5995,8 +5987,16 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
     });
     return () => {
       cancelled = true;
+      stops.forEach((stop) => stop());
     };
   }, [leagueId, loadAttempt]);
+  // A renamed team: carry the new name to its games that have no result yet.
+  useEffect(() => {
+    if (!loaded) return;
+    scheduleNameFixes(schedule, teams).forEach(({ id, patch }) =>
+      setDoc(doc(db, "leagues", leagueId, "schedule", id), patch, { merge: true }).catch((err) => console.error("Updating a team name on the schedule failed:", err))
+    );
+  }, [loaded, teams, schedule, leagueId]);
 
   const divisions = league?.divisions || [];
   const seasons = league?.seasons || [];
@@ -6326,7 +6326,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
         createdAt: serverTimestamp(),
       };
       const ref = await addDoc(collection(db, "leagues", leagueId, "schedule"), docBody);
-      setSchedule((s) => [...s, { id: ref.id, ...docBody }]);
+      setSchedule((s) => [...s.filter((x) => x.id !== ref.id), { id: ref.id, ...docBody }]);
       setSchedForm({ divisionId: "", homeTeamId: "", awayTeamId: "", date: "", time: "", locField: "" });
     } catch (err) {
       setSchedError("Couldn't add that game — try again.");
@@ -7555,7 +7555,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               {approveError}
             </div>
           )}
-          {joiningTeams.map((x) => (
+          {joiningTeams.filter((x) => !teams.some((t) => t.id === x.teamId)).map((x) => (
             <div key={x.teamId} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2">
               {x.teamName} is approved and being added. If it isn't in the list in a minute, ask its coach to open Scorekeeper, then Lineup → Us.
             </div>
@@ -10850,6 +10850,27 @@ function LeagueJoinByLink({ authUser, onExit }) {
   }, [uid]);
   const team = (teams || []).find((x) => x.id === teamId);
   const patch = (p) => { setChanged(true); setTeams((l) => l.map((x) => (x.id === teamId ? { ...x, ...p } : x))); };
+  const canRename = !!team && [undefined, null, "", uid].includes(team.managerUid || team.createdBy);
+  const [nameDraft, setNameDraft] = useState(null); // null = not editing
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState(false);
+  async function saveName() {
+    const name = nameDraft.trim();
+    if (!name) return;
+    setNameBusy(true);
+    setNameError(false);
+    try {
+      await setDoc(doc(db, "teams", teamId), { ourTeamName: name }, { merge: true });
+      await syncLeagueTeamName({ db, doc, getDoc, setDoc, deleteDoc }, { teamId, name, leagueId: team.leagueId, pendingLeagueId: team.pendingLeagueId });
+      patch({ ourTeamName: name });
+      setNameDraft(null);
+    } catch (err) {
+      console.error("Renaming the team failed:", err);
+      setNameError(true);
+    } finally {
+      setNameBusy(false);
+    }
+  }
   const close = () => (changed ? window.location.reload() : onExit());
   return (
     <div style={{ background: PAGE_BG }} className="fixed inset-0 z-[100] overflow-y-auto px-3 py-4 no-print">
@@ -10871,24 +10892,46 @@ function LeagueJoinByLink({ authUser, onExit }) {
           </Card>
         ) : (
           <>
-            {teams.length > 1 ? (
-              <Card>
-                <Eyebrow>Your team</Eyebrow>
-                <select aria-label="Team that is joining" value={teamId} onChange={(e) => setTeamId(e.target.value)}
-                  style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-                  className="w-full rounded-xl px-3.5 py-3 text-base outline-none mt-2">
-                  {teams.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {(x.ourTeamName || "(unnamed team)") + (x.leagueId ? ` (already in ${x.leagueLabel || "a league"})` : "")}
-                    </option>
-                  ))}
-                </select>
-              </Card>
-            ) : (
-              <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">
-                Joining as <span style={{ color: C.gold }}>{team.ourTeamName || "(unnamed team)"}</span>
-              </div>
-            )}
+            <Card>
+              <Eyebrow>Your team</Eyebrow>
+              {nameDraft !== null ? (
+                <div className="flex flex-col gap-2 mt-2">
+                  <input aria-label="Team name" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} autoFocus maxLength={60}
+                    style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+                    className="w-full rounded-xl px-3.5 py-3 text-base outline-none" />
+                  <div className="flex gap-2">
+                    <button onClick={saveName} disabled={nameBusy || !nameDraft.trim()} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 48 }} className="flex-1 rounded-xl text-sm font-semibold disabled:opacity-50">
+                      {nameBusy ? "Saving…" : "Save name"}
+                    </button>
+                    <button onClick={() => { setNameDraft(null); setNameError(false); }} style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", minHeight: 48, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-sm font-semibold">
+                      Cancel
+                    </button>
+                  </div>
+                  {nameError && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">Couldn't save the name. Try again.</div>}
+                </div>
+              ) : (
+                <>
+                  {teams.length > 1 ? (
+                    <select aria-label="Team that is joining" value={teamId} onChange={(e) => setTeamId(e.target.value)}
+                      style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+                      className="w-full rounded-xl px-3.5 py-3 text-base outline-none mt-2">
+                      {teams.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {(x.ourTeamName || "(unnamed team)") + (x.leagueId ? ` (already in ${x.leagueLabel || "a league"})` : "")}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-base font-semibold mt-2">{team.ourTeamName || "(unnamed team)"}</div>
+                  )}
+                  {canRename && (
+                    <button onClick={() => setNameDraft(team.ourTeamName || "")} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline px-1">
+                      Change team name
+                    </button>
+                  )}
+                </>
+              )}
+            </Card>
             <TeamLeaguePanel
               key={team.id}
               teamId={team.id}
@@ -11884,6 +11927,15 @@ export default function App() {
     }, 600); // small debounce so rapid edits (typing, reordering) don't fire a write per keystroke
     return () => clearTimeout(t);
   }, [teamId, teamDataLoaded, ourTeamName, managerName, managerPhone, roster, lineup, spares]);
+  // A renamed team shows its new name in its league too (or on its waiting request).
+  useEffect(() => {
+    if (!teamId || !teamDataLoaded || myTeamRole !== "coach" || !(teamLeagueId || teamPendingLeagueId)) return;
+    const t = setTimeout(() => {
+      syncLeagueTeamName({ db, doc, getDoc, setDoc, deleteDoc }, { teamId, name: ourTeamName, leagueId: teamLeagueId, pendingLeagueId: teamPendingLeagueId })
+        .catch((err) => console.error("Updating the team name in the league failed:", err));
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [teamId, teamDataLoaded, ourTeamName, teamLeagueId, teamPendingLeagueId, myTeamRole]);
 
 
   // Fetch other teams registered in the same league, so the opponent field

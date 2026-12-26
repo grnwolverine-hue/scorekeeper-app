@@ -65,12 +65,18 @@ if (require.main === module) (async () => {
     p.type(p.q('input[type="email"]'), "co@x.com"); p.type(p.q('input[type="password"]'), "secret1"); await p.pause();
     p.q("form").dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
     await p.wait("locked to that division"); assert.equal(p.q('[aria-label="Team that is joining"]').value, "t1"); assert.ok(p.text().includes("Taken Team (already in Old League)"));
+    const m = await manage(); assert.ok(m.text().includes("No pending requests"));
     p.click("Request to join"); await p.wait("as soon as the league approves you");
     const r = db["leagues/lg/teamRequests/t1"]; assert.deepEqual([r.status, r.divisionId, r.teamName], ["pending", "b", "Free Team"]); assert.equal(p.w.localStorage.getItem("dhqPendingLeagueCode"), null);
     p.click("Check status"); await p.wait("Still waiting"); 
+    await m.wait("Free Team"); // shows up without a refresh
+    // rename while waiting: the manager sees the new name on the request
+    p.click("Change team name"); await p.pause(); p.type(p.q('[aria-label="Team name"]'), "Blazers 2"); await p.pause(); p.click("Save name"); await m.wait("Blazers 2");
+    assert.equal(db["teams/t1"].ourTeamName, "Blazers 2"); assert.equal(r.status, "pending");
+    db["leagues/lg/schedule/g1"] = { divisionId: "b", homeTeamId: "t1", homeTeamName: "Free Team", awayTeamId: "zz", awayTeamName: "Z", date: "2026-12-26", time: "19:00", seasonId: "s" };
     // the manager approves in the app; both screens finish by themselves
-    const m = await manage(); await m.wait("Free Team"); m.click("Approve"); await p.wait("Linked to Spruce League"); await m.pause(150);
-    assert.ok(!m.text().includes("being added")); assert.ok(!m.text().includes("No teams have joined yet")); assert.ok(m.text().includes("Free Team")); m.done();
+    m.click("Approve"); await p.wait("Linked to Spruce League"); await m.pause(150);
+    assert.ok(!m.text().includes("being added")); assert.ok(!m.text().includes("No teams have joined yet")); assert.ok(m.text().includes("Blazers 2")); assert.equal(db["leagues/lg/schedule/g1"].homeTeamName, "Blazers 2"); m.done();
     assert.equal(db["leagues/lg/teams/t1"].divisionId, "b"); assert.equal(db["teams/t1"].leagueId, "lg"); assert.equal(db["teams/t0"].leagueId, "old"); p.done();
   });
   await t("server adds the team first: nothing is overwritten", async () => {
