@@ -53,7 +53,7 @@ import { findTournamentCoachPass, tournamentWindow } from "./lib/included-pass.m
 import { themeVarStyle } from "./lib/theme.mjs";
 import { seedingSeasonId, seedDivision, hostedTotal, LEAGUE_HOSTED_PRICE, HOSTED_TYPES } from "./lib/league-seeding.mjs";
 import { accountPassRows } from "./lib/account-home.mjs";
-import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, savePendingLeague, readPendingLeague, clearPendingLeague } from "./lib/league-invite.mjs";
+import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, shareData, savePendingLeague, readPendingLeague, clearPendingLeague } from "./lib/league-invite.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
 import { stagesOf, defaultTournamentTab, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
 import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
@@ -2730,7 +2730,7 @@ function LineupManager({
                                 const link = `${new URL("basepath.html", location.href).href}?teamcode=${encodeURIComponent(generatedInviteCode)}&team=${encodeURIComponent(ourTeamName || "")}`;
                                 const text = `Hi ${p.name || ""}, tap this to join ${ourTeamName || "our team"} on Basepath:`;
                                 try {
-                                  if (navigator.share) return await navigator.share({ title: `Join ${ourTeamName || "our team"}`, text, url: link });
+                                  if (navigator.share) return await navigator.share(shareData(`Join ${ourTeamName || "our team"}`, text, link));
                                 } catch (err) {
                                   if (err && err.name === "AbortError") return;
                                 }
@@ -9210,7 +9210,7 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                               const text = `You're invited to ${tournament.name || "our tournament"} on DiamondHQ. Tap the link, sign in (or make an account) and your team joins:`;
                               try {
                                 if (navigator.share) {
-                                  await navigator.share({ title: `${tournament.name || "Tournament"} invite`, text, url: link });
+                                  await navigator.share(shareData(`${tournament.name || "Tournament"} invite`, text, link));
                                   return;
                                 }
                               } catch (err) {
@@ -10728,7 +10728,7 @@ function InviteShareButtons({ link, text, subject, to = "" }) {
   const btn = { fontFamily: "Inter", minHeight: 48, border: `1px solid ${C.line}` };
   async function share() {
     try {
-      await navigator.share({ title: subject, text, url: link });
+      await navigator.share(shareData(subject, text, link));
     } catch (err) {
       if (!err || err.name !== "AbortError") copy();
     }

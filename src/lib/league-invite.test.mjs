@@ -16,15 +16,23 @@ t("links open the right invite, on the page that made them", () => {
   assert.ok(c.href.startsWith(BASE));
   assert.deepEqual([L.leagueInviteFromSearch(c.search).kind, L.decodeLeagueCode(L.leagueInviteFromSearch(c.search).code)], ["coach", { leagueId: "lg", divisionId: "dv" }]);
   assert.equal(L.leagueInviteFromSearch(m.search).kind, "manager");
-  for (const s of ["", "?menu=league", "?join=TOURNAMENT::x", "?leaguejoin=junk"]) assert.equal(L.leagueInviteFromSearch(s), null);
+  for (const s of ["", "?menu=league", "?join=TOURNAMENT::x", "?leaguejoin=", "?leaguejoin=a/b", "?leaguejoin=LEAGUE::junk"]) assert.equal(L.leagueInviteFromSearch(s), null);
 });
+t("links are plain, and links with the old code still open", () => {
+  assert.equal(L.coachInviteLink(BASE, "dhq8_league", "div_a"), BASE + "?leaguejoin=dhq8_league~div_a");
+  assert.equal(L.managerInviteLink(BASE, "dhq8_league"), BASE + "?leaguemgr=dhq8_league");
+  const old = "?leaguejoin=" + encodeURIComponent(L.leagueCode("lg", "dv"));
+  assert.deepEqual(L.decodeLeagueCode(L.leagueInviteFromSearch(old).code), { leagueId: "lg", divisionId: "dv" });
+});
+t("shared text holds the link", () => assert.deepEqual(L.shareData("T", "Hi:", "https://x"), { title: "T", text: "Hi:\nhttps://x" }));
 t("no email in the link; email address and text in the message", () => {
   const link = L.managerInviteLink(BASE, "lg"), text = L.managerInviteText("Spruce & Co", "a+b@x.com");
   assert.ok(!/x\.com/.test(link) && text.includes("a+b@x.com"));
   const u = new URL(L.inviteMailto("a+b@x.com", "Hi & bye", text, link));
   assert.equal(decodeURIComponent(u.pathname), "a+b@x.com");
   assert.equal(u.searchParams.get("subject"), "Hi & bye");
-  assert.ok(u.searchParams.get("body").endsWith(link));
+  assert.ok(u.searchParams.get("body").endsWith("\r\n\r\n" + link + "\r\n"));
+  assert.ok(!/%25/.test(u.href), "nothing is encoded twice");
 });
 t("saved invite survives sign-in, ignores junk and a blocked store", () => {
   const d = {}; const s = { getItem: (k) => d[k] ?? null, setItem: (k, v) => { d[k] = v; }, removeItem: (k) => { delete d[k]; } };

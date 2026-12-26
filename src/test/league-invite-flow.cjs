@@ -47,8 +47,8 @@ if (require.main === module) (async () => {
     const p = await manage();
     p.type(p.q('[aria-label="Division for this invite"]'), "b"); await p.pause();
     p.click("Share link"); await p.pause();
-    const s = p.w.__shared[0]; assert.ok(s.text.includes("Spruce League (B Division)")); assert.ok(s.url.startsWith(BASE + "?leaguejoin=")); coachLink = new URL(s.url).search;
-    p.click("Copy link"); await p.pause(); assert.ok(p.w.__copied[0].endsWith(s.url)); assert.ok(p.text().includes("Copied!"));
+    const s = p.w.__shared[0]; assert.ok(s.text.includes("Spruce League (B Division)")); const url = s.text.split("\n").pop(); assert.equal(url, BASE + "?leaguejoin=lg~b"); coachLink = new URL(url).search;
+    p.click("Copy link"); await p.pause(); assert.ok(p.w.__copied[0].endsWith(url)); assert.ok(p.text().includes("Copied!"));
     p.done();
   });
   await t("inviting a manager gives a link, twice is fine", async () => {
@@ -77,6 +77,6 @@ if (require.main === module) (async () => {
     let p = open(db, U.other, mgrLink); await p.wait("already signed in as"); p.click("Continue"); await p.wait("invited to manage Spruce League"); p.click("Join league"); await p.wait("other@x.com hasn't been invited"); assert.ok(!("leagues/lg/managers/other" in db)); p.done();
     p = open(db, U.neu, mgrLink); await p.wait("already signed in as"); p.click("Continue"); await p.wait("invited to manage Spruce League"); p.click("Join league"); await p.wait("View calendar"); assert.ok("leagues/lg/managers/neu" in db); assert.equal(db["users/neu"].leagueId, "lg"); p.done();
   });
-  await t("a broken link just opens the start screen", async () => { const p = open(seed(), null, "?leaguejoin=junk"); await p.wait("Tournament"); p.done(); });
+  await t("a broken link just opens the start screen", async () => { const p = open(seed(), null, "?leaguejoin=a/b"); await p.wait("Tournament"); p.done(); });
   console.log(`PASS league invite flow: ${n} steps`); process.exit(0);
 })();

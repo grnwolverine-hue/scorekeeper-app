@@ -1,8 +1,9 @@
 // League invite links (Dec 26, Jamie: "the invite card should be functional to share a link").
 // Two links, both to this same app page (staging or live, whichever made them):
-//   ?leaguejoin=CODE  a coach asks to join the league (the manager still approves)
-//   ?leaguemgr=CODE   an invited manager accepts (the rules still check their email was invited)
-// CODE is the same LEAGUE:: code people could already paste, so old codes keep working.
+//   ?leaguejoin=LEAGUE_ID~DIVISION_ID  a coach asks to join the league (the manager still approves)
+//   ?leaguemgr=LEAGUE_ID               an invited manager accepts (the rules still check their email was invited)
+// Plain ids, no %-codes: mail programs dropped or mangled the first version, which carried the LEAGUE:: code
+// (Jamie, Dec 26: "link wasnt attached to email"). Links with the code in them still open.
 // A link carries no email address and grants nothing by itself.
 
 export const PENDING_LEAGUE_KEY = "dhqPendingLeagueCode";
@@ -25,15 +26,17 @@ export function decodeLeagueCode(raw) {
 }
 
 // base = origin + pathname of the page that makes the link
-export const coachInviteLink = (base, leagueId, divisionId) => `${base}?leaguejoin=${encodeURIComponent(leagueCode(leagueId, divisionId))}`;
-export const managerInviteLink = (base, leagueId) => `${base}?leaguemgr=${encodeURIComponent(leagueCode(leagueId))}`;
+export const coachInviteLink = (base, leagueId, divisionId) => `${base}?leaguejoin=${encodeURIComponent(leagueId)}${divisionId ? "~" + encodeURIComponent(divisionId) : ""}`;
+export const managerInviteLink = (base, leagueId) => `${base}?leaguemgr=${encodeURIComponent(leagueId)}`;
 
 // What a page address asks for: { kind: "coach" | "manager", code } or null (bad codes are ignored)
 export function leagueInviteFromSearch(search) {
   const q = new URLSearchParams(search || "");
   for (const [key, kind] of [["leaguejoin", "coach"], ["leaguemgr", "manager"]]) {
-    const code = q.get(key);
-    if (code && decodeLeagueCode(code)) return { kind, code: code.trim() };
+    const v = (q.get(key) || "").trim();
+    if (decodeLeagueCode(v)) return { kind, code: v };
+    const ids = /^([A-Za-z0-9_-]+)(?:~([A-Za-z0-9_-]+))?$/.exec(v);
+    if (ids) return { kind, code: leagueCode(ids[1], ids[2]) };
   }
   return null;
 }
@@ -44,8 +47,12 @@ export function coachInviteText(leagueName, divisionName) {
 export function managerInviteText(leagueName, email) {
   return `You're invited to help manage ${leagueName || "our league"} on Diamond HQ. Tap the link and sign in with ${email || "the email that was invited"}:`;
 }
+// The link goes inside the text: many apps (Windows Mail and Outlook among them) keep only the text of a share
+// and drop a separate url.
+export const shareData = (title, text, link) => ({ title, text: `${text}\n${link}` });
+// Line breaks are CRLF, as mailto requires; some mail programs stop at a bare LF.
 export const inviteMailto = (to, subject, text, link) =>
-  `mailto:${encodeURIComponent(to || "").replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${text}\n\n${link}`)}`;
+  `mailto:${encodeURIComponent(to || "").replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${text}\r\n\r\n${link}\r\n`)}`;
 
 export function savePendingLeague(store, code) {
   try { store.setItem(PENDING_LEAGUE_KEY, code); } catch (e) { /* private mode */ }
