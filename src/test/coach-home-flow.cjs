@@ -59,6 +59,17 @@ if (require.main === module) (async () => {
     [...home(p).querySelectorAll('[role="tab"]')][1].click(); await p.pause(); assert.equal(games(p).length, 3, "tournament games still found after the rename");
     p.q('[aria-label="Edit Blazers 2"]').click(); await p.pause(); p.click("Roster, logo, colours and home field"); await p.wait("Your Lineup"); assert.ok(!home(p)); p.done();
   });
+  await t("remove a team: leaves the league, frees the pass, last one leads to team setup", async () => {
+    const db = await seed(); for (const id of ["t1", "t2"]) db[`leagues/lg/teams/${id}`] = { teamName: "x" };
+    db["users/co/public/coachPass"] = { tier: "pro", status: "active", teamIds: ["t1", "t2"] }; db["users/co"].teamIds = ["t1", "t2", "t4"]; db["teams/t4"] = { ourTeamName: "Helpers", managerUid: "boss", leagueId: "lg", ...{ ...far, managerUid: "boss" } }; db["teams/t4/members/co"] = { role: "coach" }; db["teams/t4/members/boss"] = { role: "coach" }; db["leagues/lg/teams/t4"] = {};
+    db["teams/t2/members/as"] = { role: "coach" };
+    const p = await start(db); await enter(p); await p.wait("Helpers");
+    const rm = async (name) => { p.q(`[aria-label="Edit ${name}"]`).click(); await p.pause(); p.click("Remove this team"); await p.wait(`Remove ${name}?`); p.click("Remove team"); await p.pause(300); };
+    await rm("Rockets"); await p.wait("Other coaches are still on this team"); assert.ok(db["users/co"].teamIds.includes("t2")); delete db["teams/t2/members/as"]; p.click("Remove team"); await p.pause(300);
+    assert.deepEqual([db["users/co"].teamIds, db["users/co/public/coachPass"].teamIds, "leagues/lg/teams/t2" in db, db["teams/t2"].leagueId, db["teams/t2"].ourTeamName], [["t1", "t4"], ["t1"], false, null, "Rockets"]); assert.ok(!home(p).textContent.includes("Rockets"));
+    p.q('[aria-label="Leave Helpers"]').click(); await p.wait("Leave Helpers?"); p.click("Leave team"); await p.pause(300); assert.ok(!("teams/t4/members/co" in db)); assert.ok("leagues/lg/teams/t4" in db); assert.deepEqual(db["users/co"].teamIds, ["t1"]);
+    await rm("Blazers"); await p.pause(800); assert.deepEqual([db["users/co"].teamIds, db["users/co"].teamId], [[], null]); assert.ok(!home(p)); assert.ok(/create|new team/i.test(p.text())); assert.equal(db["teams/t1"].ourTeamName, "Blazers"); p.done();
+  });
   await t("a pick kept through a reload is applied once", async () => {
     const next = { teamId: "t2", leagueId: "lg", tournament: null, game: { id: "g2", kind: "league", isHome: false, opp: "Sluggers", oppTeamId: "o2", date: day(3), time: "20:30", location: "", oppLineup: [] } };
     const p = await start(await seed(), (q) => q.w.sessionStorage.setItem("dhqPickedGame", JSON.stringify(next))); await p.pause(150); if (p.btns("Continue").length) p.click("Continue"); await p.pause(1500);

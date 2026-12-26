@@ -11014,7 +11014,42 @@ function useCoachGames(uid, teamIds) {
 }
 
 // Team name, manager and phone, edited from My games (Dec 26). Manager only, same as Lineup → Us → Team info.
-function TeamInfoForm({ team, onSaved, onCancel, onMore }) {
+// Take a team off My games (Dec 26). A manager also takes it out of its league; an assistant only leaves it.
+// Nothing is deleted: the roster and game records stay on the team. removeMyTeam (below) does the writes.
+function TeamRemoveBox({ team, onRemove, onCancel }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const verb = team.canEdit ? "Remove" : "Leave";
+  const lines = team.canEdit
+    ? [
+        "It comes off your list. Its roster and saved games are kept, but you can't add it back yourself.",
+        team.leagueId && "It leaves its league. Games on the league schedule stay there until the league manager changes them.",
+        team.pendingLeagueId && !team.leagueId && "Its request to join a league is cancelled.",
+        team.tournaments.length > 0 && "It keeps its spot in tournaments it joined. Tell the organizer if you're not playing.",
+      ].filter(Boolean)
+    : ["You'll lose access to this team. Its manager can invite you again."];
+  return (
+    <div data-testid="team-remove" className="flex flex-col gap-3">
+      <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 24, lineHeight: 1.1, overflowWrap: "anywhere" }}>{verb} {team.name}?</div>
+      {lines.map((l) => <div key={l} style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">{l}</div>)}
+      {problem && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">{problem}</div>}
+      <div className="flex gap-2">
+        <button disabled={busy} style={{ background: C.foul, color: "#F5F1E6", fontFamily: "Inter", minHeight: 52 }} className="flex-1 rounded-xl text-base font-semibold disabled:opacity-50"
+          onClick={async () => {
+            setBusy(true);
+            setProblem(null);
+            const why = await onRemove(team);
+            if (why) { setProblem(why); setBusy(false); }
+          }}>
+          {busy ? "Working…" : `${verb} team`}
+        </button>
+        <button onClick={onCancel} disabled={busy} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-base font-semibold">Keep it</button>
+      </div>
+    </div>
+  );
+}
+
+function TeamInfoForm({ team, onSaved, onCancel, onMore, onRemove }) {
   const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -11052,18 +11087,20 @@ function TeamInfoForm({ team, onSaved, onCancel, onMore }) {
         <button onClick={onCancel} disabled={busy} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-base font-semibold">Cancel</button>
       </div>
       <button onClick={onMore} disabled={busy} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">Roster, logo, colours and home field</button>
+      <button onClick={onRemove} disabled={busy} style={{ color: C.foul, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">Remove this team</button>
     </div>
   );
 }
 
 // First screen for a coach: League | Tournament tabs, their teams, and the games to pick from (lib/coach-home.mjs).
-function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTeam, onTeamSaved, onJoinTournament, onClose }) {
+function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTeam, onTeamSaved, onRemoveTeam, onJoinTournament, onClose }) {
   const { teams, error, leagues, sched, tours, patchTeam } = useCoachGames(uid, teamIds);
   const [tab, setTab] = useState(null); // null = the tab with the next game
   const [showAll, setShowAll] = useState({});
   const [editing, setEditing] = useState(null); // key of the card whose team info is open
+  const [removing, setRemoving] = useState(null); // same key, once Remove / Leave is tapped
   const today = localToday();
-  const list = teams || [];
+  const list = (teams || []).filter((x) => teamIds.includes(x.id)); // a removed team goes right away
   const leagueTeams = list.filter((x) => x.leagueId || x.pendingLeagueId).map((x) => ({
     team: x, key: x.id, name: leagues[x.leagueId || x.pendingLeagueId], pending: !x.leagueId, loading: !!x.leagueId && !(sched[`${x.id}|homeTeamId`] && sched[`${x.id}|awayTeamId`]),
     rows: x.leagueId ? leagueGameRows([...(sched[`${x.id}|homeTeamId`] || []), ...(sched[`${x.id}|awayTeamId`] || [])], x.id, today) : [],
@@ -11077,11 +11114,15 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   const active = tab || auto;
   const cards = active === "league" ? leagueTeams : tournamentTeams;
   const locked = saving || !!busyPick;
-  const form = (team) => (
+  const stop = () => { setEditing(null); setRemoving(null); };
+  const form = (team, key) => removing === key ? (
+    <TeamRemoveBox team={team} onRemove={async (t) => { const why = await onRemoveTeam(t); if (!why) stop(); return why; }} onCancel={() => (team.canEdit ? setRemoving(null) : stop())} />
+  ) : (
     <TeamInfoForm
       team={team}
       onCancel={() => setEditing(null)}
       onMore={() => onOpenTeam(team.id, true)}
+      onRemove={() => setRemoving(key)}
       onSaved={(next) => {
         patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone });
         onTeamSaved(team.id, next);
@@ -11090,7 +11131,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
     />
   );
   const editButton = (team, key) => team.canEdit && (
-    <button aria-label={`Edit ${team.name}`} disabled={locked} onClick={() => setEditing(key)} style={{ ...SCREEN_CARD, color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-60">
+    <button aria-label={`Edit ${team.name}`} disabled={locked} onClick={() => { setRemoving(null); setEditing(key); }} style={{ ...SCREEN_CARD, color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-60">
       <Pencil size={16} /> Edit
     </button>
   );
@@ -11128,7 +11169,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
               </Card>
             )}
             {cards.map((x) => {
-              if (editing === x.key) return <Card key={x.key}>{form(x.team)}</Card>;
+              if (editing === x.key) return <Card key={x.key}>{form(x.team, x.key)}</Card>;
               const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
               return (
                 <Card key={x.key}>
@@ -11170,13 +11211,15 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                 <Eyebrow>Lineup or unscheduled game</Eyebrow>
                 <div style={sub} className="text-sm mt-1 mb-2">Open a team to edit its lineup or score a game that isn't on a schedule.</div>
                 <div className="flex flex-col gap-2">
-                  {list.map((x) => editing === `team|${x.id}` ? <div key={x.id} className="py-2">{form(x)}</div> : (
+                  {list.map((x) => editing === `team|${x.id}` ? <div key={x.id} className="py-2">{form(x, `team|${x.id}`)}</div> : (
                     <div key={x.id} className="flex gap-2">
                     <button disabled={locked} onClick={() => onOpenTeam(x.id)} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }}
                       className="flex-1 min-w-0 rounded-xl px-4 text-left text-base font-medium flex items-center justify-between disabled:opacity-60">
                       <span className="truncate">{x.name}</span><Chevron dir="right" />
                     </button>
-                    {editButton(x, `team|${x.id}`)}
+                    {x.canEdit ? editButton(x, `team|${x.id}`) : (
+                      <button aria-label={`Leave ${x.name}`} disabled={locked} onClick={() => { setEditing(`team|${x.id}`); setRemoving(`team|${x.id}`); }} style={{ ...SCREEN_CARD, color: C.foul, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-3.5 text-sm font-semibold shrink-0 disabled:opacity-60">Leave</button>
+                    )}
                     </div>
                   ))}
                 </div>
@@ -11816,6 +11859,7 @@ export default function App() {
       { merge: true }
     );
     setMyTeamRole("coach");
+    setTeamDataLoaded(false); // or the open team's roster could be saved onto the new one
     setTeamId(teamRef.id);
     setMyTeamIds((ids) => (ids.includes(teamRef.id) ? ids : [...ids, teamRef.id]));
     setNeedsTeamSetup(false);
@@ -12576,6 +12620,47 @@ export default function App() {
     }, 0);
     return () => clearTimeout(timer);
   }, [pendingPick, authUser, teamId, teamDataLoaded, resumePrompt]);
+  // Returns a message when it can't be done, nothing when it worked. The team doc and its saved games are kept.
+  async function removeMyTeam(team) {
+    const uid = authUser.uid;
+    try {
+      const members = (await getDocs(collection(db, "teams", team.id, "members"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const coaches = members.filter((m) => m.role === "coach");
+      if (team.canEdit) {
+        if (coaches.some((m) => m.id !== uid)) return "Other coaches are still on this team, and they'd lose it too. Remove them first: open the team, then Team & messages → Team access.";
+        if (team.leagueId) await deleteDoc(doc(db, "leagues", team.leagueId, "teams", team.id));
+        else if (team.pendingLeagueId) await deleteDoc(doc(db, "leagues", team.pendingLeagueId, "teamRequests", team.id));
+        await setDoc(doc(db, "teams", team.id), { leagueId: null, divisionId: null, pendingLeagueId: null, pendingDivisionId: null }, { merge: true });
+        // free its spot on this coach's pass
+        const passRef = doc(db, "users", uid, "public", "coachPass");
+        const pass = await getDoc(passRef);
+        const covered = pass.exists() && Array.isArray(pass.data().teamIds) ? pass.data().teamIds : [];
+        if (covered.includes(team.id)) await setDoc(passRef, { teamIds: covered.filter((x) => x !== team.id) }, { merge: true });
+      } else {
+        await setDoc(doc(db, "teams", team.id), { coachCount: coaches.length }, { merge: true }); // the rules check this before letting a coach go
+        await deleteDoc(doc(db, "teams", team.id, "members", uid));
+      }
+      const rest = myTeamIds.filter((x) => x !== team.id);
+      const nextId = team.id !== teamId ? teamId : rest[0] || null;
+      await setDoc(doc(db, "users", uid), { teamIds: rest, teamId: nextId, activeTeamId: nextId }, { merge: true });
+      if (nextId !== teamId) {
+        applyPickedGame({ game: null }); // the matchup belonged to the removed team
+        const member = nextId ? await getDoc(doc(db, "teams", nextId, "members", uid)) : null;
+        setMyTeamRole(member && member.exists() ? member.data().role : null);
+        setTeamDataLoaded(false);
+        setTeamId(nextId);
+        if (!nextId) {
+          setPursuingCoachAccess(true);
+          setNeedsTeamSetup(true);
+        }
+      }
+      setMyTeamIds(rest);
+      return null;
+    } catch (err) {
+      console.error("Removing the team failed:", err);
+      return "Couldn't finish that. Check your connection and try again.";
+    }
+  }
   function chooseGame(pick) {
     setPickError(null);
     // The finished game's score, plays and stats are still on the scoring screen: start clean with a reload.
@@ -13946,6 +14031,7 @@ export default function App() {
           pickError={pickError}
           onPick={chooseGame}
           onOpenTeam={(id, openLineup) => chooseGame({ teamId: id, game: null, lineup: !!openLineup })}
+          onRemoveTeam={removeMyTeam}
           onTeamSaved={(id, info) => {
             setMyTeamsList((l) => l.map((x) => (x.id === id ? { ...x, name: info.ourTeamName } : x)));
             if (id !== teamId) return;
