@@ -33,6 +33,7 @@ import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { benchOptions, readLineupPayload } from "./lib/bench-manager.mjs";
+import { sendGameLineup, gameLineupKey, gameLineupText, lineupSig, NO_LINEUP, lineupStatus, contactOf, contactProblem, smsHref, withOpponentIds, CONTACT_WAYS } from "./lib/game-lineups.mjs";
 import { lineupLink, lineupShareText, lineupIdFrom, savePendingLineup, clearPendingLineup, readPendingLineup, linkedLineup, leagueMatches, tournamentMatches } from "./lib/lineup-link.mjs";
 import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
@@ -2082,7 +2083,8 @@ function LineupManager({
   managerName,
   onManagerNameChange,
   managerPhone,
-  onManagerPhoneChange,
+  contact = { contactBy: "", managerPhone: "", managerEmail: "" },
+  onContactChange,
   canEditTeamInfo = true,
   oppManagerName,
   onOppManagerNameChange,
@@ -3016,14 +3018,7 @@ function LineupManager({
               style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
               className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
             />
-            <input
-              value={managerPhone}
-              onChange={(e) => onManagerPhoneChange(e.target.value)}
-              placeholder="Contact phone #"
-              type="tel"
-              style={{ ...SCREEN_CARD, color: C.text, fontFamily: "IBM Plex Mono", minHeight: 56 }}
-              className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
-            />
+            <ContactFields v={contact} onChange={onContactChange} />
           </div>
             </>
           ) : (
@@ -3032,6 +3027,7 @@ function LineupManager({
                 { l: "Team name", v: ourTeamName },
                 { l: "Team manager", v: managerName },
                 { l: "Contact phone", v: managerPhone, mono: true },
+                { l: "Other coaches see", v: contact.contactBy === "none" ? "Nothing" : contactOf(contact) ? `${CONTACT_WAYS.find(([k]) => k === contact.contactBy)[1]} ${contactOf(contact).value}` : "" },
               ].map((r) => (
                 <div key={r.l} style={{ borderTop: "1px solid " + C.border }} className="flex items-center justify-between gap-3 py-3 first:border-t-0">
                   <span style={{ color: C.textMuted, fontFamily: "Inter", fontSize: 14 }}>{r.l}</span>
@@ -10982,7 +10978,7 @@ function useCoachGames(uid, teamIds) {
         if (!team || !team.exists() || !me.exists() || me.data().role !== "coach") return null;
         const d = team.data();
         const boss = d.managerUid || d.createdBy;
-        return { id, name: d.ourTeamName || "(unnamed team)", managerName: d.managerName || "", managerPhone: d.managerPhone || "", canEdit: !boss || boss === uid, leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
+        return { id, name: d.ourTeamName || "(unnamed team)", managerName: d.managerName || "", managerPhone: d.managerPhone || "", contactBy: d.contactBy || "", managerEmail: d.managerEmail || "", lineup: Array.isArray(d.lineup) ? d.lineup : [], lineupsSent: d.lineupsSent || {}, canEdit: !boss || boss === uid, leagueId: d.leagueId || null, pendingLeagueId: d.pendingLeagueId || null, tournaments: Array.isArray(d.registeredTournaments) ? d.registeredTournaments : [] };
       }))).filter(Boolean);
       if (cancelled) return;
       setTeams(list);
@@ -11010,6 +11006,125 @@ function useCoachGames(uid, teamIds) {
   }, [uid, ids]);
   const patchTeam = (id, patch) => setTeams((l) => (l || []).map((x) => (x.id === id ? { ...x, ...patch } : x)));
   return { teams, error, leagues, sched, tours, patchTeam };
+}
+
+// How the coaches this team plays can reach its manager (Dec 26, Jamie: "the managers preferred contact info should be in
+// scheduled games"). v: { contactBy, managerPhone, managerEmail }
+function ContactFields({ v, onChange }) {
+  const box = { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 52 };
+  const label = { color: C.textMuted, fontFamily: "Inter" };
+  const problem = contactProblem(v);
+  return (
+    <div className="flex flex-col gap-3">
+      <label style={label} className="block text-sm">Contact phone
+        <input aria-label="Contact phone" type="tel" maxLength={60} value={v.managerPhone} onChange={(e) => onChange({ managerPhone: e.target.value })} style={box} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
+      </label>
+      <div>
+        <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base font-semibold">How should other coaches reach you?</div>
+        <div style={label} className="text-sm mt-0.5 mb-2">Shown on your scheduled games to the team you're playing, so they can send you their lineup.</div>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How should other coaches reach you?">
+          {CONTACT_WAYS.map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={v.contactBy === k} onClick={() => onChange({ contactBy: k, ...(k === "email" && !v.managerEmail && auth.currentUser && auth.currentUser.email ? { managerEmail: auth.currentUser.email } : {}) })}
+              style={{ background: v.contactBy === k ? C.gold : C.surfaceAlt, color: v.contactBy === k ? INK_ON_GOLD : C.text, fontFamily: "Inter", minHeight: 48, border: `1px solid ${v.contactBy === k ? C.gold : C.line}` }} className="rounded-xl text-base font-semibold">{l}</button>
+          ))}
+        </div>
+      </div>
+      {v.contactBy === "email" && (
+        <label style={label} className="block text-sm">Email
+          <input aria-label="Contact email" type="email" maxLength={100} value={v.managerEmail} onChange={(e) => onChange({ managerEmail: e.target.value })} style={box} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
+        </label>
+      )}
+      {problem && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">{problem}</div>}
+    </div>
+  );
+}
+
+// One scheduled game's lineups: send ours, see if theirs is in, reach their manager. Used on My games and in
+// Team & messages. team.lineup is only for the status; `now` (lineup, spares, bench) is what's on screen, when there is one.
+function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLineup }) {
+  const [opp, setOpp] = useState(undefined); // undefined = loading, null = nobody to look up
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null); // { ok, text }
+  const key = gameLineupKey(game);
+  useEffect(() => {
+    let cancelled = false;
+    setOpp(undefined);
+    if (!game.oppTeamId) { setOpp(null); return undefined; }
+    getDoc(doc(db, "teams", game.oppTeamId)).then((s) => { if (!cancelled) setOpp(s.exists() ? s.data() : null); })
+      .catch((err) => { console.error("Opponent contact lookup failed:", err); if (!cancelled) setOpp(null); });
+    return () => { cancelled = true; };
+  }, [game.oppTeamId, key]);
+  const current = now ? now.lineup : team.lineup;
+  const status = lineupStatus(sent && sent.lineup, current);
+  const contact = contactOf(opp);
+  const who = (opp && opp.managerName) || `the ${game.opp} manager`;
+  const link = lineupLink(window.location.origin + window.location.pathname, team.id);
+  const text = gameLineupText(team.name, game.opp, gameWhen(game.date, game.time, localToday()));
+  const batters = (l) => `${l.length} batter${l.length === 1 ? "" : "s"}`;
+  const their = theirs && theirs.length ? theirs : (opp && opp.lineupsSent && opp.lineupsSent[key] && opp.lineupsSent[key].lineup) || [];
+  async function send() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await sendGameLineup({ db, doc, getDoc, setDoc }, { teamId: team.id, game, ...(now ? { lineup: now.lineup, spares: now.spares, bench: now.bench || "" } : {}), today: localToday() });
+      if (res.status !== "sent") throw new Error(res.status);
+      setNote({ ok: true, text: `Sent. ${game.opp} will have it in their app.` });
+      onSent(res.entry);
+    } catch (err) {
+      console.error("Sending the lineup failed:", err);
+      setNote({ ok: false, text: "Couldn't send the lineup in the app. Check your connection and try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sub = { color: C.textMuted, fontFamily: "Inter" };
+  const main = { background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 };
+  const plain = { background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 48, border: `1px solid ${C.line}` };
+  const again = status === "none" ? "Send" : "Send again";
+  const href = !contact ? null : contact.by === "text" ? smsHref(contact.to, `${text}\n${link}`, navigator.userAgent) : contact.by === "email" ? inviteMailto(contact.to, `${team.name} lineup vs ${game.opp}`, text, link) : `tel:${contact.to}`;
+  const sentAt = sent && sent.at ? new Date(sent.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <div data-testid="game-lineup" className="flex flex-col gap-3">
+      <div>
+        <div style={sub} className="text-sm">Their manager</div>
+        {opp === undefined ? <div style={sub} className="text-base">Loading…</div> : (
+          <>
+            <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base font-semibold">{(opp && opp.managerName) || "No name yet"}</div>
+            {contact ? (
+              <a href={contact.by === "text" ? `sms:${contact.to}` : contact.by === "email" ? `mailto:${contact.to}` : href} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-base underline inline-flex items-center">
+                {contact.by === "text" ? "Text" : contact.by === "call" ? "Call" : "Email"} {contact.value}
+              </a>
+            ) : <div style={sub} className="text-sm">Hasn't added a way to reach them. Your lineup still goes to their app.</div>}
+          </>
+        )}
+      </div>
+      <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">
+        {their.length ? `Their lineup is in (${batters(their)}). It loads when you open the game.` : "Their lineup isn't in yet."}
+      </div>
+      {!current.length ? (
+        <>
+          <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">You haven't set a batting order yet.</div>
+          {onSetLineup && <button onClick={onSetLineup} style={main} className="w-full rounded-xl text-base font-semibold">Set my lineup</button>}
+        </>
+      ) : (
+        <>
+          <div style={{ color: status === "changed" ? C.gold : C.text, fontFamily: "Inter" }} className="text-base">
+            {status === "none" ? `Your lineup (${batters(current)}) hasn't been sent.` : status === "sent" ? `Your lineup was sent${sentAt ? ` ${sentAt}` : ""}.` : `Your lineup changed since you sent it${sentAt ? ` ${sentAt}` : ""}.`}
+          </div>
+          {contact && contact.by !== "call" ? (
+            <>
+              <a href={href} onClick={() => { if (!busy) send(); }} style={main} className="w-full rounded-xl text-base font-semibold flex items-center justify-center text-center px-3">{again} and {contact.by} {who}</a>
+              <button onClick={send} disabled={busy} style={plain} className="w-full rounded-xl text-base font-semibold disabled:opacity-60">{busy ? "Sending…" : `${again} in the app only`}</button>
+            </>
+          ) : (
+            <button onClick={send} disabled={busy} style={main} className="w-full rounded-xl text-base font-semibold disabled:opacity-60">{busy ? "Sending…" : `${again === "Send" ? "Send my lineup" : "Send my lineup again"}`}</button>
+          )}
+          <div style={sub} className="text-sm">Send it any time before the game. If you forget, or change it later, your latest lineup goes to their app at the first play.</div>
+        </>
+      )}
+      {note && <div role="status" style={{ color: note.ok ? C.advance : C.foul, fontFamily: "Inter" }} className="text-sm">{note.text}</div>}
+    </div>
+  );
 }
 
 // Team name, manager and phone, edited from My games (Dec 26). Manager only, same as Lineup → Us → Team info.
@@ -11049,7 +11164,7 @@ function TeamRemoveBox({ team, onRemove, onCancel }) {
 }
 
 function TeamInfoForm({ team, onSaved, onCancel, onMore, onRemove }) {
-  const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone });
+  const [v, setV] = useState({ ourTeamName: team.name, managerName: team.managerName, managerPhone: team.managerPhone, contactBy: team.contactBy, managerEmail: team.managerEmail });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const field = { ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 52 };
@@ -11071,18 +11186,19 @@ function TeamInfoForm({ team, onSaved, onCancel, onMore, onRemove }) {
   return (
     <div data-testid="team-info-form" className="flex flex-col gap-3">
       <Eyebrow>Team info</Eyebrow>
-      {[["ourTeamName", "Team name", "text"], ["managerName", "Team manager", "text"], ["managerPhone", "Contact phone", "tel"]].map(([k, label, type]) => (
+      {[["ourTeamName", "Team name", "text"], ["managerName", "Team manager", "text"]].map(([k, label, type]) => (
         <label key={k} style={{ color: C.textMuted, fontFamily: "Inter" }} className="block text-sm">
           {label}
           <input aria-label={label} type={type} maxLength={60} value={v[k]} onChange={(e) => setV((o) => ({ ...o, [k]: e.target.value }))} style={field} className="w-full rounded-xl px-4 text-base outline-none mt-1" />
         </label>
       ))}
+      <ContactFields v={v} onChange={(patch) => setV((o) => ({ ...o, ...patch }))} />
       {team.tournaments.length > 0 && (
         <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">A new name won't change a tournament you've already joined. Ask the organizer to change it in the bracket.</div>
       )}
       {failed && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">Couldn't save. Check your connection and try again.</div>}
       <div className="flex gap-2">
-        <button onClick={save} disabled={busy || !v.ourTeamName.trim()} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="flex-1 rounded-xl text-base font-semibold disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
+        <button onClick={save} disabled={busy || !v.ourTeamName.trim() || !!contactProblem(v)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="flex-1 rounded-xl text-base font-semibold disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
         <button onClick={onCancel} disabled={busy} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 52, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-base font-semibold">Cancel</button>
       </div>
       <button onClick={onMore} disabled={busy} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">Roster, logo, colours and home field</button>
@@ -11096,6 +11212,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   const { teams, error, leagues, sched, tours, patchTeam } = useCoachGames(uid, teamIds);
   const [tab, setTab] = useState(null); // null = the tab with the next game
   const [showAll, setShowAll] = useState({});
+  const [lineupOpen, setLineupOpen] = useState(null); // "teamId|gameId" whose lineup panel is open
   const [editing, setEditing] = useState(null); // id of the team whose info is open
   const [removing, setRemoving] = useState(null); // same id, once Remove / Leave is tapped
   const today = localToday();
@@ -11107,7 +11224,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   const tournamentTeams = list.flatMap((x) => x.tournaments.map((reg) => {
     const d = tours[reg.id] || {};
     const loading = d.t === undefined || !d.results || !d.entries || !d.names;
-    return { team: x, key: `${x.id}|${reg.id}`, tournament: d.t, name: (d.t && d.t.name) || reg.name, gone: d.t === null || tournamentOver(d.t, today), loading, noBracket: !!d.t && !stageList(d.t).length, rows: loading || !d.t ? [] : tournamentGameRows(d.t, d.results, d.entries, [d.names[x.id], x.name]) };
+    return { team: x, key: `${x.id}|${reg.id}`, tournament: d.t, name: (d.t && d.t.name) || reg.name, gone: d.t === null || tournamentOver(d.t, today), loading, noBracket: !!d.t && !stageList(d.t).length, rows: loading || !d.t ? [] : withOpponentIds(tournamentGameRows(d.t, d.results, d.entries, [d.names[x.id], x.name]), d.names) };
   })).filter((x) => !x.gone);
   const auto = firstTab({ leagueRows: leagueTeams.flatMap((x) => x.rows), tournamentRows: tournamentTeams.flatMap((x) => x.rows), leagueTeams: leagueTeams.length, tournamentTeams: tournamentTeams.length });
   const active = tab || auto;
@@ -11129,7 +11246,7 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
       onMore={() => onOpenTeam(team.id, true)}
       onRemove={() => setRemoving(team.id)}
       onSaved={(next) => {
-        patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone });
+        patchTeam(team.id, { name: next.ourTeamName, managerName: next.managerName, managerPhone: next.managerPhone, contactBy: next.contactBy, managerEmail: next.managerEmail });
         onTeamSaved(team.id, next);
         setEditing(null);
       }}
@@ -11186,6 +11303,11 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                       </div>
                       {teamButton(team)}
                     </div>
+                    {team.canEdit && !team.contactBy && mine.some((x) => x.rows.length > 0) && (
+                      <button disabled={locked} onClick={() => { setRemoving(null); setEditing(team.id); }} style={{ background: C.goldCard, border: `1px solid ${C.goldEdge}`, color: C.text, fontFamily: "Inter", minHeight: 48 }} className="w-full rounded-xl px-4 py-2 mt-2 text-left text-sm font-medium flex items-center justify-between gap-2 disabled:opacity-60">
+                        Add how other coaches can reach you<Chevron dir="right" />
+                      </button>
+                    )}
                     {mine.map((x) => {
                       const rows = showAll[x.key] ? x.rows : x.rows.slice(0, 4);
                       return (
@@ -11195,10 +11317,17 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                             : x.loading ? <div style={sub} className="text-sm">Loading games…</div>
                             : rows.length === 0 ? <div style={sub} className="text-sm">{x.noBracket ? "The bracket isn't out yet." : active === "league" ? "No upcoming games on the schedule." : "No game ready for this team right now."}</div> : null}
                           <div className="flex flex-col gap-2">
-                            {rows.map((g) => (
-                              <button key={g.id} data-testid="home-game" disabled={locked || g.sent} onClick={() => onPick({ teamId: team.id, leagueId: team.leagueId, tournament: x.tournament ? { id: x.tournament.id, name: x.name, level: x.tournament.level || null } : null, tourBracket: x.tournament ? { stages: stageList(x.tournament), results: tours[x.tournament.id].results } : null, game: g })}
-                                style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 64, border: `1px solid ${C.line}` }}
-                                className="w-full rounded-xl px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
+                            {rows.map((g) => {
+                              const game = { kind: g.kind, id: g.id, leagueId: team.leagueId, tournamentId: x.tournament ? x.tournament.id : null, opp: g.opp, oppTeamId: g.oppTeamId, date: g.date, time: g.time };
+                              const entry = team.lineupsSent[gameLineupKey(game)];
+                              const sent = g.kind === "league" ? { at: entry && lineupStatus(entry.lineup, g.myLineup) === "sent" ? entry.at : 0, lineup: g.myLineup } : entry;
+                              const status = lineupStatus(sent && sent.lineup, team.lineup);
+                              const openKey = `${team.id}|${g.id}`, open = lineupOpen === openKey;
+                              return (
+                              <div key={g.id} style={{ background: C.surfaceAlt, border: `1px solid ${open ? C.goldEdge : C.line}` }} className="rounded-xl">
+                              <button data-testid="home-game" disabled={locked || g.sent} onClick={() => onPick({ teamId: team.id, leagueId: team.leagueId, tournament: x.tournament ? { id: x.tournament.id, name: x.name, level: x.tournament.level || null } : null, tourBracket: x.tournament ? { stages: stageList(x.tournament), results: tours[x.tournament.id].results } : null, game: g })}
+                                style={{ color: C.text, fontFamily: "Inter", minHeight: 64 }}
+                                className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
                                 <span className="min-w-0">
                                   <span className="block text-base font-semibold">{g.isHome === false ? "@" : "vs"} {g.opp}</span>
                                   <span style={{ color: C.textMuted }} className="block text-sm">{[g.label, gameWhen(g.date, g.time, today), g.location].filter(Boolean).join(" · ")}</span>
@@ -11207,7 +11336,20 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
                                   {g.sent ? "Score sent" : busyPick === `${team.id}|${g.id}` ? "Opening…" : "Score"}
                                 </span>
                               </button>
-                            ))}
+                              {!g.sent && (
+                                <button aria-label={`Lineups and contact, ${g.opp}`} aria-expanded={open} onClick={() => setLineupOpen(open ? null : openKey)} style={{ color: C.text, fontFamily: "Inter", minHeight: 44, borderTop: `1px solid ${C.line}` }} className="w-full px-4 text-left text-sm flex items-center justify-between gap-3">
+                                  <span className="min-w-0"><span style={{ color: status === "sent" ? C.textMuted : C.gold }} className="font-semibold">{status === "sent" ? "Lineup sent" : status === "changed" ? "Lineup changed, send again" : "Send lineup"}</span>{g.kind === "league" && <span style={{ color: C.textMuted }}> · {g.oppLineup.length ? "theirs is in" : "theirs isn't in yet"}</span>}</span>
+                                  <ChevronDown size={20} style={{ color: C.textMuted, flexShrink: 0, transform: open ? "rotate(180deg)" : "none" }} />
+                                </button>
+                              )}
+                              {open && !g.sent && (
+                                <div className="px-4 pb-4"><OpenHere>
+                                  <GameLineupPanel team={team} game={game} sent={sent} theirs={g.oppLineup} onSent={(e) => patchTeam(team.id, { lineup: e.lineup, lineupsSent: { ...team.lineupsSent, [gameLineupKey(game)]: e } })} onSetLineup={() => onOpenTeam(team.id, true)} />
+                                </OpenHere></div>
+                              )}
+                              </div>
+                              );
+                            })}
                           </div>
                           {x.rows.length > 4 && (
                             <button onClick={() => setShowAll((m) => ({ ...m, [x.key]: !m[x.key] }))} style={{ color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline">
@@ -11848,6 +11990,8 @@ export default function App() {
   const [umpireName, setUmpireName] = useState("");
   const [managerName, setManagerName] = useState("");
   const [managerPhone, setManagerPhone] = useState("");
+  const [contactBy, setContactBy] = useState(""); // how other coaches reach the manager: text | call | email | none, "" = not picked
+  const [managerEmail, setManagerEmail] = useState("");
   const [oppManagerName, setOppManagerName] = useState("");
   const [benchManager, setBenchManager] = useState(""); // ours, per game (Dec 21)
   const [oppBenchManager, setOppBenchManager] = useState(""); // theirs, only from their lineup code
@@ -11954,9 +12098,12 @@ export default function App() {
   const mySubscriptionStatus = tournamentCoachPass || managerPassCovers ? "active" : teamPlanStatus;
   const [myPromoExpiresAt, setMyPromoExpiresAt] = useState(null);
   const [myCalendarToken, setMyCalendarToken] = useState(null);
-  const [lineupExchangeStatus, setLineupExchangeStatus] = useState("idle"); // idle | submitting | submitted | error
   const [oppLineupPullStatus, setOppLineupPullStatus] = useState("idle"); // idle | checking | found | not_found | error
   const [manualGameEntry, setManualGameEntry] = useState(false);
+  const [sentAtStart, setSentAtStart] = useState(null); // key of the game whose first-play send is done; saved with the game
+  const lastTheirs = React.useRef(null); // the last opposition lineup that came from them, to tell it from one edited by hand
+  const skipFirstTheirs = React.useRef(false);
+  const [pickCount, setPickCount] = useState(0); // opening a game again starts watching again
   const [linkedOppLook, setLinkedOppLook] = useState(null); // { logo, brand } from a lineup link, for a game with no league copy of them
   const [appliedScheduledGame, setAppliedScheduledGame] = useState(null); // { opp, isHome, date, time, location }
   const [myScheduleLinkId, setMyScheduleLinkId] = useState(null); // My Calendar entry this game was started from
@@ -12293,6 +12440,8 @@ export default function App() {
       setTeamLogo(data.logoDataUrl ? { name: "Team logo", url: data.logoDataUrl } : null);
       setTeamBrand(normalizeBrand(data.brand));
       setManagerPhone(data.managerPhone || "");
+      setContactBy(data.contactBy || "");
+      setManagerEmail(data.managerEmail || "");
       setMySubscriptionTier(data.subscriptionTier || "basic");
       setMySubscriptionStatus(data.subscriptionStatus || "inactive");
       setTeamManagerUid(data.managerUid || data.createdBy || null);
@@ -12341,12 +12490,12 @@ export default function App() {
     const t = setTimeout(() => {
       setDoc(
         doc(db, "teams", teamId),
-        { ourTeamName, managerName, managerPhone, roster, lineup, spares },
+        { ourTeamName, managerName, managerPhone, contactBy, managerEmail, roster, lineup, spares },
         { merge: true }
       ).catch((err) => console.error("Team save failed:", err));
     }, 600); // small debounce so rapid edits (typing, reordering) don't fire a write per keystroke
     return () => clearTimeout(t);
-  }, [teamId, teamDataLoaded, ourTeamName, managerName, managerPhone, roster, lineup, spares]);
+  }, [teamId, teamDataLoaded, ourTeamName, managerName, managerPhone, contactBy, managerEmail, roster, lineup, spares]);
   // A renamed team shows its new name in its league too (or on its waiting request).
   useEffect(() => {
     if (!teamId || !teamDataLoaded || myTeamRole !== "coach" || !(teamLeagueId || teamPendingLeagueId)) return;
@@ -12462,20 +12611,6 @@ export default function App() {
     setMySchedule((s) => s.filter((e) => e.id !== entryId));
   }
 
-  async function submitMyLineupToSchedule() {
-    if (!appliedScheduledGame?.gameId || !teamLeagueId) return;
-    setLineupExchangeStatus("submitting");
-    try {
-      const field = appliedScheduledGame.isHome ? "homeLineup" : "awayLineup";
-      const slim = lineup.map((p) => ({ name: p.name, number: p.number, pos: p.pos }));
-      await setDoc(doc(db, "leagues", teamLeagueId, "schedule", appliedScheduledGame.gameId), { [field]: slim }, { merge: true });
-      setLineupExchangeStatus("submitted");
-    } catch (err) {
-      console.error("Lineup submit failed:", err);
-      setLineupExchangeStatus("error");
-    }
-  }
-
   async function checkOpponentLineup() {
     if (!appliedScheduledGame?.gameId || !teamLeagueId) return;
     setOppLineupPullStatus("checking");
@@ -12492,7 +12627,9 @@ export default function App() {
         setOppLineupPullStatus("not_found");
         return;
       }
-      setOppLineup(theirLineup.map((p, i) => ({ id: `sched_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })));
+      setOppLineup(oppRows(theirLineup));
+      lastTheirs.current = lineupSig(theirLineup);
+      setLineupNotice(null);
       setOppLineupPullStatus("found");
       if (appliedScheduledGame.oppTeamId) {
         fetchOpponentLook(appliedScheduledGame.oppTeamId, teamLeagueId)
@@ -12545,9 +12682,11 @@ export default function App() {
   // Tournament games (Dec 16): once the coach picks the bracket game, the opponent's logo and colours come
   // from their own team (found through the tournament's filled slots). Until then, or if the opponent is
   // still a placeholder, they stay gold.
+  const [tourOppTeamId, setTourOppTeamId] = useState(null); // whose sent lineup to watch for (below)
   const tourBg = ratingTournament && ratingTournament.bracketGame;
   const tourOppName = tourBg ? (tourBg.ourSide === "second" ? tourBg.first : tourBg.second) : null;
   useEffect(() => {
+    setTourOppTeamId(null);
     if (appliedScheduledGame?.oppTeamId) return; // a league game already set them
     if (!ratingTournament?.id || !tourOppName) return;
     let cancelled = false;
@@ -12565,6 +12704,7 @@ export default function App() {
         }
         const snap = await getDoc(doc(db, "teams", hit.teamId));
         if (cancelled) return;
+        setTourOppTeamId(hit.teamId);
         const d = snap.exists() ? snap.data() : {};
         setOppTeamBrand(normalizeBrand(d.brand));
         if (d.managerName) setOppManagerName((cur) => cur || d.managerName);
@@ -12624,7 +12764,7 @@ export default function App() {
           openInning, gameEnded,
           opponentName, umpireName, oppManagerName, benchManager, oppBenchManager, gameDate, gameTime,
           locCity, locBallpark, locField,
-          appliedScheduledGame, manualGameEntry,
+          appliedScheduledGame, manualGameEntry, sentAtStart,
         };
         localStorage.setItem(`dgame_${teamId}`, JSON.stringify(snapshot));
       } catch (err) {
@@ -12639,7 +12779,7 @@ export default function App() {
     usRuns, themRuns, ourStats, theirStats, ourInningTrack, theirInningTrack,
     playLog, sprayData, history, paLedger, ratingGameKey, ratingTournament, openInning,
     opponentName, umpireName, oppManagerName, benchManager, oppBenchManager, gameDate, gameTime,
-    locCity, locBallpark, locField, appliedScheduledGame, manualGameEntry,
+    locCity, locBallpark, locField, appliedScheduledGame, manualGameEntry, sentAtStart,
   ]);
 
   // Once a game is confirmed ended, there's nothing left to resume — clear
@@ -12719,6 +12859,7 @@ export default function App() {
     setLocField(s.locField || "");
     setAppliedScheduledGame(s.appliedScheduledGame || null);
     setManualGameEntry(!!s.manualGameEntry);
+    setSentAtStart(s.sentAtStart || null);
     if (pendingPick) {
       // they picked a game, then chose to go back to the unfinished one instead
       setPendingPick(null);
@@ -12825,6 +12966,8 @@ export default function App() {
   function loadLineupHere(link) {
     closeLineupLink();
     setOppLineup(oppRows(link.lineup));
+    lastTheirs.current = lineupSig(link.lineup);
+    setLineupNotice(null);
     setOppSpares(oppRows(link.spares));
     if (!opponentName.trim()) setOpponentName(link.name);
     if (link.managerName) setOppManagerName(link.managerName);
@@ -12845,6 +12988,12 @@ export default function App() {
     // nothing from another matchup carries over
     const theirs = link ? link.lineup : (g && g.oppLineup) || [];
     setOppLineup(oppRows(theirs));
+    lastTheirs.current = lineupSig(theirs);
+    skipFirstTheirs.current = !!link && !!g && (g.kind === "league" || g.kind === "tournament");
+    handledTheirs.current = null;
+    setPickCount((n) => n + 1);
+    setIncoming(null);
+    setLineupNotice(null);
     setOppSpares(oppRows(link && link.spares));
     setOppManagerName(link ? link.managerName : "");
     setOppBenchManager(link ? link.benchManager : "");
@@ -12853,7 +13002,6 @@ export default function App() {
     setOppTeamLogo(null);
     setOppTeamBrand(null);
     setMyScheduleLinkId(null);
-    setLineupExchangeStatus("idle");
     setOppLineupPullStatus(theirs.length ? "found" : "idle");
     setTourBracket(bracket || null);
     setOpponentName(g ? g.opp : "");
@@ -12877,6 +13025,100 @@ export default function App() {
       setAppliedScheduledGame(g ? { gameId: g.id, opp: g.opp, oppTeamId: g.oppTeamId, isHome: g.isHome, date: g.date, time: g.time, location: g.location } : null);
     }
   }
+  // ---------- Lineups for the game on screen (Dec 26, lib/game-lineups.mjs) ----------
+  // Theirs loads by itself when it arrives; ours goes out at the first play if it hasn't been sent, or has changed.
+  const lineupGame = appliedScheduledGame?.gameId && teamLeagueId
+    ? { kind: "league", leagueId: teamLeagueId, id: appliedScheduledGame.gameId, oppTeamId: appliedScheduledGame.oppTeamId || null, opp: appliedScheduledGame.opp || opponentName, date: appliedScheduledGame.date, time: appliedScheduledGame.time }
+    : ratingTournament?.bracketGame?.key
+      ? { kind: "tournament", tournamentId: ratingTournament.id, id: ratingTournament.bracketGame.key, oppTeamId: tourOppTeamId, opp: opponentName, date: gameDate, time: gameTime }
+      : null;
+  const lineupKey = gameLineupKey(lineupGame);
+  const [incoming, setIncoming] = useState(null); // { key, sig, lineup, spares, bench } — the latest lineup they sent
+  const [mySentLineup, setMySentLineup] = useState([]); // league games: our side as it is on the schedule
+  const [lineupNotice, setLineupNotice] = useState(null); // { text, update? }
+  const startLineup = React.useRef(null); // the batting order at the first play, before any substitutions
+  const startSending = React.useRef(false);
+  const handledTheirs = React.useRef(null);
+  useEffect(() => {
+    setMySentLineup([]);
+    if (!authUser || !teamId || !lineupKey || gameEnded || (lineupGame.kind === "tournament" && !lineupGame.oppTeamId)) return undefined;
+    let cancelled = false, turn = 0;
+    const theirEntry = (d) => ((d && d.lineupsSent) || {})[lineupKey] || {};
+    const take = (theirs, entry) => { if (!cancelled) setIncoming({ key: lineupKey, sig: lineupSig(theirs), lineup: theirs || [], spares: entry.spares || [], bench: entry.bench || "" }); };
+    const fail = (err) => console.error("Watching for the opponent's lineup failed:", err);
+    const stop = lineupGame.kind === "league"
+      ? onSnapshot(doc(db, "leagues", lineupGame.leagueId, "schedule", lineupGame.id), async (snap) => {
+          if (cancelled || !snap.exists()) return;
+          const g = snap.data(), home = g.homeTeamId === teamId, mine = ++turn;
+          setMySentLineup((home ? g.homeLineup : g.awayLineup) || []);
+          const theirs = (home ? g.awayLineup : g.homeLineup) || [];
+          let entry = {};
+          if (theirs.length && lineupGame.oppTeamId) {
+            // the schedule holds only the batting order; the spares and bench manager are on their team
+            entry = await getDoc(doc(db, "teams", lineupGame.oppTeamId)).then((t) => theirEntry(t.data())).catch(() => ({}));
+            if (lineupSig(entry.lineup) !== lineupSig(theirs)) entry = {};
+          }
+          if (mine === turn) take(theirs, entry);
+        }, fail)
+      : onSnapshot(doc(db, "teams", lineupGame.oppTeamId), (snap) => take(theirEntry(snap.data()).lineup, theirEntry(snap.data())), fail);
+    return () => { cancelled = true; stop(); };
+  }, [authUser && authUser.uid, teamId, lineupKey, lineupGame && lineupGame.oppTeamId, gameEnded, pickCount]);
+  function loadIncoming(x) {
+    const rows = oppRows(x.lineup);
+    setOppLineup(rows);
+    if (x.spares.length) setOppSpares(oppRows(x.spares));
+    if (x.bench) setOppBenchManager(x.bench);
+    // keep the batter who's up, wherever they are in the new order
+    const at = rows.findIndex((p) => String(p.number) === theirCurrentBatter);
+    if (Object.keys(theirStats).length > 0 && at >= 0) setOppBatterIdx(at);
+    lastTheirs.current = x.sig;
+    setOppLineupPullStatus("found");
+  }
+  useEffect(() => {
+    if (!incoming || incoming.key !== lineupKey) return;
+    const id = `${incoming.key}|${incoming.sig}`;
+    if (skipFirstTheirs.current) {
+      // this game was opened from their lineup link, which is newer than what they sent for the game before
+      skipFirstTheirs.current = false;
+      handledTheirs.current = id;
+      return;
+    }
+    if (handledTheirs.current === id || incoming.sig === NO_LINEUP) return;
+    handledTheirs.current = id;
+    const have = lineupSig(oppLineup);
+    const blank = have === NO_LINEUP || have === lineupSig(initialOppLineup); // empty, or the sample the app starts with
+    const batted = Object.keys(theirStats).length > 0;
+    if (have === incoming.sig) {
+      if (!oppSpares.length && incoming.spares.length) setOppSpares(oppRows(incoming.spares));
+      if (!oppBenchManager && incoming.bench) setOppBenchManager(incoming.bench);
+      lastTheirs.current = incoming.sig;
+    } else if (!batted && (blank || have === lastTheirs.current)) {
+      loadIncoming(incoming);
+      setLineupNotice({ text: `${lineupGame.opp || "The other team"} sent their lineup. It's loaded.` });
+    } else {
+      setLineupNotice({ text: `${lineupGame.opp || "The other team"} sent ${blank ? "their lineup" : "a different lineup"}.`, update: incoming });
+    }
+  }, [incoming, lineupKey]);
+  useEffect(() => {
+    if (!lineupNotice || lineupNotice.update) return undefined;
+    const timer = setTimeout(() => setLineupNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [lineupNotice]);
+  // First play: send ours. A failed send (no signal) is tried again at the next play, still with the starting order.
+  useEffect(() => {
+    if (!lineupKey || playLog.length === 0 || gameEnded || resumePrompt || myTeamRole !== "coach" || sentAtStart === lineupKey || startSending.current) return;
+    if (!startLineup.current || startLineup.current.key !== lineupKey) startLineup.current = { key: lineupKey, lineup, spares, bench: benchManager || "" };
+    const { key, ...what } = startLineup.current;
+    if (!what.lineup.length) return;
+    startSending.current = true;
+    sendGameLineup({ db, doc, getDoc, setDoc }, { teamId, game: lineupGame, ...what, onlyIfNeeded: true, today: localToday() })
+      .then((res) => {
+        setSentAtStart(key);
+        if (res.status === "sent") setLineupNotice((n) => (n && n.update ? n : { text: `Your lineup was sent to ${lineupGame.opp || "the other team"}.` }));
+      })
+      .catch((err) => console.error("Sending the lineup at the start of the game failed; trying again at the next play:", err))
+      .finally(() => { startSending.current = false; });
+  }, [playLog.length, lineupKey, gameEnded, resumePrompt, myTeamRole, sentAtStart]);
   const leagueName = locBallpark; // the ball park IS the league in this system — no need to track separately
   const [exportCode, setExportCode] = useState(null);
   const [publishError, setPublishError] = useState(null);
@@ -14220,10 +14462,23 @@ export default function App() {
             setOurTeamName(info.ourTeamName);
             setManagerName(info.managerName);
             setManagerPhone(info.managerPhone);
+            setContactBy(info.contactBy);
+            setManagerEmail(info.managerEmail);
           }}
           onJoinTournament={() => { setTournamentEntryMode("join"); setShowTournamentMode(true); setShowSplash(false); }}
           onClose={() => setShowSplash(true)}
         />
+      )}
+      {lineupNotice && !showSplash && (
+        <div role="status" data-testid="lineup-notice" style={{ background: C.card, border: `1px solid ${C.goldEdge}`, color: C.text, fontFamily: "Inter", boxShadow: "0 8px 24px rgba(0,0,0,.45)" }} className="fixed top-2 left-2 right-2 max-w-md mx-auto z-[80] rounded-2xl px-4 py-3 no-print">
+          <div className="text-base font-medium">{lineupNotice.text}</div>
+          {lineupNotice.update && (
+            <div className="flex gap-2 mt-2">
+              <button onClick={() => { loadIncoming(lineupNotice.update); setLineupNotice(null); }} style={{ background: C.gold, color: INK_ON_GOLD, minHeight: 44 }} className="flex-1 rounded-xl text-sm font-semibold">Load it</button>
+              <button onClick={() => setLineupNotice(null)} style={{ background: C.surfaceAlt, color: C.text, minHeight: 44, border: `1px solid ${C.line}` }} className="flex-1 rounded-xl text-sm font-semibold">Keep what I have</button>
+            </div>
+          )}
+        </div>
       )}
       {lineupFrom && authUser && !authUser.isAnonymous && !showSplash && !needsTeamSetup && !showAddTeam && !pendingPick && teamDataLoaded && (
         <LineupFromLink
@@ -14403,7 +14658,8 @@ export default function App() {
               managerName={managerName}
               onManagerNameChange={setManagerName}
               managerPhone={managerPhone}
-              onManagerPhoneChange={setManagerPhone}
+              contact={{ contactBy, managerPhone, managerEmail }}
+              onContactChange={(p) => { if ("managerPhone" in p) setManagerPhone(p.managerPhone); if ("contactBy" in p) setContactBy(p.contactBy); if ("managerEmail" in p) setManagerEmail(p.managerEmail); }}
               canEditTeamInfo={isTeamManager}
               oppManagerName={oppManagerName}
               onOppManagerNameChange={setOppManagerName}
@@ -14591,23 +14847,13 @@ export default function App() {
                           {appliedScheduledGame.location ? ` · ${appliedScheduledGame.location}` : ""}
                         </div>
                       </div>
-                      <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-                        Both coaches can submit their batting order here before first pitch — no more copying it off
-                        a paper scoresheet by hand.
-                      </div>
+                      {lineupGame && lineupGame.kind === "league" && (
+                        <div className="mb-3">
+                          <GameLineupPanel team={{ id: teamId, name: ourTeamName, lineup }} game={lineupGame} sent={{ lineup: mySentLineup }} theirs={incoming && incoming.key === lineupKey ? incoming.lineup : []} now={{ lineup, spares, bench: benchManager }}
+                            onSent={() => {}} onSetLineup={() => { setShowTeamHub(false); setLineupTab("us"); setShowLineup(true); }} />
+                        </div>
+                      )}
                       <div className="flex gap-2 mb-2">
-                        <button
-                          onClick={submitMyLineupToSchedule}
-                          disabled={lineupExchangeStatus === "submitting" || lineup.length === 0}
-                          style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
-                          className="flex-1 rounded-xl py-4 text-base font-semibold disabled:opacity-50"
-                        >
-                          {lineupExchangeStatus === "submitting"
-                            ? "Submitting…"
-                            : lineupExchangeStatus === "submitted"
-                            ? "Lineup submitted ✓"
-                            : "Submit my lineup"}
-                        </button>
                         <button
                           onClick={checkOpponentLineup}
                           disabled={oppLineupPullStatus === "checking"}
@@ -14627,7 +14873,7 @@ export default function App() {
                           Opponent hasn't submitted their lineup yet — try again closer to game time.
                         </div>
                       )}
-                      {(lineupExchangeStatus === "error" || oppLineupPullStatus === "error") && (
+                      {oppLineupPullStatus === "error" && (
                         <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">
                           Something went wrong — try again.
                         </div>
@@ -14635,7 +14881,6 @@ export default function App() {
                       <button
                         onClick={() => {
                           setAppliedScheduledGame(null);
-                          setLineupExchangeStatus("idle");
                           setOppLineupPullStatus("idle");
                         }}
                         style={{ color: C.gold, fontFamily: "Inter" }}

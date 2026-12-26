@@ -25,7 +25,7 @@ for (const t of tests.sort()) {
     fs.rmSync(path.join(path.dirname(t), "admin.test-bundle.mjs"), { force: true });
   }
 }
-for (const flow of ["league-invite-flow", "coach-home-flow", "lineup-picker-flow", "lineup-link-flow"]) {
+for (const flow of ["league-invite-flow", "coach-home-flow", "lineup-picker-flow", "lineup-link-flow", "game-lineup-flow"]) {
   try {
     console.log(execFileSync(process.execPath, [`test/${flow}.cjs`], { encoding: "utf8" }).trim());
   } catch (e) {

@@ -35,11 +35,13 @@ function allowed(path, had) {
   if (sub === "managers" && !had) return id === u.uid && `leagues/${lg}/invites/${u.email}` in DB;
   if (sub === "teams" && !had) return DB[`teams/${id}/members/${u.uid}`]?.role === "coach" && DB[`leagues/${lg}/teamRequests/${id}`]?.status === "approved";
   if (sub === "teamRequests" && had) return mgr;
-  if (sub === "schedule") return mgr;
   if (sub === "teamRequests" && !had) return DB[`teams/${id}/members/${u.uid}`]?.role === "coach";
   return true;
 }
-export const setDoc = async (r, v, o) => { const had = r.path in DB; if (!allowed(r.path, had)) deny(); DB[r.path] = o && o.merge && had ? { ...DB[r.path], ...v } : { ...v }; };
+// a coach may write only their own side's lineup on a scheduled game
+const ownSide = (path, v) => { const [, lg, sub] = path.split("/"), u = W.__USER, g = DB[path]; if (!path.startsWith("leagues/") || sub !== "schedule" || `leagues/${lg}/managers/${u.uid}` in DB) return true;
+  return !!g && Object.keys(v).every((k) => (k === "homeLineup" || k === "awayLineup") && DB[`teams/${g[k === "homeLineup" ? "homeTeamId" : "awayTeamId"]}/members/${u.uid}`]?.role === "coach"); };
+export const setDoc = async (r, v, o) => { const had = r.path in DB; if (W.__OFFLINE) throw new Error("offline"); if (!allowed(r.path, had) || !ownSide(r.path, v)) deny(); DB[r.path] = o && (o.merge || o.mergeFields) && had ? { ...DB[r.path], ...v } : { ...v }; };
 export const addDoc = async (c, v) => { const r = doc(c); await setDoc(r, v); return r; };
 export const deleteDoc = async (r) => { delete DB[r.path]; };
 export const serverTimestamp = () => ({ seconds: 1 });

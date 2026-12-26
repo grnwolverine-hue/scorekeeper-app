@@ -33,7 +33,7 @@ export function leagueGameRows(schedule, teamId, today) {
       return {
         id: g.id, kind: "league", isHome, opp: (isHome ? g.awayTeamName : g.homeTeamName) || "TBD", oppTeamId: (isHome ? g.awayTeamId : g.homeTeamId) || null,
         date: g.date || "", time: g.time || "", location: g.location || "", locCity: g.locCity || "", locBallpark: g.locBallpark || "", locField: g.locField || "",
-        oppLineup: (isHome ? g.awayLineup : g.homeLineup) || [],
+        oppLineup: (isHome ? g.awayLineup : g.homeLineup) || [], myLineup: (isHome ? g.homeLineup : g.awayLineup) || [],
         sent: !!(isHome ? g.homeSubmission : g.awaySubmission) || !!(g.result && ["verified", "settled"].includes(g.result.status)),
       };
     })
