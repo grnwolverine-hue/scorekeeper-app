@@ -23,9 +23,10 @@ import {
 } from "lucide-react";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { localToday } from "./lib/coach-home.mjs";
+import { sharePage } from "./lib/share-site.mjs";
 import { glyphsForGame } from "./lib/mini-diamond.mjs";
 import { skinTileUrl as bpSkinTileUrl, SKINS_ON as BP_SKINS_ON, SKINS_ON as SKIN_SHOP_ON, setSkinOwnership, ownsSkin as bpOwnsSkin } from "./lib/look.mjs";
-import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, cardLink, normalizeShow } from "./lib/shared-card.mjs";
+import { openOutsideUrl, inAppBrowser, SHARED_CARDS, SHARED_CARD_OWNERS, MAX_PHOTO_CHARS, PERSONAL_FIELDS, buildSharedCard, newCardId, isCardId, normalizeShow } from "./lib/shared-card.mjs";
 import { resolveTheme as bpResolveTheme, themeVarStyle as bpThemeVarStyle, STATUS_COLOURS as BP_STATUS } from "./lib/theme.mjs";
 import { brandThemeOverrides as bpBrandThemeOverrides, normalizeBrand as bpNormalizeBrand, brandWithColour as bpBrandWithColour, brandResetPrimary as bpBrandResetPrimary, brandClearSecondary as bpBrandClearSecondary } from "./lib/brand.mjs";
 import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, MiniDiamonds, useLook, PAGE_BG, useBrand, C, getThemeHex, BOARD_ACCENT, INK_ON_GOLD, SCREEN_CARD, CARD_BG, ScrimmageRoot, FieldBackground, BOARD_VB, OUTCOME_MAP } from "./scrimmage-shared.jsx";
@@ -4819,7 +4820,7 @@ export function PlayerCard({ player, setPlayer, cardSide, setCardSide, games, se
       batch.set(doc(db, SHARED_CARDS, id), { ...data, updatedAt: serverTimestamp() });
       await batch.commit();
       setPlayer((p) => ({ ...p, sharedCardId: id, sharedCard: true }));
-      const url = cardLink(id);
+      const url = `${sharePage("basepath.html")}?card=${id}`;
       if (navigator.share) {
         try {
           await navigator.share({ title: "My Diamond HQ player card", text: "Tap the card to flip it.", url });

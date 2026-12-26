@@ -34,6 +34,7 @@ import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, b
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
 import { benchOptions, readLineupPayload } from "./lib/bench-manager.mjs";
 import { sendGameLineup, gameLineupKey, gameLineupText, lineupSig, NO_LINEUP, lineupStatus, contactOf, contactProblem, smsHref, withOpponentIds, CONTACT_WAYS, contactLabel, messengerId, messengerHref } from "./lib/game-lineups.mjs";
+import { sharePage } from "./lib/share-site.mjs";
 import { lineupLink, lineupShareText, lineupIdFrom, savePendingLineup, clearPendingLineup, readPendingLineup, linkedLineup, leagueMatches, tournamentMatches } from "./lib/lineup-link.mjs";
 import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
@@ -127,7 +128,7 @@ const DA_UI = DAG.makeGameViews(() => ({ Card, Eyebrow, C, TitleBar: ScreenHeade
 const DA_InvitePanel = DAG.makeInvitePanel(() => ({
   useState, useEffect, C: { ...C, ink: INK_ON_GOLD }, J: __J,
   fb: { db, doc, getDoc, setDoc, deleteDoc, serverTimestamp },
-  basepathUrl: () => new URL("basepath.html", location.href).href,
+  basepathUrl: () => sharePage("basepath.html"),
 }));
 // Open inning (Dec 21 restyle): small, quiet, centred between Substitute and Undo; pressed about once a game.
 // Only selectable at the top of an inning, so it greys out (with a tooltip) the rest of the time.
@@ -2135,7 +2136,7 @@ function LineupManager({
   const [lineupLoadError, setLineupLoadError] = useState(null);
 
   const sendText = lineupShareText(ourTeamName);
-  const sendLink = teamId ? lineupLink(window.location.origin + window.location.pathname, teamId) : "";
+  const sendLink = teamId ? lineupLink(sharePage(), teamId) : "";
   // One tap opens the phone's share menu; the other ways to send stay open underneath.
   async function sendLineup() {
     if (shareLineupOpen) { setShareLineupOpen(false); return; }
@@ -2729,7 +2730,7 @@ function LineupManager({
                             Only {p.name}'s account can use this code.{" "}
                             <button
                               onClick={async () => {
-                                const link = `${new URL("basepath.html", location.href).href}?teamcode=${encodeURIComponent(generatedInviteCode)}&team=${encodeURIComponent(ourTeamName || "")}`;
+                                const link = `${sharePage("basepath.html")}?teamcode=${encodeURIComponent(generatedInviteCode)}&team=${encodeURIComponent(ourTeamName || "")}`;
                                 const text = `Hi ${p.name || ""}, tap this to join ${ourTeamName || "our team"} on Basepath:`;
                                 try {
                                   if (navigator.share) return await navigator.share(shareData(`Join ${ourTeamName || "our team"}`, text, link));
@@ -7864,7 +7865,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               </select>
               <InviteShareButtons
                 key={inviteDivisionId}
-                link={coachInviteLink(window.location.origin + window.location.pathname, leagueId, inviteDivisionId)}
+                link={coachInviteLink(sharePage(), leagueId, inviteDivisionId)}
                 text={coachInviteText(league.name, divisions.find((d) => d.id === inviteDivisionId)?.name)}
                 subject={`Join ${league.name || "our league"}`}
               />
@@ -7932,7 +7933,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               </div>
               <InviteShareButtons
                 key={invitedEmail}
-                link={managerInviteLink(window.location.origin + window.location.pathname, leagueId)}
+                link={managerInviteLink(sharePage(), leagueId)}
                 text={managerInviteText(league.name, invitedEmail)}
                 subject={`Help manage ${league.name || "our league"}`}
                 to={invitedEmail}
@@ -8404,7 +8405,7 @@ function decodeTournamentCode(raw) {
 // email, text or Messenger. Opening it goes to the sign-in screen, then straight to joining.
 const PENDING_JOIN_KEY = "dhqPendingTournamentCode";
 function tournamentInviteLink(tournamentId, index) {
-  return `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(tournamentCode(tournamentId, index))}`;
+  return `${sharePage()}?join=${encodeURIComponent(tournamentCode(tournamentId, index))}`;
 }
 function readPendingJoin() {
   try {
@@ -11087,7 +11088,7 @@ function GameLineupPanel({ team, game, sent, theirs, now = null, onSent, onSetLi
   const status = lineupStatus(sent && sent.lineup, current);
   const contact = contactOf(opp);
   const who = (opp && opp.managerName) || `the ${game.opp} manager`;
-  const link = lineupLink(window.location.origin + window.location.pathname, team.id);
+  const link = lineupLink(sharePage(), team.id);
   const text = gameLineupText(team.name, game.opp, gameWhen(game.date, game.time, localToday()));
   const batters = (l) => `${l.length} batter${l.length === 1 ? "" : "s"}`;
   const their = theirs && theirs.length ? theirs : (opp && opp.lineupsSent && opp.lineupsSent[key] && opp.lineupsSent[key].lineup) || [];

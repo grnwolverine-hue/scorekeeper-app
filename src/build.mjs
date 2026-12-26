@@ -11,12 +11,16 @@ const outDir = process.argv[2] || "dist";
 const variant = process.argv[3] || "live";
 if (!["live","staging"].includes(variant)) throw new Error("variant must be live or staging");
 fs.mkdirSync(outDir, { recursive: true });
+// Staging says so on every screen (Dec 26): it looks exactly like live otherwise. Taps go through it; never printed.
+const STAGING_TAG = `<style>#dhq-staging{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;background:#E8590C;color:#fff;font:700 10px/14px system-ui,sans-serif;letter-spacing:.14em;padding:0 10px;border-radius:0 0 6px 6px}@media print{#dhq-staging{display:none}}</style>
+<div id="dhq-staging">STAGING</div>
+`;
 for (const [name, h] of Object.entries(heads)) {
   const r = await build({
     entryPoints: [`entry-${name}.jsx`], bundle: true, minify: true, write: false, format: "iife",
     jsx: "automatic", loader: { ".js": "jsx", ".jsx": "jsx" },
     // __SKINS__ (Dec 20): skins are a free preview on staging only. Live hides them until checkout and ownership exist.
-    define: { "process.env.NODE_ENV": '"production"', __SKINS__: "true" /* skins live on Jamie's go, Dec 24 (was staging only) */ }, legalComments: "inline", logLevel: "warning",
+    define: { "process.env.NODE_ENV": '"production"', __STAGING__: String(variant === "staging"), __SKINS__: "true" /* skins live on Jamie's go, Dec 24 (was staging only) */ }, legalComments: "inline", logLevel: "warning",
   });
   const js = r.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
   const html = `<!doctype html>
@@ -41,7 +45,7 @@ ${name==="gift"?'<meta name="robots" content="noindex, nofollow" />\n':""}
 </style>
 </head>
 <body>
-<div id="root"></div>
+${variant==="staging"?STAGING_TAG:""}<div id="root"></div>
 <script>
 ${js}
 </script>
