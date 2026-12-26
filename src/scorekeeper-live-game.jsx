@@ -32,7 +32,8 @@ import { getMessaging, getToken, onMessage, isSupported } from "firebase/messagi
 import * as XLSX from "xlsx";
 import { brandPlansForTeam, brandFeatureOpen, normalizeBrand, UNIFORM_COLOURS, brandWithColour, brandResetPrimary, brandClearSecondary, inkFor, sideLook, brandThemeOverrides } from "./lib/brand.mjs";
 import { pullOffset, pullReady, pullLabel } from "./lib/pull-refresh.mjs";
-import { benchOptions, lineupPayload, readLineupPayload } from "./lib/bench-manager.mjs";
+import { benchOptions, readLineupPayload } from "./lib/bench-manager.mjs";
+import { lineupLink, lineupShareText, lineupIdFrom, savePendingLineup, clearPendingLineup, readPendingLineup, linkedLineup, leagueMatches, tournamentMatches } from "./lib/lineup-link.mjs";
 import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
@@ -2013,14 +2014,7 @@ function formatLineupText(teamName, lineup, benchManager) {
   return `${teamName || "Our"} lineup${benchManager ? `\nBench manager: ${benchManager}` : ""}\n${lines.join("\n")}`;
 }
 
-function encodeLineupCode(lineup, benchManager) {
-  try {
-    const slim = lineupPayload(lineup, benchManager); // bare array when no bench manager, so older apps still read it
-    return "LINEUP::" + btoa(unescape(encodeURIComponent(JSON.stringify(slim))));
-  } catch (e) {
-    return null;
-  }
-}
+// Lineup codes are no longer made here (a link replaced them, Dec 26), but codes from the older app still load.
 function decodeLineupCode(raw) {
   const trimmed = raw.trim();
   if (!trimmed.startsWith("LINEUP::")) {
@@ -2101,6 +2095,8 @@ function LineupManager({
   oppLogoNode,
   leagueNode,
   onLoadLineup,
+  onLoadLineupLink, // a pasted "Send my lineup" link: gets the sending team's id
+  onSendLineup, // tells the app a link is going out (saves who runs the bench)
   benchManager = "",
   onBenchManagerChange,
   benchChoices = [],
@@ -2133,9 +2129,23 @@ function LineupManager({
   );
   const [shareLineupOpen, setShareLineupOpen] = useState(false);
   const [shareLineupCopied, setShareLineupCopied] = useState(false);
-  const [generatedLineupCode, setGeneratedLineupCode] = useState(null);
   const [lineupLoadInput, setLineupLoadInput] = useState("");
   const [lineupLoadError, setLineupLoadError] = useState(null);
+
+  const sendText = lineupShareText(ourTeamName);
+  const sendLink = teamId ? lineupLink(window.location.origin + window.location.pathname, teamId) : "";
+  // One tap opens the phone's share menu; the other ways to send stay open underneath.
+  async function sendLineup() {
+    if (shareLineupOpen) { setShareLineupOpen(false); return; }
+    if (onSendLineup) onSendLineup();
+    setShareLineupOpen(true);
+    if (typeof navigator.share !== "function") return;
+    try {
+      await navigator.share(shareData(`${ourTeamName || "Our"} lineup`, sendText, sendLink));
+    } catch (e) {
+      // closed or not allowed: the buttons underneath still work
+    }
+  }
 
   async function shareLineup() {
     const text = formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager);
@@ -2235,8 +2245,8 @@ function LineupManager({
         </div>
       )}
 
-      {/* Bench manager (Jamie, Dec 21): picked from your own coaches; sent with the lineup code and share text.
-          The other team's comes in with their lineup code and is read-only here. */}
+      {/* Bench manager (Jamie, Dec 21): picked from your own coaches; sent with the lineup link and share text.
+          The other team's comes in with their lineup and is read-only here. */}
       {roster ? (
         <div>
           <Eyebrow>Bench manager</Eyebrow>
@@ -2258,17 +2268,17 @@ function LineupManager({
             </div>
           )}
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
-            Goes out with your lineup code and lineup text.
+            Goes out with your lineup.
           </div>
         </div>
       ) : (
         <div>
           <Eyebrow>Their bench manager</Eyebrow>
           <div style={{ ...SCREEN_CARD, color: oppBenchManager ? C.text : C.textMuted, fontFamily: "Inter", minHeight: 48, borderRadius: 12 }} className="w-full px-3.5 flex items-center text-base">
-            {oppBenchManager || "Comes with their lineup code"}
+            {oppBenchManager || "Comes with their lineup"}
           </div>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
-            Only their coaches can set this. Load their lineup code to fill it in.
+            Only their coaches can set this. It fills in when you load their lineup.
           </div>
         </div>
       )}
@@ -2276,105 +2286,97 @@ function LineupManager({
       <div>
         <div className="flex items-center justify-between">
           <Eyebrow>Batting order — {lineup.length}/{MAX_LINEUP}</Eyebrow>
-          <button onClick={() => setShareLineupOpen((v) => !v)} style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs underline">
-            {shareLineupOpen ? "Hide" : "Lineup share code"}
-          </button>
+          {roster ? (
+            <button onClick={sendLineup} disabled={lineup.length === 0 || !teamId} aria-expanded={shareLineupOpen}
+              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-4 text-sm font-semibold mb-2 shrink-0 disabled:opacity-50">
+              Send my lineup
+            </button>
+          ) : (
+            <button onClick={() => setShareLineupOpen((v) => !v)} aria-expanded={shareLineupOpen}
+              style={{ ...SCREEN_CARD, color: C.gold, fontFamily: "Inter", minHeight: 44 }} className="rounded-xl px-4 text-sm font-semibold mb-2 shrink-0">
+              Load their lineup
+            </button>
+          )}
         </div>
         {shareLineupOpen && (
-          <div style={{ background: C.surfaceAlt, border: `1px solid ${C.line}` }} className="rounded-xl p-3 mb-3 flex flex-col gap-2">
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px]">
-              Send this lineup to the opposing coach for their scoresheet, or paste a code they sent you to load it
-              here instead of typing it in by hand.
-            </div>
-            {lineup.length > 0 && (
-              <button
-                onClick={shareLineup}
-                style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-                className="w-full rounded-lg py-2 text-xs font-medium"
-              >
-                Share as text
-              </button>
-            )}
-            {lineup.length > 0 && (
-              <button
-                onClick={() => setGeneratedLineupCode(encodeLineupCode(lineup, roster ? benchManager : ""))}
-                style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-                className="w-full rounded-lg py-2 text-xs font-medium"
-              >
-                Get lineup code
-              </button>
-            )}
-            {shareLineupOpen && (
-              <textarea
-                readOnly
-                value={formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager)}
-                onFocus={(e) => e.target.select()}
-                style={{ background: C.bg, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
-                className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
-                rows={Math.min(lineup.length + 1, 8)}
-              />
-            )}
-            <button
-              onClick={copyLineupText}
-              style={{ color: C.chalkDim, fontFamily: "Inter" }}
-              className="text-xs -mt-1"
-            >
-              {shareLineupCopied ? "Copied!" : "Copy text above"}
-            </button>
-            {generatedLineupCode && (
+          <div data-testid="lineup-send" style={{ background: C.surfaceAlt, border: `1px solid ${C.line}` }} className="rounded-xl p-3 mb-3 flex flex-col gap-2">
+            {roster ? (
               <>
-                <div style={{ color: C.gold, fontFamily: "Inter", letterSpacing: "0.08em" }} className="text-[9px] font-semibold uppercase">
-                  Lineup code
+                <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">
+                  Send this link to the other coach. It opens your team name, manager and batting order in their app, ready to load. It always shows your latest lineup.
+                </div>
+                <InviteShareButtons link={sendLink} text={sendText} subject={`${ourTeamName || "Our"} lineup`} />
+              </>
+            ) : (
+              <>
+                <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">
+                  Tap the link the other coach sent you, or paste it here. Lineup codes work too.
+                </div>
+                <textarea
+                  aria-label="Lineup link or code"
+                  value={lineupLoadInput}
+                  onChange={(e) => {
+                    setLineupLoadInput(e.target.value);
+                    setLineupLoadError(null);
+                  }}
+                  placeholder="Paste a lineup link or code"
+                  style={{ background: C.bg, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
+                  className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
+                  rows={2}
+                />
+                <button
+                  onClick={() => {
+                    const fromLink = lineupIdFrom(lineupLoadInput);
+                    const result = fromLink ? {} : decodeLineupCode(lineupLoadInput);
+                    if (fromLink) onLoadLineupLink(fromLink);
+                    else if (result.data) onLoadLineup(result.data, result.benchManager || "");
+                    if (result.error) return setLineupLoadError(result.error);
+                    setLineupLoadInput("");
+                    setLineupLoadError(null);
+                    setShareLineupOpen(false);
+                  }}
+                  disabled={!lineupLoadInput.trim()}
+                  style={{
+                    background: lineupLoadInput.trim() ? C.gold : C.surfaceAlt,
+                    color: lineupLoadInput.trim() ? INK_ON_GOLD : C.chalkDim,
+                    fontFamily: "Inter",
+                    minHeight: 48,
+                  }}
+                  className="w-full rounded-xl text-sm font-semibold disabled:opacity-50"
+                >
+                  Load
+                </button>
+                {lineupLoadError && (
+                  <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm">
+                    {lineupLoadError}
+                  </div>
+                )}
+              </>
+            )}
+            {lineup.length > 0 && (
+              <div style={{ borderTop: `1px solid ${C.line}` }} className="pt-3 mt-1 flex flex-col gap-2">
+                <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm">
+                  {roster ? "Other coach not on Diamond HQ? Send it as plain text." : "This batting order as plain text."}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={shareLineup} style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }} className="flex-1 rounded-xl text-sm font-semibold">
+                    Share as text
+                  </button>
+                  <button onClick={copyLineupText} style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}`, minHeight: 48 }} className="flex-1 rounded-xl text-sm font-semibold">
+                    {shareLineupCopied ? "Copied!" : "Copy text"}
+                  </button>
                 </div>
                 <textarea
                   readOnly
-                  value={generatedLineupCode}
+                  aria-label="Lineup as text"
+                  value={formatLineupText(roster ? ourTeamName : opponentName, lineup, roster ? benchManager : oppBenchManager)}
                   onFocus={(e) => e.target.select()}
-                  style={{ background: C.bg, color: C.gold, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
+                  style={{ background: C.bg, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
                   className="w-full rounded-xl px-3.5 py-3 text-base outline-none"
-                  rows={2}
+                  rows={Math.min(lineup.length + 1, 8)}
                 />
-              </>
+              </div>
             )}
-            <div style={{ borderTop: `1px solid ${C.line}` }} className="pt-2 mt-1 flex flex-col gap-2">
-              <textarea
-                value={lineupLoadInput}
-                onChange={(e) => {
-                  setLineupLoadInput(e.target.value);
-                  setLineupLoadError(null);
-                }}
-                placeholder="Paste a lineup code here to load it"
-                style={{ background: C.bg, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
-                className="w-full rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
-                rows={2}
-              />
-              <button
-                onClick={() => {
-                  const result = decodeLineupCode(lineupLoadInput);
-                  if (result.data) {
-                    onLoadLineup(result.data, result.benchManager || "");
-                    setLineupLoadInput("");
-                    setLineupLoadError(null);
-                  } else {
-                    setLineupLoadError(result.error);
-                  }
-                }}
-                disabled={!lineupLoadInput.trim()}
-                style={{
-                  background: lineupLoadInput.trim() ? C.gold : C.surfaceAlt,
-                  color: lineupLoadInput.trim() ? INK_ON_GOLD : C.chalkDim,
-                  fontFamily: "Inter",
-                }}
-                className="w-full rounded-lg py-2 text-xs font-semibold disabled:opacity-50"
-              >
-                Load this lineup here
-              </button>
-              {lineupLoadError && (
-                <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-[11px]">
-                  {lineupLoadError}
-                </div>
-              )}
-            </div>
           </div>
         )}
         <Card style={{ padding: 0 }}>
@@ -2908,7 +2910,7 @@ function LineupManager({
               <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
                 Your roster now saves automatically to your account. This code is your whole player pool — for a
                 manual backup, or moving your team to a new device. To send your batting order to an opposing
-                coach, use "Lineup share code" up by Batting order instead.
+                coach, use "Send my lineup" up by Batting order instead.
               </div>
               <button
                 onClick={() => {
@@ -11230,6 +11232,146 @@ function CoachHome({ uid, teamIds, saving, busyPick, pickError, onPick, onOpenTe
   );
 }
 
+// Another coach's "Send my lineup" link was opened (lib/lineup-link.mjs): show their team, then pick the game it's for.
+function LineupFromLink({ uid, teamIds, linkTeamId, current, saving, onUse, onUseHere, onClose }) {
+  const [got, setGot] = useState(null); // null = loading | { error } | { link, mine, matches }
+  const [again, setAgain] = useState(0);
+  const ids = teamIds.join(",");
+  useEffect(() => {
+    let cancelled = false;
+    setGot(null);
+    (async () => {
+      const today = localToday();
+      const snap = await getDoc(doc(db, "teams", linkTeamId));
+      if (!snap.exists()) return { error: "This lineup link doesn't work any more. Ask the other coach to send it again." };
+      const theirs = snap.data();
+      const link = linkedLineup(linkTeamId, theirs, today);
+      const mine = (await Promise.all(ids.split(",").filter((id) => id && id !== linkTeamId).map(async (id) => {
+        const [team, me] = await Promise.all([getDoc(doc(db, "teams", id)), getDoc(doc(db, "teams", id, "members", uid))]);
+        return team.exists() && me.exists() && me.data().role === "coach" ? { id, name: team.data().ourTeamName || "Your team", leagueId: team.data().leagueId || null, tournaments: team.data().registeredTournaments || [] } : null;
+      }))).filter(Boolean);
+      // Games between us. If a lookup fails the lineup still loads, just without that shortcut.
+      const matches = [];
+      const list = async (path) => (await getDocs(path)).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const byId = (l) => Object.fromEntries(l.map((d) => [d.id, d]));
+      try {
+        const us = theirs.leagueId ? mine.filter((m) => m.leagueId === theirs.leagueId) : [];
+        if (us.length) {
+          const games = (await Promise.all(["homeTeamId", "awayTeamId"].map((side) => list(query(collection(db, "leagues", theirs.leagueId, "schedule"), where(side, "==", linkTeamId)))))).flat();
+          us.forEach((m) => leagueMatches(games, m, linkTeamId, today).forEach((game) => matches.push({ team: m, game, tournament: null, tourBracket: null })));
+        }
+        for (const reg of theirs.registeredTournaments || []) {
+          const in_ = mine.filter((m) => m.tournaments.some((t) => t.id === reg.id));
+          if (!in_.length) continue;
+          const tSnap = await getDoc(doc(db, "tournaments", reg.id));
+          if (!tSnap.exists()) continue;
+          const t = { id: reg.id, ...tSnap.data() };
+          if (tournamentOver(t, today)) continue;
+          const [results, entries, codes] = await Promise.all(["gameResults", "schedule", "codes"].map((c) => list(collection(db, "tournaments", reg.id, c))));
+          const d = { t, results: byId(results), entries: byId(entries), names: Object.fromEntries(codes.filter((c) => c.teamId).map((c) => [c.teamId, c.teamName])) };
+          in_.forEach((m) => tournamentMatches(d, m, { id: linkTeamId, name: link.name }, today).forEach((game) =>
+            matches.push({ team: m, game, tournament: { id: t.id, name: t.name || reg.name, level: t.level || null }, tourBracket: { stages: stageList(t), results: d.results } })));
+        }
+      } catch (err) {
+        console.error("Finding the game for this lineup failed:", err);
+      }
+      matches.sort((a, b) => (a.game.date || "9").localeCompare(b.game.date || "9") || (a.game.time || "").localeCompare(b.game.time || ""));
+      return { link, mine, matches };
+    })()
+      .then((x) => { if (!cancelled) setGot(x); })
+      .catch((err) => { console.error("Opening the lineup link failed:", err); if (!cancelled) setGot({ error: "Couldn't open this lineup. Check your connection and try again.", retry: true }); });
+    return () => { cancelled = true; };
+  }, [uid, ids, linkTeamId, again]);
+  const today = localToday();
+  const sub = { color: C.textMuted, fontFamily: "Inter" };
+  const { link, mine = [], matches = [], error, retry } = got || {};
+  const name = (link && link.name) || "The other team";
+  const here = current && current.teamId !== linkTeamId ? current : null;
+  const ownGame = !!current && current.underway && !here; // scoring this very team right now: nothing to load it into
+  const choices = !link || !mine.length || !link.lineup.length || ownGame ? [] : [
+    here && { key: "here", title: `${here.teamName} vs ${here.opponentName}`, sub: here.underway ? "The game you're scoring now" : "The game you have set up", go: () => onUseHere(link) },
+    // no switching games in the middle of one
+    ...(here && here.underway ? [] : [
+      ...matches.filter((m) => !(here && here.gameId === m.game.id && here.teamId === m.team.id)).slice(0, 4).map((m) => ({
+        key: `${m.team.id}|${m.game.id}`, title: `${m.team.name} ${m.game.isHome === false ? "@" : "vs"} ${m.game.opp}`,
+        sub: [m.tournament ? m.tournament.name : null, gameWhen(m.game.date, m.game.time, today), m.game.location].filter(Boolean).join(" · "),
+        go: () => onUse({ teamId: m.team.id, leagueId: m.team.leagueId, tournament: m.tournament, tourBracket: m.tourBracket, game: m.game, link }),
+      })),
+      ...mine.map((m) => ({
+        key: `new|${m.id}`, title: mine.length > 1 ? `Unscheduled game for ${m.name}` : "Unscheduled game", sub: `Not on a schedule. ${name} goes in as the opponent`,
+        go: () => onUse({ teamId: m.id, leagueId: m.leagueId, tournament: null, tourBracket: null, link, game: { id: "unscheduled", kind: "manual", opp: link.name, oppTeamId: null, isHome: null, date: today } }),
+      })),
+    ]),
+  ].filter(Boolean);
+  const row = (p, i) => (
+    <div key={i} style={{ color: C.text, fontFamily: "Inter", borderTop: i ? `1px solid ${C.line}` : "none" }} className="flex items-baseline gap-3 py-2 text-base">
+      <span style={{ color: C.textMuted, minWidth: 22 }} className="text-right text-sm shrink-0">{i + 1}</span>
+      <span className="min-w-0 flex-1" style={{ overflowWrap: "anywhere" }}>{p.name}</span>
+      <span style={{ color: C.textMuted }} className="text-sm shrink-0">{[p.number !== "" ? `#${p.number}` : "", p.pos].filter(Boolean).join(" · ")}</span>
+    </div>
+  );
+  return (
+    <div data-testid="lineup-from-link" style={{ background: PAGE_BG }} className="fixed inset-0 z-[95] overflow-y-auto px-3 py-4 no-print">
+      <style>{FONT_IMPORT}</style>
+      <div className="max-w-md mx-auto flex flex-col gap-3 pb-8">
+        <ScreenHeader title="Lineup" onBack={onClose} backLabel="Close" />
+        {!got && <div style={sub} className="text-base">Opening the lineup…</div>}
+        {error && (
+          <Card>
+            <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base">{error}</div>
+            {retry && <button onClick={() => setAgain((n) => n + 1)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-xl text-base font-semibold mt-3">Try again</button>}
+          </Card>
+        )}
+        {link && (
+          <>
+            <Card>
+              <div className="flex items-center gap-3">
+                {link.logo && <img src={link.logo} alt="" className="w-14 h-14 rounded-lg object-contain shrink-0" />}
+                <div className="min-w-0">
+                  <div style={{ color: C.text, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 28, lineHeight: 1.1, overflowWrap: "anywhere" }}>{name}</div>
+                  <div style={sub} className="text-sm">{[link.managerName && `Manager: ${link.managerName}`, link.benchManager && `Bench: ${link.benchManager}`].filter(Boolean).join(" · ")}</div>
+                </div>
+              </div>
+              {link.lineup.length === 0 ? (
+                <>
+                  <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base mt-3">They haven't set a batting order yet. This link will show it once they do.</div>
+                  <button onClick={() => setAgain((n) => n + 1)} style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 52 }} className="w-full rounded-xl text-base font-semibold mt-3">Check again</button>
+                </>
+              ) : (
+                <div className="mt-2">{link.lineup.map(row)}</div>
+              )}
+              {link.spares.length > 0 && <div style={sub} className="text-sm mt-2">Spares: {link.spares.map((p) => p.name).join(", ")}</div>}
+            </Card>
+            {link.lineup.length > 0 && (
+              <Card>
+                <Eyebrow>{choices.length ? "Which game is this for?" : "Load this lineup"}</Eyebrow>
+                {!choices.length && (
+                  <div style={{ color: C.text, fontFamily: "Inter" }} className="text-base mt-1">
+                    {teamIds.includes(linkTeamId) ? "This is your own team's link. Send it to the other coach to load on their side." : "You need to coach a team on Diamond HQ to load this into a game."}
+                  </div>
+                )}
+                {saving && <div style={sub} className="text-sm mt-1">Saving your last game. You can load this in a moment.</div>}
+                <div className="flex flex-col gap-2 mt-1">
+                  {choices.map((c) => (
+                    <button key={c.key} data-testid="lineup-game" disabled={saving} onClick={c.go} style={{ background: C.surfaceAlt, color: C.text, fontFamily: "Inter", minHeight: 64, border: `1px solid ${C.line}` }}
+                      className="w-full rounded-xl px-4 py-2.5 text-left flex items-center justify-between gap-3 disabled:opacity-60">
+                      <span className="min-w-0">
+                        <span className="block text-base font-semibold">{c.title}</span>
+                        <span style={{ color: C.textMuted }} className="block text-sm">{c.sub}</span>
+                      </span>
+                      <span style={{ color: C.gold }} className="text-sm font-semibold shrink-0">Load</span>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function LeagueModeRoot({ authUser, onExit, entryMode, inviteCode = "" }) {
   const byLink = entryMode === "coachLink" || entryMode === "managerLink";
   const [joinedByInvite, setJoinedByInvite] = useState(false);
@@ -11517,6 +11659,12 @@ export default function App() {
     return params.get("menu") === "organize" ? { id: params.get("t") || null, paid: params.get("paid") === "1" } : null;
   });
   const [leagueInvite] = useState(() => leagueInviteFromSearch(window.location.search));
+  const [lineupFrom, setLineupFrom] = useState(() => {
+    const id = lineupIdFrom(window.location.search);
+    if (id) savePendingLineup(window.localStorage, id);
+    return id || readPendingLineup(window.localStorage);
+  });
+  const closeLineupLink = () => { clearPendingLineup(window.localStorage); setLineupFrom(null); };
   const [pendingMenuDeepLink, setPendingMenuDeepLink] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     // Tournament invite link (?join=CODE, Dec 15): keep the code until the team has joined, then open
@@ -11535,6 +11683,8 @@ export default function App() {
       if (leagueInvite.kind === "coach") savePendingLeague(window.localStorage, leagueInvite.code);
       return leagueInvite.kind === "coach" ? "coachLink" : "managerLink";
     }
+    // Another coach's lineup (Dec 26): kept through sign-in, shown once the coach side is open.
+    if (lineupIdFrom(window.location.search)) return "coach";
     return params.get("menu"); // "coach" | "league" | "leaguedash" | "tournament" | "organize" | null
   });
   useEffect(() => {
@@ -11807,6 +11957,7 @@ export default function App() {
   const [lineupExchangeStatus, setLineupExchangeStatus] = useState("idle"); // idle | submitting | submitted | error
   const [oppLineupPullStatus, setOppLineupPullStatus] = useState("idle"); // idle | checking | found | not_found | error
   const [manualGameEntry, setManualGameEntry] = useState(false);
+  const [linkedOppLook, setLinkedOppLook] = useState(null); // { logo, brand } from a lineup link, for a game with no league copy of them
   const [appliedScheduledGame, setAppliedScheduledGame] = useState(null); // { opp, isHome, date, time, location }
   const [myScheduleLinkId, setMyScheduleLinkId] = useState(null); // My Calendar entry this game was started from
   const [teamDivisionId, setTeamDivisionId] = useState(null);
@@ -12368,16 +12519,17 @@ export default function App() {
   }
   useEffect(() => {
     if (!appliedScheduledGame?.oppTeamId || !teamLeagueId) {
-      setOppTeamLogo(null);
-      setOppTeamBrand(null);
+      setOppTeamLogo(linkedOppLook && linkedOppLook.logo ? { name: "Opponent logo", url: linkedOppLook.logo } : null);
+      setOppTeamBrand(linkedOppLook ? normalizeBrand(linkedOppLook.brand) : null);
       return;
     }
     let cancelled = false;
     fetchOpponentLook(appliedScheduledGame.oppTeamId, teamLeagueId)
       .then(({ url, brand }) => {
         if (cancelled) return;
-        setOppTeamLogo(url ? { name: `${appliedScheduledGame.opp} logo`, url } : null);
-        setOppTeamBrand(brand);
+        const logo = url || (linkedOppLook && linkedOppLook.logo) || null; // the league may have no copy; a lineup link brings its own
+        setOppTeamLogo(logo ? { name: `${appliedScheduledGame.opp} logo`, url: logo } : null);
+        setOppTeamBrand(brand || (linkedOppLook ? normalizeBrand(linkedOppLook.brand) : null));
       })
       .catch((err) => console.error("Opponent logo lookup failed:", err));
     // their manager's name too (Dec 26), unless one is already typed in
@@ -12389,7 +12541,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [appliedScheduledGame?.oppTeamId, teamLeagueId]);
+  }, [appliedScheduledGame?.oppTeamId, teamLeagueId, linkedOppLook]);
   // Tournament games (Dec 16): once the coach picks the bracket game, the opponent's logo and colours come
   // from their own team (found through the tournament's filled slots). Until then, or if the opponent is
   // still a placeholder, they stay gold.
@@ -12668,22 +12820,41 @@ export default function App() {
     }
     setPendingPick(pick);
   }
-  function applyPickedGame({ game: g, tournament, tourBracket: bracket, lineup: openLineup }) {
+  const oppRows = (l) => (l || []).map((p, i) => ({ id: `sched_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" }));
+  // A lineup link goes into the game that's already open: only the opposition's side changes.
+  function loadLineupHere(link) {
+    closeLineupLink();
+    setOppLineup(oppRows(link.lineup));
+    setOppSpares(oppRows(link.spares));
+    if (!opponentName.trim()) setOpponentName(link.name);
+    if (link.managerName) setOppManagerName(link.managerName);
+    setOppBenchManager(link.benchManager);
+    setOppLineupPullStatus("found");
+    setLinkedOppLook({ logo: link.logo, brand: link.brand });
     setShowTeamHub(false);
     setShowSettings(false);
-    setLineupTab("us");
-    setShowLineup(!!openLineup);
+    setLineupTab("opp");
+    setShowLineup(true);
+    setCoachHomeOpen(false);
+  }
+  function applyPickedGame({ game: g, tournament, tourBracket: bracket, lineup: openLineup, link }) {
+    setShowTeamHub(false);
+    setShowSettings(false);
+    setLineupTab(link ? "opp" : "us"); // a lineup that came by link: show what was loaded
+    setShowLineup(!!(openLineup || link));
     // nothing from another matchup carries over
-    setOppLineup((g && g.oppLineup ? g.oppLineup : []).map((p, i) => ({ id: `sched_${Date.now()}_${i}`, name: p.name || "", number: p.number ?? "", pos: p.pos || "" })));
-    setOppSpares([]);
-    setOppManagerName("");
-    setOppBenchManager("");
+    const theirs = link ? link.lineup : (g && g.oppLineup) || [];
+    setOppLineup(oppRows(theirs));
+    setOppSpares(oppRows(link && link.spares));
+    setOppManagerName(link ? link.managerName : "");
+    setOppBenchManager(link ? link.benchManager : "");
+    setLinkedOppLook(link ? { logo: link.logo, brand: link.brand } : null);
     setUmpireName("");
     setOppTeamLogo(null);
     setOppTeamBrand(null);
     setMyScheduleLinkId(null);
     setLineupExchangeStatus("idle");
-    setOppLineupPullStatus(g && g.oppLineup && g.oppLineup.length ? "found" : "idle");
+    setOppLineupPullStatus(theirs.length ? "found" : "idle");
     setTourBracket(bracket || null);
     setOpponentName(g ? g.opp : "");
     setGameDate((g && g.date) || localToday());
@@ -12696,6 +12867,10 @@ export default function App() {
       setAppliedScheduledGame(null);
       setManualGameEntry(true);
       setRatingTournament({ ...tournament, bracketGame: g.bracketGame });
+    } else if (g && g.kind === "manual") {
+      setRatingTournament(null);
+      setAppliedScheduledGame(null);
+      setManualGameEntry(true);
     } else {
       setRatingTournament(null);
       setManualGameEntry(false);
@@ -13916,7 +14091,8 @@ export default function App() {
       )}
       {showAuthScreen && (!authUser || (authUser.isAnonymous && fallPassBusy)) && (
         <AuthScreen
-          showFallSpecialOffer
+          showFallSpecialOffer={!lineupFrom}
+          subtitle={lineupFrom ? "Sign in to see the lineup you were sent." : null}
           fallPassBusy={fallPassBusy}
           fallPassError={fallPassError}
           onStartFallPass={startFallPassCheckout}
@@ -14047,6 +14223,18 @@ export default function App() {
           }}
           onJoinTournament={() => { setTournamentEntryMode("join"); setShowTournamentMode(true); setShowSplash(false); }}
           onClose={() => setShowSplash(true)}
+        />
+      )}
+      {lineupFrom && authUser && !authUser.isAnonymous && !showSplash && !needsTeamSetup && !showAddTeam && !pendingPick && teamDataLoaded && (
+        <LineupFromLink
+          uid={authUser.uid}
+          teamIds={myTeamIds}
+          linkTeamId={lineupFrom}
+          current={myTeamRole === "coach" && opponentName.trim() && !gameEnded ? { teamId, teamName: ourTeamName || "Your team", opponentName, underway: gameUnderway, gameId: appliedScheduledGame ? appliedScheduledGame.gameId : ratingTournament && ratingTournament.bracketGame ? ratingTournament.bracketGame.key : null } : null}
+          saving={gameEnded && leagueSyncStatus === "syncing"}
+          onUse={(pick) => { closeLineupLink(); chooseGame(pick); }}
+          onUseHere={loadLineupHere}
+          onClose={closeLineupLink}
         />
       )}
       {showMyCalendar && !authUser && (
@@ -14201,6 +14389,11 @@ export default function App() {
               onRemoveRoster={removeRosterPlayer}
               onRestoreRoster={restoreRoster}
               onLoadLineup={lineupTab === "us" ? (l) => setLineup(l) : (l, bm) => { setOppLineup(l); setOppBenchManager(bm || ""); }}
+              onLoadLineupLink={(id) => { savePendingLineup(window.localStorage, id); setLineupFrom(id); }}
+              onSendLineup={() => {
+                // the bench manager is picked per game and isn't on the team, so it's saved when a link goes out
+                if (teamId) setDoc(doc(db, "teams", teamId), { lineupShare: { bench: benchManager || "", date: localToday() } }, { merge: true }).catch((err) => console.error("Saving the bench manager for the lineup link failed:", err));
+              }}
               benchManager={benchManager}
               onBenchManagerChange={setBenchManager}
               benchChoices={benchChoicesList}
