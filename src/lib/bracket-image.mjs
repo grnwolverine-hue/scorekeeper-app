@@ -986,24 +986,26 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     });
     // Final placings go in the open columns at the end of the winners bracket when there are any (7 teams and up;
     // Jamie, Dec 30: "the final standings card needs to move up to the empty space at the end of winning bracket").
-    // Smaller brackets have no open column there, so the list stays under the finals.
+    // The list takes the last open column, next to the finals, and the big logo the column before it (Jamie: "try
+    // putting the logo in round 5 column and placings in 6 column"). Smaller brackets have no open column there, so
+    // the list stays under the finals.
     const pl = placingsTriple(data, games, results);
     const upY = y0 + 18; // level with the round names
     const bandEnd = l1Y - 24; // the 1-loss bracket's heading starts under this
     const finalsBottom = fy - 66; // bottom of the last finals box
     if (wb.cols < cols && upY + 8 + pl.length * 22 + 8 <= bandEnd) {
-      const px = PAD + wb.cols * (BOX_W + COL_GAP);
-      const pb = placingsBox(pl, px, upY, C);
+      const colX = (c) => PAD + c * (BOX_W + COL_GAP);
+      const pb = placingsBox(pl, colX(cols - 1), upY, C);
       body += pb.svg;
       h = Math.max(bottom, finalsBottom) - y0;
       if (isDataImage(logoDataUrl)) {
-        // the big logo: under the list if it fits there, else in the next open column beside it. If neither has
-        // room (7 teams), the logo stays in the bar: the picture doesn't grow for it.
-        if (bandEnd - (pb.bottom + CREST_GAP) >= CREST_MIN) {
-          body += crest(px, pb.bottom, bandEnd - 10, logoDataUrl).svg;
+        // the big logo: in the open column left of the list; with only one open column (7 teams), under the list if
+        // it fits there. If neither has room the logo stays in the bar: the picture doesn't grow for it.
+        if (cols - 2 >= wb.cols && bandEnd - (upY + 8) >= CREST_MIN) {
+          body += crest(colX(cols - 2), upY + 8 - CREST_GAP, bandEnd - 10, logoDataUrl).svg;
           crestDrawn = true;
-        } else if (wb.cols + 1 < cols && bandEnd - (upY + 8) >= CREST_MIN) {
-          body += crest(px + BOX_W + COL_GAP, upY + 8 - CREST_GAP, bandEnd - 10, logoDataUrl).svg;
+        } else if (bandEnd - (pb.bottom + CREST_GAP) >= CREST_MIN) {
+          body += crest(colX(cols - 1), pb.bottom, bandEnd - 10, logoDataUrl).svg;
           crestDrawn = true;
         }
       }

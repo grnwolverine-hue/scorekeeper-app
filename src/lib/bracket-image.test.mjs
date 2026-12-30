@@ -567,9 +567,9 @@ test("big logo: on every elimination size it is clear of every box and of the ba
       for (const b of boxesOf(svg)) assert.ok(!hit([x - 8, y - 8, w + 16, h + 16], b), `${tag}: clear of the box at ${b[0]},${b[1]}`);
       const [lx, ly, lw, lh] = list;
       const under = Math.abs(x + w / 2 - (lx + lw / 2)) <= 1 && y >= ly + lh + 12;
-      const beside = Math.abs(x + w / 2 - (lx + 240 + lw / 2)) <= 1 && y === ly;
-      // under the list, except the bigger triple brackets where the list fills the space: then beside it
-      assert.ok(type === "tripleElim" && n >= 9 ? beside : under, `${tag}: under the list (or beside it, triple 9+)`);
+      const beside = Math.abs(x + w / 2 - (lx - 240 + lw / 2)) <= 1 && y === ly;
+      // under the list, except triple elimination from 8 teams up: there it is in the open column left of the list
+      assert.ok(type === "tripleElim" && n >= 8 ? beside : under, `${tag}: under the list (or left of it, triple 8+)`);
     }
   }
   // no logo passed: nothing big is drawn and the picture is no taller than the bracket needs
@@ -594,7 +594,8 @@ test("triple elim: FINAL PLACINGS sits at the end of the winners bracket from 7 
       for (const b of boxes) assert.ok(!hit(list, b), `${n}: the list is clear of the box at ${b[0]},${b[1]}`);
       const loss1Y = +/ y="([\d.]+)"[^>]*>1-LOSS BRACKET</.exec(svg)[1];
       if (n >= 7) {
-        assert.equal(list[0], 28 + wbCols * 240, `${n}: first open column after the winners bracket`);
+        assert.equal(list[0], 28 + (cols - 1) * 240, `${n}: last open column, next to the finals`);
+        assert.ok(cols - 1 >= wbCols, `${n}: that column is past the winners bracket`);
         assert.ok(list[1] + list[3] <= loss1Y - 20, `${n}: ends above the 1-loss bracket's heading`);
       } else {
         assert.equal(wbCols, cols, `${n}: no open column beside the winners bracket`);
