@@ -484,7 +484,8 @@ test("triple elim: auto times keep every game after the games that feed it, fina
 });
 
 // ---------- DiamondHQ brand bar (Dec 30) ----------
-import { brandBar, BRAND_BAR_H, DHQ_TAGLINE, DHQ_SITE } from "./bracket-image.mjs";
+import { brandBar, crest, BRAND_BAR_H, CREST_MIN, CREST_MAX, DHQ_TAGLINE, DHQ_SITE } from "./bracket-image.mjs";
+import { generateTripleElim as genTriple } from "./brackets.mjs";
 test("brand bar: every picture ends in the same black-and-gold DiamondHQ bar", () => {
   const LOGO = "data:image/png;base64,AAAA";
   const teal = { ...C, gold: "#0E8C8C", bg: "#0A0A0A" };
@@ -506,7 +507,11 @@ test("brand bar: every picture ends in the same black-and-gold DiamondHQ bar", (
     assert.match(bar, /<path [^>]*fill="#D4AF37" d="M[^"]{3000,}"><title>DiamondHQ<\/title>/);
     assert.ok(!bar.includes("#0E8C8C") && !bar.includes("#765A0B"), "the bar never takes the tournament's colours");
     assert.ok(bar.includes(DHQ_TAGLINE) && bar.includes(`>${DHQ_SITE}<`));
-    assert.ok(bar.includes(LOGO), "plate logo drawn");
+    // the logo is in the picture once: big under FINAL PLACINGS when there is a placings list, otherwise in the bar
+    const big = svg.includes('<g data-dhq="crest">');
+    assert.equal(big, svg.includes("FINAL PLACINGS"));
+    assert.equal(bar.includes(LOGO), !big);
+    assert.equal(svg.split(LOGO).length - 1, 2, "one logo (href + xlink:href)");
     // nothing in the bar is drawn outside the picture, and the old small footer line is gone
     for (const m of bar.matchAll(/ y="([\d.]+)"/g)) assert.ok(+m[1] >= height - BRAND_BAR_H && +m[1] <= height);
     assert.ok(!/font-size="13" font-weight="700" fill="[^"]+">DiamondHQ</.test(svg));
@@ -528,4 +533,33 @@ test("brand bar: fits the narrowest picture, and only a data: logo is drawn", ()
     assert.ok(!b.includes("<image"));
     assert.match(b, /translate\(28 /);
   }
+});
+
+test("big logo: under FINAL PLACINGS on every elimination size, clear of the list and the bar", () => {
+  const LOGO = "data:image/png;base64,AAAA";
+  const sizes = [["singleElim", generateSingleElim, 2, 16], ["doubleElim", generateDoubleElim, 3, 16], ["tripleElim", genTriple, 3, 12]];
+  for (const [type, gen, lo, hi] of sizes) {
+    for (let n = lo; n <= hi; n++) {
+      const { svg, width, height } = buildBracketSVG({ type, data: gen(T(n)), colors: C, title: "X", logoDataUrl: LOGO });
+      const m = /<g data-dhq="crest"><svg x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+      const list = /FINAL PLACINGS<\/text><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+      if (!list) { assert.ok(!m, `${type} ${n}: no placings list, no big logo`); continue; }
+      assert.ok(m, `${type} ${n}: big logo drawn`);
+      const [x, y, w, h] = m.slice(1).map(Number);
+      const [lx, ly, lw, lh] = list.slice(1).map(Number);
+      assert.ok(h >= CREST_MIN && h <= CREST_MAX, `${type} ${n}: ${h} tall`);
+      assert.ok(y >= ly + lh + 12, `${type} ${n}: below the list`);
+      assert.ok(y + h <= height - BRAND_BAR_H - 12, `${type} ${n}: above the bar`);
+      assert.ok(x >= lx && x + w <= lx + lw && x + w <= width, `${type} ${n}: inside the placings column`);
+      assert.ok(Math.abs(x + w / 2 - (lx + lw / 2)) <= 1, `${type} ${n}: centred under the list`);
+    }
+  }
+  // no logo passed: nothing big is drawn and the picture is no taller than the bracket needs
+  const d = generateSingleElim(T(8));
+  const withLogo = buildBracketSVG({ type: "singleElim", data: d, colors: C, title: "X", logoDataUrl: LOGO });
+  const noLogo = buildBracketSVG({ type: "singleElim", data: d, colors: C, title: "X" });
+  assert.ok(!noLogo.svg.includes('data-dhq="crest"') && noLogo.height < withLogo.height);
+  // fills the open space when there is plenty, never past CREST_MAX
+  assert.equal(crest(0, 100, 1000, LOGO).height, CREST_MAX);
+  assert.equal(crest(0, 100, 110, LOGO).height, CREST_MIN);
 });

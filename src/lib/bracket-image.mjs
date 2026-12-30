@@ -787,16 +787,34 @@ const DHQ_WORDMARK = { advance: 4091, unitsPerEm: 1000, d: "M44 -12V-688Q44 -693
 // The plate logo file is 300 x 402 with clear margins; this is the part with the logo in it, so it can be drawn full height.
 const LOGO_FILE = { w: 300, h: 402 }, LOGO_BOX = { x: 39, y: 69, w: 222, h: 263 };
 
+const isDataImage = (u) => /^data:image\//.test(u || ""); // a canvas can't load outside images
+const plateW = (h) => Math.round((h * LOGO_BOX.w) / LOGO_BOX.h);
+// The plate logo h px tall, with its top-left corner at x, y.
+const plateLogo = (x, y, h, logoDataUrl) =>
+  `<svg x="${x}" y="${y}" width="${plateW(h)}" height="${h}" viewBox="${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}"><image width="${LOGO_FILE.w}" height="${LOGO_FILE.h}" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/></svg>`;
+
+// The big logo under FINAL PLACINGS (Jamie, Dec 30: "should the logo be on the other side of the bracket page where
+// all the room is under the final standing list?"). It fills the open space there, between CREST_MIN and CREST_MAX
+// tall; when the space is smaller than CREST_MIN the picture grows to fit it.
+export const CREST_MIN = 110, CREST_MAX = 150, CREST_GAP = 16;
+// top: the bottom of the placings box. bottom: the bottom of the bracket. Returns the logo and where it ends.
+export function crest(x, top, bottom, logoDataUrl) {
+  const h = Math.max(CREST_MIN, Math.min(CREST_MAX, Math.floor(bottom + 10 - (top + CREST_GAP))));
+  const y = top + CREST_GAP;
+  return { svg: `<g data-dhq="crest">${plateLogo(Math.round(x + (BOX_W - plateW(h)) / 2), y, h, logoDataUrl)}</g>`, bottom: y + h, height: h };
+}
+
 // width: the picture's width. y: the bar's top edge (the bar runs to the bottom of the picture).
+// logoDataUrl "" = no logo in the bar (the big logo under FINAL PLACINGS is in the picture instead).
 export function brandBar(width, y, logoDataUrl = "") {
-  const logoH = 60, logoW = Math.round((logoH * LOGO_BOX.w) / LOGO_BOX.h);
-  const hasLogo = /^data:image\//.test(logoDataUrl || ""); // a canvas can't load outside images
+  const logoH = 60, logoW = plateW(logoH);
+  const hasLogo = isDataImage(logoDataUrl);
   const tx = PAD + (hasLogo ? logoW + 12 : 0);
   const size = 26, k = size / DHQ_WORDMARK.unitsPerEm;
   const pillW = 128, pillH = 26, pillX = width - PAD - pillW, pillY = y + 16;
   let s = `<g data-dhq="brand-bar"><rect x="0" y="${y}" width="${width}" height="${BRAND_BAR_H}" fill="${DHQ_BLACK}"/>`;
   s += `<rect x="0" y="${y}" width="${width}" height="2" fill="${DHQ_GOLD}"/>`;
-  if (hasLogo) s += `<svg x="${PAD}" y="${y + 9}" width="${logoW}" height="${logoH}" viewBox="${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}"><image width="${LOGO_FILE.w}" height="${LOGO_FILE.h}" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/></svg>`;
+  if (hasLogo) s += plateLogo(PAD, y + 9, logoH, logoDataUrl);
   s += `<path transform="translate(${tx} ${y + 38}) scale(${k})" fill="${DHQ_GOLD}" d="${DHQ_WORDMARK.d}"><title>DiamondHQ</title></path>`;
   s += `<text x="${tx}" y="${y + 58}" font-family="${FONT}" font-size="12" fill="${DHQ_SOFT}">${esc(DHQ_TAGLINE)}</text>`;
   s += `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="${pillH / 2}" fill="${DHQ_GOLD}"/>`;
@@ -858,6 +876,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   };
   if (stacked && type === "roundRobinPools") layoutHeader(460);
   let body = "", w = 0, h = 0;
+  let crestAt = null; // { x, top }: the open space under FINAL PLACINGS, for the big logo
   if (type === "singleElim") {
     const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
     body = sec.svg; w = sec.width; h = sec.height;
@@ -866,6 +885,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     const finalY = Math.max(...Object.values(sec.pos).filter((p) => p.x === PAD + (sec.cols - 1) * (BOX_W + COL_GAP)).map((p) => p.y));
     const pb = placingsBox(placingsSingle(data, games, results), px, (isFinite(finalY) ? finalY : PAD + headerH + 50) - 8, C);
     body += pb.svg;
+    crestAt = { x: px, top: pb.bottom };
     w = px + BOX_W - PAD;
     h = Math.max(h, pb.bottom - (PAD + headerH));
   } else if (type === "doubleElim") {
@@ -917,6 +937,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
         // Final placings, filled in as teams are knocked out (Jamie, Dec 15)
         const pb = placingsBox(placings(data, games, results), rX, gfY + BOX_H + 62, C);
         body += pb.svg;
+        crestAt = { x: rX, top: pb.bottom };
         h = Math.max(h, pb.bottom - (PAD + headerH));
       }
     }
@@ -964,6 +985,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     });
     const pb = placingsBox(placingsTriple(data, games, results), fx, fy - 30, C);
     body += pb.svg;
+    crestAt = { x: fx, top: pb.bottom };
     w = fx + BOX_W - PAD;
     h = Math.max(bottom, pb.bottom) - y0;
   } else if (type === "roundRobin") {
@@ -999,6 +1021,13 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     w = x - gap - PAD; h = maxH;
     }
   }
+  // Elimination pictures: the logo goes big under FINAL PLACINGS and leaves the bar. Other pictures keep it in the bar.
+  const bigLogo = !!crestAt && isDataImage(logoDataUrl);
+  if (bigLogo) {
+    const cr = crest(crestAt.x, crestAt.top, PAD + headerH + h, logoDataUrl);
+    body += cr.svg;
+    h = Math.max(h, cr.bottom - 10 - (PAD + headerH));
+  }
   const width = Math.max(Math.ceil(w + PAD * 2), 460);
   if (!(stacked && type === "roundRobinPools")) {
     // other layouts: the body was placed under a 48 px header; if the details must wrap, push the body down
@@ -1020,7 +1049,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   }
   svg += titleRule(C, PAD, width - PAD, PAD + 30 + (detailLines ? (detailLines.length + (moved ? 1 : 0)) * 16 + 4 : 0));
   svg += body;
-  svg += brandBar(width, height - BRAND_BAR_H, logoDataUrl);
+  svg += brandBar(width, height - BRAND_BAR_H, bigLogo ? "" : logoDataUrl);
   svg += "</svg>";
   return { svg, width, height };
 }
