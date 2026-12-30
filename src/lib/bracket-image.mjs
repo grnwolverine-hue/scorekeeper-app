@@ -772,6 +772,38 @@ function rrBlock(title, teams, games, results, C, x0, y0, width) {
   return { svg: s, height: y - y0 };
 }
 
+// ---------- DiamondHQ brand bar (Dec 30) ----------
+// The same black-and-gold strip along the bottom of every picture, whatever the tournament's colours, the viewer's
+// light / dark mode or skin, so a saved or shared picture always reads as DiamondHQ (Jamie, Dec 30: "we need to
+// improve our branding on tournament bracket images"). It replaces the small footer line.
+// The wordmark is a drawn shape (Barlow Condensed 700, the app's display font; SIL Open Font License), not typed
+// text: a picture made from an SVG can't load web fonts, so typed text would look different on every phone.
+// To redraw it: claude/BRACKET_BRAND_BAR_DEC30.md has the script.
+export const BRAND_BAR_H = 76;
+export const DHQ_TAGLINE = "Live scoring \u00B7 Stats \u00B7 Leagues \u00B7 Tournaments";
+export const DHQ_SITE = "diamondhq.ca";
+const DHQ_BLACK = "#0A0A0A", DHQ_GOLD = "#D4AF37", DHQ_INK = "#141210", DHQ_SOFT = "#C9C3B5";
+const DHQ_WORDMARK = { advance: 4091, unitsPerEm: 1000, d: "M44 -12V-688Q44 -693 48 -696Q51 -700 56 -700H237Q328 -700 383 -647Q438 -594 438 -506V-194Q438 -106 383 -53Q328 0 237 0H56Q51 0 48 -4Q44 -7 44 -12ZM190 -121 235 -122Q262 -123 279 -145Q296 -167 297 -203V-497Q297 -535 280 -557Q263 -579 234 -579H190Q185 -579 185 -574V-126Q185 -121 190 -121ZM506 -651Q506 -686 528 -708Q550 -730 585 -730Q620 -730 642 -708Q663 -686 663 -651Q663 -617 641 -594Q619 -572 585 -572Q551 -572 528 -594Q506 -617 506 -651ZM516 -12V-502Q516 -507 520 -510Q523 -514 528 -514H645Q650 -514 654 -510Q657 -507 657 -502V-12Q657 -7 654 -4Q650 0 645 0H528Q523 0 520 -4Q516 -7 516 -12ZM1110 -355V-12Q1110 -7 1106 -4Q1103 0 1098 0H981Q976 0 972 -4Q969 -7 969 -12V-34Q969 -37 967 -38Q965 -39 963 -36Q930 6 861 8Q803 8 760 -24Q718 -56 718 -146Q718 -239 770 -274Q821 -309 918 -309H964Q969 -309 969 -314V-339Q969 -366 954 -384Q940 -401 918 -401Q901 -401 890 -390Q878 -380 875 -361Q874 -349 862 -349L742 -350Q730 -350 730 -362Q735 -435 787 -478Q839 -522 919 -522Q1004 -522 1057 -476Q1110 -430 1110 -355ZM969 -158V-205Q969 -210 964 -210H923Q896 -210 880 -194Q863 -179 863 -152Q863 -127 876 -114Q888 -101 909 -101Q932 -101 950 -116Q969 -132 969 -158ZM1782 -347V-12Q1782 -7 1778 -4Q1775 0 1770 0H1653Q1648 0 1644 -4Q1641 -7 1641 -12V-338Q1641 -368 1629 -384Q1617 -401 1597 -401Q1575 -401 1562 -384Q1550 -368 1550 -338V-12Q1550 -7 1546 -4Q1543 0 1538 0H1422Q1417 0 1414 -4Q1410 -7 1410 -12V-338Q1410 -368 1398 -384Q1386 -401 1366 -401Q1344 -401 1332 -384Q1319 -368 1319 -338V-12Q1319 -7 1316 -4Q1312 0 1307 0H1190Q1185 0 1182 -4Q1178 -7 1178 -12V-502Q1178 -507 1182 -510Q1185 -514 1190 -514H1307Q1312 -514 1316 -510Q1319 -507 1319 -502V-489Q1319 -486 1321 -485Q1323 -484 1325 -486Q1345 -506 1369 -514Q1393 -522 1415 -522Q1493 -522 1527 -460L1529 -459Q1532 -459 1536 -465Q1557 -497 1586 -510Q1616 -522 1646 -522Q1714 -522 1748 -476Q1782 -430 1782 -347ZM1847 -160V-354Q1847 -430 1898 -476Q1949 -522 2037 -522Q2126 -522 2177 -476Q2228 -430 2228 -354V-160Q2228 -82 2178 -37Q2127 8 2037 8Q1948 8 1898 -37Q1847 -82 1847 -160ZM2087 -171V-344Q2087 -369 2073 -385Q2059 -401 2037 -401Q2015 -401 2002 -385Q1988 -369 1988 -344V-171Q1988 -146 2002 -130Q2015 -114 2037 -114Q2059 -114 2073 -130Q2087 -146 2087 -171ZM2671 -351V-12Q2671 -7 2668 -4Q2664 0 2659 0H2542Q2537 0 2534 -4Q2530 -7 2530 -12V-340Q2530 -369 2518 -385Q2507 -401 2485 -401Q2462 -401 2450 -384Q2437 -368 2437 -338V-12Q2437 -7 2434 -4Q2430 0 2425 0H2308Q2303 0 2300 -4Q2296 -7 2296 -12V-502Q2296 -507 2300 -510Q2303 -514 2308 -514H2425Q2430 -514 2434 -510Q2437 -507 2437 -502V-483Q2437 -480 2440 -480Q2442 -480 2446 -484Q2478 -522 2535 -522Q2603 -522 2637 -477Q2671 -432 2671 -351ZM2983 -700H3100Q3105 -700 3108 -696Q3112 -693 3112 -688V-12Q3112 -7 3108 -4Q3105 0 3100 0H2983Q2978 0 2974 -4Q2971 -7 2971 -12V-28Q2971 -31 2969 -32Q2967 -32 2965 -30Q2931 8 2875 8Q2806 8 2771 -36Q2736 -81 2736 -160V-354Q2736 -435 2772 -478Q2807 -522 2875 -522Q2897 -522 2921 -514Q2945 -505 2965 -483Q2967 -481 2969 -482Q2971 -482 2971 -485V-688Q2971 -693 2974 -696Q2978 -700 2983 -700ZM2971 -157V-357Q2968 -377 2955 -389Q2942 -401 2924 -401Q2903 -401 2890 -385Q2877 -369 2877 -344V-170Q2877 -145 2890 -129Q2903 -113 2924 -113Q2942 -113 2955 -125Q2968 -137 2971 -157ZM3457 -700H3574Q3579 -700 3582 -696Q3586 -693 3586 -688V-12Q3586 -7 3582 -4Q3579 0 3574 0H3457Q3452 0 3448 -4Q3445 -7 3445 -12V-285Q3445 -290 3440 -290H3340Q3335 -290 3335 -285V-12Q3335 -7 3332 -4Q3328 0 3323 0H3206Q3201 0 3198 -4Q3194 -7 3194 -12V-688Q3194 -693 3198 -696Q3201 -700 3206 -700H3323Q3328 -700 3332 -696Q3335 -693 3335 -688V-416Q3335 -411 3340 -411H3440Q3445 -411 3445 -416V-688Q3445 -693 3448 -696Q3452 -700 3457 -700ZM4057 -503V-197Q4057 -127 4024 -76Q3992 -25 3935 -4Q3931 -3 3931 1V86Q3931 91 3928 94Q3924 98 3919 98H3802Q3797 98 3794 94Q3790 91 3790 86V1Q3790 -3 3786 -4Q3729 -25 3696 -76Q3664 -127 3664 -197V-503Q3664 -564 3688 -610Q3713 -657 3758 -682Q3802 -708 3860 -708Q3949 -708 4003 -652Q4057 -595 4057 -503ZM3805 -182Q3805 -151 3820 -132Q3835 -113 3860 -113Q3885 -113 3900 -132Q3916 -151 3916 -182V-518Q3916 -549 3900 -568Q3885 -587 3860 -587Q3835 -587 3820 -568Q3805 -549 3805 -518Z" };
+// The plate logo file is 300 x 402 with clear margins; this is the part with the logo in it, so it can be drawn full height.
+const LOGO_FILE = { w: 300, h: 402 }, LOGO_BOX = { x: 39, y: 69, w: 222, h: 263 };
+
+// width: the picture's width. y: the bar's top edge (the bar runs to the bottom of the picture).
+export function brandBar(width, y, logoDataUrl = "") {
+  const logoH = 60, logoW = Math.round((logoH * LOGO_BOX.w) / LOGO_BOX.h);
+  const hasLogo = /^data:image\//.test(logoDataUrl || ""); // a canvas can't load outside images
+  const tx = PAD + (hasLogo ? logoW + 12 : 0);
+  const size = 26, k = size / DHQ_WORDMARK.unitsPerEm;
+  const pillW = 128, pillH = 26, pillX = width - PAD - pillW, pillY = y + 16;
+  let s = `<g data-dhq="brand-bar"><rect x="0" y="${y}" width="${width}" height="${BRAND_BAR_H}" fill="${DHQ_BLACK}"/>`;
+  s += `<rect x="0" y="${y}" width="${width}" height="2" fill="${DHQ_GOLD}"/>`;
+  if (hasLogo) s += `<svg x="${PAD}" y="${y + 9}" width="${logoW}" height="${logoH}" viewBox="${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}"><image width="${LOGO_FILE.w}" height="${LOGO_FILE.h}" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/></svg>`;
+  s += `<path transform="translate(${tx} ${y + 38}) scale(${k})" fill="${DHQ_GOLD}" d="${DHQ_WORDMARK.d}"><title>DiamondHQ</title></path>`;
+  s += `<text x="${tx}" y="${y + 58}" font-family="${FONT}" font-size="12" fill="${DHQ_SOFT}">${esc(DHQ_TAGLINE)}</text>`;
+  s += `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="${pillH / 2}" fill="${DHQ_GOLD}"/>`;
+  s += `<text x="${pillX + pillW / 2}" y="${pillY + 17.5}" text-anchor="middle" font-family="${FONT}" font-size="13" font-weight="700" fill="${DHQ_INK}">${DHQ_SITE}</text>`;
+  return s + "</g>";
+}
+
 const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double elimination", tripleElim: "Triple elimination", roundRobin: "Round robin", roundRobinPools: "Round robin (pools)" };
 
 /**
@@ -783,7 +815,7 @@ const FORMAT_NAMES = { singleElim: "Single elimination", doubleElim: "Double eli
  * @param {string} p.title     tournament name
  * @param {object} p.colors    real hex colours (getThemeHex() or THEME_DEFAULTS)
  * @param {string} [p.subtitle] e.g. "Updated Dec 15, 2026"
- * @param {string} [p.logoDataUrl] small logo for the footer
+ * @param {string} [p.logoDataUrl] DiamondHQ plate logo for the brand bar (a data: URL)
  * @returns {{ svg: string, width: number, height: number }}
  */
 // The exporter's own skin behind the picture (Jamie, Dec 20: exports carry the exporter's personal options).
@@ -974,8 +1006,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     layoutHeader(width);
     if (headerH !== before) body = `<g transform="translate(0 ${headerH - before})">${body}</g>`;
   } else layoutHeader(width);
-  const footerH = 46;
-  const height = Math.ceil(PAD + headerH + h + 30 + footerH);
+  const height = Math.ceil(PAD + headerH + h + 24 + BRAND_BAR_H);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
   svg += skinLayer(skinDataUrl);
@@ -989,11 +1020,7 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   }
   svg += titleRule(C, PAD, width - PAD, PAD + 30 + (detailLines ? (detailLines.length + (moved ? 1 : 0)) * 16 + 4 : 0));
   svg += body;
-  const fy = height - footerH + 8;
-  svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
-  if (logoDataUrl) svg += `<image x="${PAD}" y="${fy}" width="30" height="30" href="${esc(logoDataUrl)}" xlink:href="${esc(logoDataUrl)}"/>`;
-  svg += `<text x="${PAD + (logoDataUrl ? 40 : 0)}" y="${fy + 20}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.gold}">DiamondHQ</text>`;
-  svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
+  svg += brandBar(width, height - BRAND_BAR_H, logoDataUrl);
   svg += "</svg>";
   return { svg, width, height };
 }
@@ -1006,7 +1033,7 @@ const fmtClock = (when) => {
 };
 
 // stages: [{type, data}] to show the round robin and the playoffs together (defaults to the one type/data)
-export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", skinDataUrl = "" }) {
+export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedule = {}, gameLengthMin, day = {}, umps = {}, title = "Tournament", colors: C, subtitle = "", skinDataUrl = "", logoDataUrl = "" }) {
   const parts = (stages && stages.length ? stages : [{ type, data }]).filter((p) => p && p.data && FORMAT_NAMES[p.type]);
   if (!parts.length) throw new Error("No bracket to draw yet.");
   SEED = {};
@@ -1062,8 +1089,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
     y += 10 + colMax * ROW + 24;
   });
   const width = Math.max(PAD * 2 + fields.length * (COL + 24) - 24, 460);
-  const footerH = 46;
-  const height = Math.ceil(y + footerH);
+  const height = Math.ceil(y + BRAND_BAR_H);
   const shownTitle = clip(title, 48);
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
   svg += `<rect width="100%" height="100%" fill="${C.bg}"/>`;
@@ -1073,10 +1099,7 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
   if (anyChanged) svg += `<text x="${width - PAD}" y="${PAD + 18}" text-anchor="end" font-family="${FONT}" font-size="12" font-weight="700" fill="${lateOf(C)}">Orange = time moved</text>`;
   svg += titleRule(C, PAD, width - PAD, PAD + 30);
   svg += body;
-  const fy = height - footerH + 8;
-  svg += `<line x1="${PAD}" y1="${fy - 8}" x2="${width - PAD}" y2="${fy - 8}" stroke="${C.border}"/>`;
-  svg += `<text x="${PAD}" y="${fy + 20}" font-family="${FONT}" font-size="13" font-weight="700" fill="${C.gold}">DiamondHQ</text>`;
-  svg += `<text x="${width - PAD}" y="${fy + 20}" text-anchor="end" font-family="${FONT}" font-size="12" fill="${C.chalkDim}">diamondhq.ca</text>`;
+  svg += brandBar(width, height - BRAND_BAR_H, logoDataUrl);
   svg += "</svg>";
   return { svg, width, height };
 }

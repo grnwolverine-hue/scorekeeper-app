@@ -482,3 +482,50 @@ test("triple elim: auto times keep every game after the games that feed it, fina
     assert.match(fs, /if needed/);
   }
 });
+
+// ---------- DiamondHQ brand bar (Dec 30) ----------
+import { brandBar, BRAND_BAR_H, DHQ_TAGLINE, DHQ_SITE } from "./bracket-image.mjs";
+test("brand bar: every picture ends in the same black-and-gold DiamondHQ bar", () => {
+  const LOGO = "data:image/png;base64,AAAA";
+  const teal = { ...C, gold: "#0E8C8C", bg: "#0A0A0A" };
+  const light = { ...C, bg: "#F3ECDB", gold: "#765A0B", chalk: "#1C1A15" };
+  const pics = [
+    buildBracketSVG({ type: "singleElim", data: generateSingleElim(T(4)), colors: C, title: "X", logoDataUrl: LOGO }),
+    buildBracketSVG({ type: "doubleElim", data: generateDoubleElim(T(8)), colors: teal, title: "X", logoDataUrl: LOGO }),
+    buildBracketSVG({ type: "roundRobin", data: generateRoundRobin(T(5)), colors: light, title: "X", logoDataUrl: LOGO }),
+    buildBracketSVG({ type: "roundRobinPools", data: generatePooledRoundRobin(T(8), 2), colors: C, title: "X", logoDataUrl: LOGO, stacked: true }),
+    buildFieldScheduleSVG({ type: "singleElim", data: generateSingleElim(T(4)), schedule: { G1: { when: "2027-06-12T09:00", field: "1" }, G2: { when: "2027-06-12T09:00", field: "2" } }, colors: teal, title: "X", logoDataUrl: LOGO }),
+  ];
+  for (const { svg, width, height } of pics) {
+    const bar = svg.slice(svg.indexOf('<g data-dhq="brand-bar">'));
+    assert.ok(bar.startsWith("<g"), "the bar is in the picture");
+    // sits on the bottom edge, full width, in DiamondHQ black with a gold line on top
+    assert.ok(bar.includes(`<rect x="0" y="${height - BRAND_BAR_H}" width="${width}" height="${BRAND_BAR_H}" fill="#0A0A0A"/>`));
+    assert.ok(bar.includes(`<rect x="0" y="${height - BRAND_BAR_H}" width="${width}" height="2" fill="#D4AF37"/>`));
+    // the wordmark is a drawn shape in DiamondHQ gold, whatever the tournament's colours or the mode
+    assert.match(bar, /<path [^>]*fill="#D4AF37" d="M[^"]{3000,}"><title>DiamondHQ<\/title>/);
+    assert.ok(!bar.includes("#0E8C8C") && !bar.includes("#765A0B"), "the bar never takes the tournament's colours");
+    assert.ok(bar.includes(DHQ_TAGLINE) && bar.includes(`>${DHQ_SITE}<`));
+    assert.ok(bar.includes(LOGO), "plate logo drawn");
+    // nothing in the bar is drawn outside the picture, and the old small footer line is gone
+    for (const m of bar.matchAll(/ y="([\d.]+)"/g)) assert.ok(+m[1] >= height - BRAND_BAR_H && +m[1] <= height);
+    assert.ok(!/font-size="13" font-weight="700" fill="[^"]+">DiamondHQ</.test(svg));
+    assert.ok(!/NaN|undefined/.test(bar));
+  }
+});
+
+test("brand bar: fits the narrowest picture, and only a data: logo is drawn", () => {
+  const bar = brandBar(460, 1000, "data:image/png;base64,AAAA");
+  const wordX = +/translate\(([\d.]+) /.exec(bar)[1];
+  const scale = +/scale\(([\d.]+)\)/.exec(bar)[1];
+  const pillX = +/<rect x="([\d.]+)" y="[\d.]+" width="128"/.exec(bar)[1];
+  assert.ok(wordX + 4091 * scale + 16 <= pillX, "wordmark clears the address pill");
+  assert.ok(pillX + 128 <= 460 - 28, "pill inside the right margin");
+  assert.ok(wordX + DHQ_TAGLINE.length * 7 <= 460 - 28, "tagline fits under the wordmark");
+  // no logo, or a web address (a canvas can't load it): the wordmark moves to the left margin, no <image>
+  for (const bad of ["", "https://example.com/logo.png", undefined]) {
+    const b = brandBar(460, 1000, bad);
+    assert.ok(!b.includes("<image"));
+    assert.match(b, /translate\(28 /);
+  }
+});
