@@ -876,7 +876,8 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   };
   if (stacked && type === "roundRobinPools") layoutHeader(460);
   let body = "", w = 0, h = 0;
-  let crestAt = null; // { x, top }: the open space under FINAL PLACINGS, for the big logo
+  let crestAt = null; // { x, top }: where the big logo goes (under FINAL PLACINGS); the picture grows to fit it
+  let crestDrawn = false; // triple elimination places the big logo itself when the list sits beside the winners bracket
   if (type === "singleElim") {
     const sec = elimSection("", data.rounds, elimRoundName, games, results, C, PAD, PAD + headerH);
     body = sec.svg; w = sec.width; h = sec.height;
@@ -983,11 +984,36 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       body += off ? `<g opacity="0.35">${box}</g>` : box;
       fy += BOX_H + 66;
     });
-    const pb = placingsBox(placingsTriple(data, games, results), fx, fy - 30, C);
-    body += pb.svg;
-    crestAt = { x: fx, top: pb.bottom };
+    // Final placings go in the open columns at the end of the winners bracket when there are any (7 teams and up;
+    // Jamie, Dec 30: "the final standings card needs to move up to the empty space at the end of winning bracket").
+    // Smaller brackets have no open column there, so the list stays under the finals.
+    const pl = placingsTriple(data, games, results);
+    const upY = y0 + 18; // level with the round names
+    const bandEnd = l1Y - 24; // the 1-loss bracket's heading starts under this
+    const finalsBottom = fy - 66; // bottom of the last finals box
+    if (wb.cols < cols && upY + 8 + pl.length * 22 + 8 <= bandEnd) {
+      const px = PAD + wb.cols * (BOX_W + COL_GAP);
+      const pb = placingsBox(pl, px, upY, C);
+      body += pb.svg;
+      h = Math.max(bottom, finalsBottom) - y0;
+      if (isDataImage(logoDataUrl)) {
+        // the big logo: under the list if it fits there, else in the next open column beside it. If neither has
+        // room (7 teams), the logo stays in the bar: the picture doesn't grow for it.
+        if (bandEnd - (pb.bottom + CREST_GAP) >= CREST_MIN) {
+          body += crest(px, pb.bottom, bandEnd - 10, logoDataUrl).svg;
+          crestDrawn = true;
+        } else if (wb.cols + 1 < cols && bandEnd - (upY + 8) >= CREST_MIN) {
+          body += crest(px + BOX_W + COL_GAP, upY + 8 - CREST_GAP, bandEnd - 10, logoDataUrl).svg;
+          crestDrawn = true;
+        }
+      }
+    } else {
+      const pb = placingsBox(pl, fx, fy - 30, C);
+      body += pb.svg;
+      crestAt = { x: fx, top: pb.bottom };
+      h = Math.max(bottom, pb.bottom) - y0;
+    }
     w = fx + BOX_W - PAD;
-    h = Math.max(bottom, pb.bottom) - y0;
   } else if (type === "roundRobin") {
     const all = rrGamesWithKeys(type, data);
     const teams = data.seeds || [...new Set(all.flatMap((g) => [g.home, g.away]))];
@@ -1022,8 +1048,8 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     }
   }
   // Elimination pictures: the logo goes big under FINAL PLACINGS and leaves the bar. Other pictures keep it in the bar.
-  const bigLogo = !!crestAt && isDataImage(logoDataUrl);
-  if (bigLogo) {
+  const bigLogo = (!!crestAt || crestDrawn) && isDataImage(logoDataUrl);
+  if (crestAt && bigLogo) {
     const cr = crest(crestAt.x, crestAt.top, PAD + headerH + h, logoDataUrl);
     body += cr.svg;
     h = Math.max(h, cr.bottom - 10 - (PAD + headerH));

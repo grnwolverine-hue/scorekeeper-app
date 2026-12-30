@@ -535,23 +535,41 @@ test("brand bar: fits the narrowest picture, and only a data: logo is drawn", ()
   }
 });
 
-test("big logo: under FINAL PLACINGS on every elimination size, clear of the list and the bar", () => {
+// every box drawn in the bracket (game boxes and the placings list), from the SVG
+const boxesOf = (svg) => {
+  const body = svg.slice(0, svg.indexOf('<g data-dhq="brand-bar">'));
+  return [...body.matchAll(/<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[89]"/g)].map((m) => m.slice(1).map(Number));
+};
+const hit = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+const crestOf = (svg) => {
+  const m = /<g data-dhq="crest"><svg x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+  return m ? m.slice(1).map(Number) : null;
+};
+const listOf = (svg) => {
+  const m = /FINAL PLACINGS<\/text><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+  return m ? m.slice(1).map(Number) : null;
+};
+
+test("big logo: on every elimination size it is clear of every box and of the bar", () => {
   const LOGO = "data:image/png;base64,AAAA";
   const sizes = [["singleElim", generateSingleElim, 2, 16], ["doubleElim", generateDoubleElim, 3, 16], ["tripleElim", genTriple, 3, 12]];
   for (const [type, gen, lo, hi] of sizes) {
     for (let n = lo; n <= hi; n++) {
       const { svg, width, height } = buildBracketSVG({ type, data: gen(T(n)), colors: C, title: "X", logoDataUrl: LOGO });
-      const m = /<g data-dhq="crest"><svg x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
-      const list = /FINAL PLACINGS<\/text><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
-      if (!list) { assert.ok(!m, `${type} ${n}: no placings list, no big logo`); continue; }
-      assert.ok(m, `${type} ${n}: big logo drawn`);
-      const [x, y, w, h] = m.slice(1).map(Number);
-      const [lx, ly, lw, lh] = list.slice(1).map(Number);
-      assert.ok(h >= CREST_MIN && h <= CREST_MAX, `${type} ${n}: ${h} tall`);
-      assert.ok(y >= ly + lh + 12, `${type} ${n}: below the list`);
-      assert.ok(y + h <= height - BRAND_BAR_H - 12, `${type} ${n}: above the bar`);
-      assert.ok(x >= lx && x + w <= lx + lw && x + w <= width, `${type} ${n}: inside the placings column`);
-      assert.ok(Math.abs(x + w / 2 - (lx + lw / 2)) <= 1, `${type} ${n}: centred under the list`);
+      const c = crestOf(svg), list = listOf(svg), tag = `${type} ${n}`;
+      const inBar = svg.slice(svg.indexOf('<g data-dhq="brand-bar">')).includes(LOGO);
+      assert.equal(!!c, !inBar, `${tag}: the logo is in the picture exactly once`);
+      if (!list) { assert.ok(!c, `${tag}: no placings list, no big logo`); continue; }
+      if (!c) { assert.equal(tag, "tripleElim 7", `${tag}: big logo drawn`); continue; }
+      const [x, y, w, h] = c;
+      assert.ok(h >= CREST_MIN && h <= CREST_MAX, `${tag}: ${h} tall`);
+      assert.ok(x >= 28 && x + w <= width - 28 && y + h <= height - BRAND_BAR_H - 12, `${tag}: inside the picture, above the bar`);
+      for (const b of boxesOf(svg)) assert.ok(!hit([x - 8, y - 8, w + 16, h + 16], b), `${tag}: clear of the box at ${b[0]},${b[1]}`);
+      const [lx, ly, lw, lh] = list;
+      const under = Math.abs(x + w / 2 - (lx + lw / 2)) <= 1 && y >= ly + lh + 12;
+      const beside = Math.abs(x + w / 2 - (lx + 240 + lw / 2)) <= 1 && y === ly;
+      // under the list, except the bigger triple brackets where the list fills the space: then beside it
+      assert.ok(type === "tripleElim" && n >= 9 ? beside : under, `${tag}: under the list (or beside it, triple 9+)`);
     }
   }
   // no logo passed: nothing big is drawn and the picture is no taller than the bracket needs
@@ -562,4 +580,27 @@ test("big logo: under FINAL PLACINGS on every elimination size, clear of the lis
   // fills the open space when there is plenty, never past CREST_MAX
   assert.equal(crest(0, 100, 1000, LOGO).height, CREST_MAX);
   assert.equal(crest(0, 100, 110, LOGO).height, CREST_MIN);
+});
+
+test("triple elim: FINAL PLACINGS sits at the end of the winners bracket from 7 teams up", () => {
+  for (let n = 3; n <= 12; n++) {
+    const d = genTriple(T(n));
+    const wbCols = layoutSection(d.wbRounds).cols;
+    const cols = Math.max(wbCols, layoutSection(d.lbRounds).cols, layoutSection(d.lb2Rounds || []).cols);
+    for (const logoDataUrl of ["", "data:image/png;base64,AAAA"]) {
+      const { svg } = buildBracketSVG({ type: "tripleElim", data: d, colors: C, title: "X", logoDataUrl });
+      const list = listOf(svg);
+      const boxes = boxesOf(svg).filter((b) => !(b[0] === list[0] && b[1] === list[1]));
+      for (const b of boxes) assert.ok(!hit(list, b), `${n}: the list is clear of the box at ${b[0]},${b[1]}`);
+      const loss1Y = +/ y="([\d.]+)"[^>]*>1-LOSS BRACKET</.exec(svg)[1];
+      if (n >= 7) {
+        assert.equal(list[0], 28 + wbCols * 240, `${n}: first open column after the winners bracket`);
+        assert.ok(list[1] + list[3] <= loss1Y - 20, `${n}: ends above the 1-loss bracket's heading`);
+      } else {
+        assert.equal(wbCols, cols, `${n}: no open column beside the winners bracket`);
+        assert.equal(list[0], 28 + cols * 240, `${n}: under the finals`);
+        assert.ok(list[1] > loss1Y, `${n}: below the finals games`);
+      }
+    }
+  }
 });
