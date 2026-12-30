@@ -36,15 +36,64 @@ function gameIndex(type, data) {
   return games;
 }
 
+// ---------- how many times the undefeated team must be beaten (Dec 30) ----------
+// Jamie: "we also need to modify how many times the last team must be beat. it is common for it to only require once."
+// The organizer picks it per bracket; it is saved in the bracket as champBeats.
+//   double elimination: 1 = one championship game, winner takes it. 2 = the if-needed game, as before.
+//   triple elimination: 1 = one championship game. 2 = the undefeated team must lose twice. 3 = true triple knockout.
+// A bracket saved before the setting has no champBeats: double elimination counts as 2 while it has its if-needed
+// game, triple elimination as 3 (how they were built).
+// The games that can no longer be played are taken out of the bracket (bracketReset, the last finals) and kept
+// beside it (bracketResetOff, finalsOff), so every list, picture and schedule simply doesn't see them, and they
+// come back with the same game numbers if the setting goes up again.
+export const CHAMP_BEATS_OPTIONS = { doubleElim: [1, 2], tripleElim: [1, 2, 3] };
+export const CHAMP_BEATS_DEFAULT = { doubleElim: 2, tripleElim: 1 }; // Jamie, Dec 30: triple starts on once
+export function champBeats(type, data) {
+  if (!data) return 1;
+  if (type === "doubleElim") return data.bracketReset ? 2 : 1;
+  if (type === "tripleElim") return [1, 2, 3].includes(Number(data.champBeats)) ? Number(data.champBeats) : 3;
+  return 1;
+}
+// Most championship games a triple-elimination setting can need: the undefeated team has n lives and the other
+// team at most 2 (it arrives with 1 or 2 losses), and never more than n.
+const tripleChampGames = (n) => n + Math.min(n, 2) - 1;
+export function withChampBeats(type, data, n) {
+  const opts = CHAMP_BEATS_OPTIONS[type];
+  if (!data || !opts) return data;
+  const want = opts.includes(Number(n)) ? Number(n) : CHAMP_BEATS_DEFAULT[type];
+  const out = { ...data, champBeats: want };
+  if (type === "doubleElim") {
+    if (want === 1 && data.bracketReset) { out.bracketResetOff = data.bracketReset; delete out.bracketReset; }
+    if (want === 2 && !data.bracketReset && data.bracketResetOff) { out.bracketReset = data.bracketResetOff; delete out.bracketResetOff; }
+    out.champBeats = out.bracketReset ? 2 : 1;
+    return out;
+  }
+  const all = [...(data.finals || []), ...(data.finalsOff || [])];
+  const keep = 2 + tripleChampGames(want); // F1, F2, then the championship games
+  out.finals = all.slice(0, keep);
+  if (all.length > keep) out.finalsOff = all.slice(keep);
+  else delete out.finalsOff;
+  return out;
+}
+// The first championship game: once it has a result the setting is locked.
+export function champFirstGameId(type, data) {
+  if (!data) return null;
+  if (type === "doubleElim") return data.grandFinal ? data.grandFinal.id : null;
+  if (type === "tripleElim") return ((data.finals || []).find((f) => f.label === "GF1") || {}).id || null;
+  return null;
+}
+
 // ---------- triple elimination finals (Dec 24) ----------
-// Finals run until someone has 3 losses. F1 = 1-loss champion vs 2-loss champion; F2 = the same two teams, only
-// if the 2-loss champion wins F1. Then the winners-bracket champion (0 losses) plays whoever came through, GF1 and
-// GF2-GF4 only as needed. The finals' slots are fixed (see generateTripleElim); this says which games are played.
+// F1 = 1-loss champion vs 2-loss champion; F2 = the same two teams, only if the 2-loss champion wins F1. Then the
+// winners-bracket champion (0 losses) plays whoever came through: GF1, and more games only as needed, until the
+// undefeated team has been beaten champBeats times (3 = true triple knockout) or the other team is out.
+// The finals' slots are fixed (see generateTripleElim); this says which games are played.
 // winnerOf(id) -> "A" | "B" | null for a finals game.
 // Returns { games: [{ id, label, a, b, status: "on" | "if" | "off" }], champion: slot | null }, where a / b are
 // slots ({ winnerOf } / { from }) of the bracket, resolved by the caller. "if" = may still be needed.
 export function tripleFinals(data, winnerOf) {
   const [f1, f2, ...gf] = data.finals;
+  const beats = champBeats("tripleElim", data);
   const L1 = f1.teamA, L2 = f1.teamB, W = data.wbChampion, S = gf[0].teamB;
   const games = [];
   let survivor = null, survLosses = 0;
@@ -56,24 +105,26 @@ export function tripleFinals(data, winnerOf) {
     const r2 = winnerOf(f2.id);
     if (r2) { survivor = r2 === "A" ? L1 : L2; survLosses = 2; }
   } else games.push({ id: f2.id, label: f2.label, a: L1, b: L2, status: "if" });
-  // Championship series: W (0 losses) vs the survivor; stops when a team reaches 3 losses.
-  let wl = 0, sl = survLosses, champion = null, pendingAt = -1;
-  const slEff = () => (survivor ? sl : r1 === "B" ? 2 : 1); // unknown survivor: plan for the longest series
+  // Championship series: W (0 losses) vs the survivor. W is beaten after `beats` losses. The survivor is out at its
+  // 3rd loss, and never gets more lives than W has (beats = 1: one game, winner takes it).
+  let wl = 0, sx = 0, champion = null, pendingAt = -1; // sx = the survivor's losses in this series
+  // unknown survivor: plan for the longest series
+  const sLives = () => Math.min(beats, 3 - (survivor ? survLosses : r1 === "B" ? 2 : 1));
   gf.forEach((g, i) => {
     const side = { a: W, b: S };
     if (champion) return games.push({ id: g.id, label: g.label, ...side, status: "off" });
     if (pendingAt >= 0 || !survivor) {
       if (pendingAt < 0) pendingAt = i;
-      const left = (3 - slEff()) + (3 - wl) - 1; // most games the series can still take, from pendingAt
+      const left = (sLives() - sx) + (beats - wl) - 1; // most games the series can still take, from pendingAt
       const k = i - pendingAt;
       return games.push({ id: g.id, label: g.label, ...side, status: k === 0 ? "on" : k < left ? "if" : "off" });
     }
     games.push({ id: g.id, label: g.label, ...side, status: "on" });
     const r = winnerOf(g.id);
     if (!r) { pendingAt = i; return; }
-    if (r === "A") sl++; else wl++;
-    if (sl >= 3) champion = W;
-    else if (wl >= 3) champion = survivor;
+    if (r === "A") sx++; else wl++;
+    if (sx >= sLives()) champion = W;
+    else if (wl >= beats) champion = survivor;
   });
   return { games, champion };
 }
@@ -548,6 +599,7 @@ export function placings(data, games, results) {
   const teamA = resolveTeam(gf.teamA, games, results), teamB = resolveTeam(gf.teamB, games, results);
   let champ = null, second = null;
   if (r14 && r14.winner === "A") { champ = teamA; second = teamB; }
+  else if (r14 && r14.winner === "B" && !data.bracketReset) { champ = teamB; second = teamA; } // one game, winner takes it
   else if (r14 && r14.winner === "B" && reset && (reset.winner === "A" || reset.winner === "B")) {
     champ = reset.winner === "A" ? teamA : teamB; second = reset.winner === "A" ? teamB : teamA;
   }
@@ -582,8 +634,9 @@ export function placingsTriple(data, games, results) {
   const S = resolveTeam(fin[2].teamB, games, results);
   const champ = st.champion ? resolveTeam(st.champion, games, results) : null;
   const second = champ ? (champ === W ? S : W) : null;
-  rows.push({ place: "1st", team: champ, pending: "Series winner" });
-  rows.push({ place: "2nd", team: second, pending: "Series loser" });
+  const oneGame = fin.length === 3; // one championship game: name it
+  rows.push({ place: "1st", team: champ, pending: oneGame ? `Winner of ${fin[2].id}` : "Series winner" });
+  rows.push({ place: "2nd", team: second, pending: oneGame ? `Loser of ${fin[2].id}` : "Series loser" });
   const [f1, f2] = fin;
   const r1 = results[f1.id], r2 = results[f2.id];
   const loserOf = (g, r) => (r && (r.winner === "A" || r.winner === "B") ? resolveTeam(r.winner === "A" ? g.teamB : g.teamA, games, results) : null);
@@ -620,6 +673,11 @@ const lightBg = (C) => {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150;
 };
 const lateOf = (C) => (lightBg(C) ? "#B45309" : LATE_COLOUR);
+// "If needed" games, which may never be played (Jamie, Dec 30: "lets make 'if games' a different color"): blue, with
+// a dashed outline so it still reads on a tournament whose own colour is blue. Once a game is needed it draws like
+// any other game; once it's known not to be needed it's greyed out.
+export const IF_COLOUR = "#6CB6FF";
+const ifOf = (C) => (lightBg(C) ? "#1D5FA8" : IF_COLOUR);
 const needsOf = (C) => (lightBg(C) ? "#B91C1C" : NEEDS_COLOUR);
 const seedOf = (team) => (team && SEED[team]) || null;
 const seedMark = (x, y, team, C, anchor = "start") => {
@@ -671,11 +729,11 @@ const BOX_W = 196, ROW_H = 24, BOX_H = ROW_H * 2, COL_GAP = 44, ROW_UNIT = 78, P
 
 const elimRoundName = (i, total) => (total - i === 1 ? "Final" : total - i === 2 ? "Semifinals" : total - i === 3 ? "Quarterfinals" : `Round ${i + 1}`);
 
-function gameBox(x, y, game, games, results, C) {
+function gameBox(x, y, game, games, results, C, ifNeeded = false) {
   const r = results && results[game.id];
   const done = r && (r.winner === "A" || r.winner === "B");
   const rows = [["A", game.teamA, r && r.scoreA], ["B", game.teamB, r && r.scoreB]];
-  let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${C.gold}">${esc(game.id)}</text>`;
+  let s = `<g><text x="${x}" y="${y - 6}" font-family="${MONO}" font-size="11" fill="${ifNeeded ? ifOf(C) : C.gold}">${esc(game.id)}</text>`;
   const sc = SCHED[game.id];
   const when = fmtSchedule(sc);
   const ut = umpText(game.id);
@@ -685,7 +743,7 @@ function gameBox(x, y, game, games, results, C) {
     s += `<rect x="${x - 2}" y="${y - 2}" width="${BOX_W + 4}" height="${BOX_H + 4}" rx="9" fill="none" stroke="${lateOf(C)}" stroke-width="1.5"/>`;
     s += greyWas(x + BOX_W, y + BOX_H + 13, sc.planWhen, C, "end");
   }
-  s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${done ? C.goldEdge : C.border}"/>`;
+  s += `<rect x="${x}" y="${y}" width="${BOX_W}" height="${BOX_H}" rx="8" fill="${C.card}" stroke="${ifNeeded ? ifOf(C) : done ? C.goldEdge : C.border}"${ifNeeded ? ' stroke-width="1.5" stroke-dasharray="5 4"' : ""}/>`;
   s += `<line x1="${x}" y1="${y + ROW_H}" x2="${x + BOX_W}" y2="${y + ROW_H}" stroke="${C.border}"/>`;
   rows.forEach(([side, slot, score], i) => {
     const decided = !!resolveTeam(slot, games, results);
@@ -862,7 +920,12 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
   // Header: title and details on one line when they fit; otherwise the details wrap under the title (Dec 20).
   const shownTitle = clip(title, 48);
   const rrNote = type === "roundRobin" || type === "roundRobinPools" ? "Scores read Away – Home (home bats last)" : "";
-  const detailParts = [FORMAT_NAMES[type], subtitle, Array.isArray(data.seeds) && data.seeds.length ? "Coloured number = seed" : "", rrNote].filter(Boolean);
+  // any game still drawn as "if needed"?
+  const anyIf =
+    type === "doubleElim" ? !!(data.bracketReset && data.grandFinal && !resultWinner(results)(data.grandFinal.id))
+    : type === "tripleElim" && (data.finals || []).length >= 3 ? tripleFinals(data, resultWinner(results)).games.some((g) => g.status === "if")
+    : false;
+  const detailParts = [FORMAT_NAMES[type], subtitle, Array.isArray(data.seeds) && data.seeds.length ? "Coloured number = seed" : "", anyIf ? "Blue dashed = if needed" : "", rrNote].filter(Boolean);
   const detailX = PAD + Math.ceil(shownTitle.length * 11.5) + 16;
   const moved = Object.values(SCHED).some((x) => x.changed);
   let detailLines = null; // set below once the width is known
@@ -925,22 +988,25 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
       }
       body += gameBox(gfX, gfY, gf, games, results, C);
       w = Math.max(w, gfX + BOX_W - PAD);
+      const rX = gfX + BOX_W + COL_GAP;
+      let placeY = gfY - 8; // no if-needed game: the placings sit in the next column, level with the championship
       if (data.bracketReset) {
-        const gfR = results[gf.id];
-        const lbChampWon = gfR && gfR.winner === "B";
+        const won = resultWinner(results)(gf.id);
+        const lbChampWon = won === "B", notNeeded = won === "A", open = !won; // open = still "if needed"
         const reset = { id: data.bracketReset.id, teamA: gf.teamA, teamB: gf.teamB };
-        const rX = gfX + BOX_W + COL_GAP;
-        body += `<text x="${rX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${lbChampWon ? "Bracket reset" : "If needed"}</text>`;
-        body += line(`M${gfX + BOX_W} ${gfY + BOX_H / 2} H${rX}`, true);
-        body += gameBox(rX, gfY, reset, { ...games, [reset.id]: reset }, results, C);
-        if (!lbChampWon) body += `<text x="${rX}" y="${gfY + BOX_H + 28}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">Only if the LB champion wins ${esc(gf.id)}</text>`;
+        body += `<text x="${rX}" y="${headY}" font-family="${FONT}" font-size="12" font-weight="600" fill="${open ? ifOf(C) : C.chalkDim}">${lbChampWon ? "Bracket reset" : notNeeded ? "Not needed" : "If needed"}</text>`;
+        body += `<path d="M${gfX + BOX_W} ${gfY + BOX_H / 2} H${rX}" fill="none" stroke="${open ? ifOf(C) : C.border}" stroke-width="2" stroke-dasharray="6 5"/>`;
+        const box = gameBox(rX, gfY, reset, { ...games, [reset.id]: reset }, results, C, open);
+        body += notNeeded ? `<g opacity="0.35">${box}</g>` : box;
+        if (open) body += `<text x="${rX}" y="${gfY + BOX_H + 28}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">Only if the LB champion wins ${esc(gf.id)}</text>`;
         w = Math.max(w, rX + BOX_W + 40 - PAD);
-        // Final placings, filled in as teams are knocked out (Jamie, Dec 15)
-        const pb = placingsBox(placings(data, games, results), rX, gfY + BOX_H + 62, C);
-        body += pb.svg;
-        crestAt = { x: rX, top: pb.bottom };
-        h = Math.max(h, pb.bottom - (PAD + headerH));
-      }
+        placeY = gfY + BOX_H + 62;
+      } else w = Math.max(w, rX + BOX_W - PAD);
+      // Final placings, filled in as teams are knocked out (Jamie, Dec 15)
+      const pb = placingsBox(placings(data, games, results), rX, placeY, C);
+      body += pb.svg;
+      crestAt = { x: rX, top: pb.bottom };
+      h = Math.max(h, pb.bottom - (PAD + headerH));
     }
 
   } else if (type === "tripleElim") {
@@ -963,24 +1029,27 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     const fx = PAD + cols * (BOX_W + COL_GAP);
     const st = tripleFinals(data, resultWinner(results));
     const f1id = (data.finals[0] || {}).id;
+    const beats = champBeats(type, data);
+    const gfSub = beats === 3 ? "Played until a team has 3 losses" : "Only if needed";
     const heads = {
       F1: ["Final 1", "1-loss champion vs 2-loss champion"],
       F2: ["Final 2 · if needed", `Only if the 2-loss team wins ${f1id}`],
       GF1: ["Championship", "Winners-bracket champion vs the finals winner"],
-      GF2: ["Championship · if needed", "Played until a team has 3 losses"],
-      GF3: ["Championship · if needed", "Played until a team has 3 losses"],
-      GF4: ["Championship · if needed", "Played until a team has 3 losses"],
+      GF2: ["Championship · if needed", gfSub],
+      GF3: ["Championship · if needed", gfSub],
+      GF4: ["Championship · if needed", gfSub],
     };
     body += `<text x="${fx}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">FINALS</text>`;
-    body += `<text x="${fx}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">Out after 3 losses</text>`;
+    body += `<text x="${fx}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${beats === 1 ? "One championship game" : beats === 2 ? "Undefeated team must lose twice" : "Out after 3 losses"}</text>`;
     let fy = y0 + 92;
     (data.finals || []).forEach((f) => {
       const s2 = (st.games.find((x) => x.id === f.id) || {}).status || "if";
       const [hd, sub] = heads[f.label] || [f.label, ""];
-      const off = s2 === "off";
-      body += `<text x="${fx}" y="${fy - 34}" font-family="${FONT}" font-size="12" font-weight="700" fill="${off ? C.chalkDim : headCol(C)}">${esc(off ? hd.replace(" · if needed", "") + " · not needed" : hd)}</text>`;
-      if (!off && s2 === "if") body += `<text x="${fx}" y="${fy - 20}" font-family="${FONT}" font-size="10.5" fill="${C.chalkDim}">${esc(clip(sub, 40))}</text>`;
-      const box = gameBox(fx, fy, f, games, results, C);
+      const off = s2 === "off", open = s2 === "if"; // open = may still be needed: blue
+      const plain = hd.replace(" · if needed", ""); // a game that is needed now reads like any other
+      body += `<text x="${fx}" y="${fy - 34}" font-family="${FONT}" font-size="12" font-weight="700" fill="${off ? C.chalkDim : open ? ifOf(C) : headCol(C)}">${esc(off ? plain + " · not needed" : open ? hd : plain)}</text>`;
+      if (open) body += `<text x="${fx}" y="${fy - 20}" font-family="${FONT}" font-size="10.5" fill="${C.chalkDim}">${esc(clip(sub, 40))}</text>`;
+      const box = gameBox(fx, fy, f, games, results, C, open);
       body += off ? `<g opacity="0.35">${box}</g>` : box;
       fy += BOX_H + 66;
     });
@@ -1135,7 +1204,8 @@ export function buildFieldScheduleSVG({ type, data, stages, results = {}, schedu
         let score = "";
         if (r) score = sides && sides.kind === "rr" ? `${r.scoreAway ?? ""}–${r.scoreHome ?? ""}` : `${r.scoreA ?? (r.winner === "A" ? "W" : "L")}–${r.scoreB ?? (r.winner === "B" ? "W" : "L")}`;
         const ifNeeded = isIfNeededGame(g.stage.type, g.stage.data, g.key) && (sides ? sides.status !== "on" : true) && !r;
-        if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11" fill="${C.chalkDim}">${sides && sides.status === "off" ? "not needed" : "if needed"}</text>`;
+        const notNeeded = sides && sides.status === "off";
+        if (ifNeeded) body += `<text x="${x + 132}" y="${ry + 17}" font-family="${FONT}" font-size="11"${notNeeded ? "" : ' font-weight="700"'} fill="${notNeeded ? C.chalkDim : ifOf(C)}">${notNeeded ? "not needed" : "if needed"}</text>`;
         body += `<text x="${x + 100}" y="${ry + 33}" font-family="${FONT}" font-size="12" fill="${C.chalk}">${esc(clip(`${a} ${sep} ${b}`, 30))}</text>`;
         if (score) body += `<text x="${x + COL - 10}" y="${ry + 17}" text-anchor="end" font-family="${MONO}" font-size="12" font-weight="700" fill="${C.gold}">${esc(score)}</text>`;
         const um = umpMap[g.key];

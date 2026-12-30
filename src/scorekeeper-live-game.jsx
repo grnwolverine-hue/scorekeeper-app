@@ -60,7 +60,7 @@ import { accountPassRows } from "./lib/account-home.mjs";
 import { leagueCode, decodeLeagueCode, coachInviteLink, managerInviteLink, leagueInviteFromSearch, coachInviteText, managerInviteText, inviteMailto, shareData, savePendingLeague, readPendingLeague, clearPendingLeague, syncLeagueTeamName, scheduleNameFixes } from "./lib/league-invite.mjs";
 import { coachPassCoversTeam, coachSeatCovered, coachTeamLimit, coveredTeamIds, passActive, toggleCoveredTeam, leaguePassActive, tournamentPassActive, COACH_PLANS, COACH_TEAM_LIMITS } from "./lib/passes.mjs";
 import { stagesOf, defaultTournamentTab, stageList, stagePatch, withStage, seedsFromRoundRobin, MAX_GENERATIONS, renameTeam, swapTeams, teamsWithResults, stageTeams } from "./lib/tournament-stages.mjs";
-import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor } from "./lib/bracket-image.mjs";
+import { allBracketGames, computeSchedule, computeUmps, fmtWhen, DEFAULT_GAME_LENGTH, LATE_COLOUR, gameSides, resultFromScore, openGamesFor, champBeats, withChampBeats, champFirstGameId, CHAMP_BEATS_DEFAULT, CHAMP_BEATS_OPTIONS } from "./lib/bracket-image.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCYOe0cu4qaY9DNCMScyGyu31DpgwpIwPY",
@@ -9087,6 +9087,10 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
       }
       bracketData = elimFormat === "singleElim" ? generateSingleElim(names) : elimFormat === "tripleElim" ? generateTripleElim(names) : generateDoubleElim(names);
       if (!bracketData.seeds) bracketData.seeds = [...names];
+      // How many times the undefeated team must be beaten (Dec 30): making the same format again keeps the
+      // organizer's choice; otherwise the default (triple: once, double: twice, i.e. the if-needed game).
+      if (CHAMP_BEATS_OPTIONS[elimFormat])
+        bracketData = withChampBeats(elimFormat, bracketData, cur && cur.type === elimFormat ? champBeats(cur.type, cur.data) : CHAMP_BEATS_DEFAULT[elimFormat]);
     }
     // scores belong to the old draw of THIS stage: warn, then clear them (game times stay on the game keys)
     const oldKeys = cur ? new Set(allBracketGames(cur.type, cur.data).map((g) => g.key)) : new Set();
@@ -9666,6 +9670,7 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                 )}
               </Card>
               {cur && <StageEditor stage={cur} results={dashResults} onSave={(data) => saveStageEdit(tab, data)} />}
+              {cur && tab === "elim" && <ChampionshipSetting stage={cur} results={dashResults} onSave={(data) => saveStageEdit(tab, data)} />}
               {cur && <BracketImageButton tournament={withStage(tournament, cur)} />}
               {cur && (
                 <TournamentGameTimes
@@ -9685,6 +9690,74 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
 
 // "Bracket image" button (Dec 15, 2026): opens the bracket as a picture, full screen, with live results
 // from tournaments/{id}/gameResults while it's open. Save or share it as a PNG from there.
+// How many times the undefeated team must be beaten in the championship (Jamie, Dec 30: "it is common for it to
+// only require once"). Double elimination: once or twice. Triple: once, twice or 3 times. Saved in the bracket
+// (champBeats, lib/bracket-image.mjs); locked once the first championship game has a score.
+function ChampionshipSetting({ stage, results, onSave }) {
+  const [busy, setBusy] = useState(false);
+  const opts = CHAMP_BEATS_OPTIONS[stage.type];
+  if (!opts) return null;
+  const now = champBeats(stage.type, stage.data);
+  const firstId = champFirstGameId(stage.type, stage.data);
+  const locked = !!(firstId && results && results[firstId]);
+  const label = { 1: "Once", 2: "Twice", 3: "3 times" };
+  const note =
+    now === 1
+      ? "One championship game. Whoever wins it wins the tournament."
+      : stage.type === "tripleElim"
+        ? now === 2
+          ? "The undefeated team must lose twice. Up to 3 championship games."
+          : "True triple knockout: played until a team has 3 losses. Up to 4 championship games."
+        : "If the losers-bracket team wins the championship game, the same two teams play once more.";
+  async function pick(n) {
+    if (n === now || locked || busy) return;
+    setBusy(true);
+    try {
+      await onSave(withChampBeats(stage.type, stage.data, n));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <div style={{ fontFamily: "Inter" }} data-testid="championship-setting">
+        <div style={{ color: C.chalk }} className="text-sm font-semibold">
+          Championship
+        </div>
+        <div style={{ color: C.chalkDim }} className="text-xs mb-2">
+          How many times does the undefeated team have to be beaten?
+        </div>
+        <div className="flex gap-2 mb-2">
+          {opts.map((n) => (
+            <button
+              key={n}
+              onClick={() => pick(n)}
+              disabled={locked || busy}
+              aria-pressed={n === now}
+              style={
+                n === now
+                  ? { background: C.goldCard, color: C.gold, border: "1px solid " + C.goldEdge, minHeight: 44 }
+                  : { background: C.surfaceAlt, color: C.chalk, border: "1px solid " + C.border, minHeight: 44 }
+              }
+              className="flex-1 rounded-xl py-2.5 text-sm font-semibold disabled:opacity-60"
+            >
+              {label[n]}
+            </button>
+          ))}
+        </div>
+        <div style={{ color: C.chalk }} className="text-xs">
+          {note}
+        </div>
+        {locked && (
+          <div style={{ color: C.chalkDim }} className="text-xs mt-1">
+            Locked: the championship has a score. Clear that score in Game times &amp; scores to change this.
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 // Edit a generated bracket (Dec 15): put a new name in a seed, swap two seeds, or swap two teams' places
 // (games / pools) while each keeps its seed. Teams that already have a score can't be changed.
 function StageEditor({ stage, results, onSave }) {
@@ -10532,14 +10605,18 @@ function TournamentBracketView({ type, data }) {
         <Card>
           <Eyebrow>Finals</Eyebrow>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-[11px] mt-1">
-            Played until a team has 3 losses.
+            {champBeats("tripleElim", data) === 1
+              ? "One championship game: whoever wins it wins the tournament."
+              : champBeats("tripleElim", data) === 2
+                ? "The undefeated team must lose twice."
+                : "Played until a team has 3 losses."}
           </div>
           <div className="mt-2">
             {f1 && <BracketGameRow id={f1.id} a={fmtSlot(f1.teamA)} b={fmtSlot(f1.teamB)} />}
             {f2 && <BracketGameRow id={f2.id} text={`If needed: same two teams again, only if the 2-loss team wins ${f1.id}`} />}
             {gf[0] && <BracketGameRow id={gf[0].id} a={fmtSlot(gf[0].teamA)} b={fmtSlot(gf[0].teamB)} />}
             {gf.slice(1).map((g) => (
-              <BracketGameRow key={g.id} id={g.id} text="If needed: same two teams again, until one has 3 losses" />
+              <BracketGameRow key={g.id} id={g.id} text={champBeats("tripleElim", data) === 3 ? "If needed: same two teams again, until one has 3 losses" : "If needed: same two teams again"} />
             ))}
           </div>
         </Card>

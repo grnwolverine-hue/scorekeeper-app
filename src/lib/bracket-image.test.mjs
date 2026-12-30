@@ -605,3 +605,132 @@ test("triple elim: FINAL PLACINGS sits at the end of the winners bracket from 7 
     }
   }
 });
+
+// ---------- how many times the undefeated team must be beaten (Dec 30) ----------
+import { champBeats, withChampBeats, champFirstGameId, CHAMP_BEATS_DEFAULT, IF_COLOUR, tripleFinals as triFinals, placings as dePlacings, placingsTriple as triPlacings, allBracketGames as allGames, computeSchedule as sched } from "./bracket-image.mjs";
+const triIndex = (d) => {
+  const g = {};
+  for (const k of ["wbRounds", "lbRounds", "lb2Rounds"]) (d[k] || []).forEach((r) => (r.games || []).forEach((x) => (g[x.id] = x)));
+  (d.finals || []).forEach((x) => (g[x.id] = x));
+  return g;
+};
+
+test("beat count: brackets saved before the setting keep how they were built", () => {
+  assert.equal(champBeats("doubleElim", generateDoubleElim(T(8))), 2);
+  assert.equal(champBeats("tripleElim", genTriple(T(8))), 3);
+  assert.equal(champBeats("singleElim", generateSingleElim(T(8))), 1);
+  assert.deepEqual(CHAMP_BEATS_DEFAULT, { doubleElim: 2, tripleElim: 1 });
+});
+
+test("beat count, double elimination: once drops the if-needed game, twice brings the same game back", () => {
+  const d = generateDoubleElim(T(8));
+  const once = withChampBeats("doubleElim", d, 1);
+  assert.equal(once.bracketReset, undefined);
+  assert.equal(champBeats("doubleElim", once), 1);
+  assert.ok(!allGames("doubleElim", once).some((g) => g.key === d.bracketReset.id), "not in the games list");
+  assert.equal(sched("doubleElim", once, { G1: { when: "2027-06-12T09:00", field: "1" } }, 60)[d.bracketReset.id], undefined, "no time planned for it");
+  assert.ok(d.bracketReset, "the original bracket is not changed");
+  const back = withChampBeats("doubleElim", once, 2);
+  assert.deepEqual(back.bracketReset, d.bracketReset);
+  assert.equal(back.bracketResetOff, undefined);
+  assert.deepEqual(withChampBeats("doubleElim", once, 1), once, "setting it again changes nothing");
+  // one game: whoever wins it is the champion, including the losers-bracket team
+  const gf = d.grandFinal.id, idx = index(once);
+  const res = {};
+  Object.keys(idx).forEach((id) => (res[id] = { winner: "A" }));
+  res[gf] = { winner: "B" };
+  const rows = dePlacings(once, idx, res);
+  assert.equal(rows[0].team, resolveTeam(d.grandFinal.teamB, idx, res));
+  assert.equal(rows[1].team, resolveTeam(d.grandFinal.teamA, idx, res));
+  // with the if-needed game, the same result leaves 1st open until the reset is played
+  assert.equal(dePlacings(d, idx, res)[0].team, null);
+  const pic = buildBracketSVG({ type: "doubleElim", data: once, colors: C, title: "X" }).svg;
+  assert.ok(!/If needed|Blue dashed/.test(pic) && pic.includes("FINAL PLACINGS"));
+});
+
+test("beat count, triple elimination: the finals shrink to the games that can be played", () => {
+  const d = genTriple(T(8));
+  const ids = d.finals.map((f) => f.id);
+  for (const [n, count] of [[1, 3], [2, 5], [3, 6]]) {
+    const x = withChampBeats("tripleElim", d, n);
+    assert.equal(champBeats("tripleElim", x), n);
+    assert.deepEqual(x.finals.map((f) => f.id), ids.slice(0, count), `${n}: same game numbers, first ${count}`);
+    assert.deepEqual(allGames("tripleElim", x).filter((g) => ids.includes(g.key)).map((g) => g.key), ids.slice(0, count));
+    assert.equal(champFirstGameId("tripleElim", x), ids[2]);
+    // back up to 3: every game returns
+    assert.deepEqual(withChampBeats("tripleElim", x, 3).finals, d.finals);
+    assert.equal(withChampBeats("tripleElim", x, 3).finalsOff, undefined);
+  }
+  assert.equal(d.finals.length, 6, "the original bracket is not changed");
+});
+
+test("beat count, triple elimination: every possible finals ends with a champion inside the games kept", () => {
+  for (const n of [1, 2, 3]) {
+    const d = withChampBeats("tripleElim", genTriple(T(8)), n);
+    const ids = d.finals.map((f) => f.id);
+    const idx = triIndex(d);
+    const base = {};
+    Object.keys(idx).filter((id) => !ids.includes(id)).forEach((id) => (base[id] = { winner: "A" }));
+    let endings = 0;
+    const play = (res) => {
+      const st = triFinals(d, (id) => (res[id] ? res[id].winner : null));
+      if (st.champion) {
+        endings++;
+        // the undefeated team lost exactly n times if it lost the title, fewer if it kept it
+        const wLosses = ids.slice(2).filter((id) => res[id] && res[id].winner === "B").length;
+        const W = resolveTeam(d.wbChampion, idx, res), champ = resolveTeam(st.champion, idx, res);
+        assert.equal(champ === W, wLosses < n, `beats ${n}: undefeated team out after ${n} loss(es)`);
+        assert.ok(st.games.every((g) => g.status !== "if"), "nothing left open once there is a champion");
+        const rows = triPlacings(d, idx, res);
+        assert.ok(rows[0].team && rows[1].team && rows[0].team !== rows[1].team);
+        return;
+      }
+      const next = st.games.find((g) => g.status === "on" && !res[g.id]);
+      assert.ok(next, `beats ${n}: there is always a next game until someone wins it`);
+      for (const w of ["A", "B"]) play({ ...res, [next.id]: { winner: w } });
+    };
+    play(base);
+    assert.ok(endings >= 4);
+    // one championship game: it decides it either way
+    if (n === 1) {
+      const f1A = { ...base, [ids[0]]: { winner: "A" } };
+      for (const w of ["A", "B"]) assert.ok(triFinals(d, (id) => ({ ...f1A, [ids[2]]: { winner: w } }[id] || {}).winner || null).champion);
+      assert.equal(triPlacings(d, idx, base)[0].pending, `Winner of ${ids[2]}`);
+    }
+    // twice: a 1-loss finalist gets two lives too (up to 3 games); a 2-loss finalist is out on its next loss
+    if (n === 2) {
+      const w = (res) => (id) => (res[id] ? res[id].winner : null);
+      const oneLoss = { ...base, [ids[0]]: { winner: "A" }, [ids[2]]: { winner: "A" } };
+      assert.equal(triFinals(d, w(oneLoss)).champion, null, "1-loss team survives one championship loss");
+      const twoLoss = { ...base, [ids[0]]: { winner: "B" }, [ids[1]]: { winner: "A" }, [ids[2]]: { winner: "A" } };
+      assert.ok(triFinals(d, w(twoLoss)).champion, "2-loss team is out on its next loss");
+    }
+  }
+});
+
+test("if-needed games are blue and dashed until they're decided", () => {
+  const dash = new RegExp(`stroke="${IF_COLOUR}" stroke-width="1.5" stroke-dasharray="5 4"`, "g");
+  const count = (svg) => (svg.match(dash) || []).length;
+  const d = generateDoubleElim(T(4));
+  const open = buildBracketSVG({ type: "doubleElim", data: d, colors: C, title: "X" }).svg;
+  assert.equal(count(open), 1);
+  assert.ok(open.includes("Blue dashed = if needed"));
+  // the winners-bracket team wins the championship: the if-needed game is greyed, not blue
+  const all = {};
+  Object.keys(index(d)).forEach((id) => (all[id] = { winner: "A" }));
+  const done = buildBracketSVG({ type: "doubleElim", data: d, results: all, colors: C, title: "X" }).svg;
+  assert.equal(count(done), 0);
+  assert.ok(done.includes(">Not needed<") && !done.includes("Blue dashed"));
+  // the losers-bracket team wins it: the reset is a real game now, drawn like any other
+  const reset = buildBracketSVG({ type: "doubleElim", data: d, results: { ...all, [d.grandFinal.id]: { winner: "B" } }, colors: C, title: "X" }).svg;
+  assert.equal(count(reset), 0);
+  assert.ok(reset.includes(">Bracket reset<"));
+  // triple elimination: Final 2 plus the if-needed championship games (0, 2 or 3 of them)
+  for (const [n, boxes] of [[1, 1], [2, 3], [3, 4]]) {
+    const t = withChampBeats("tripleElim", genTriple(T(8)), n);
+    assert.equal(count(buildBracketSVG({ type: "tripleElim", data: t, colors: C, title: "X" }).svg), boxes, `beats ${n}`);
+  }
+  // on cream the blue is darker
+  const lightC = { ...C, bg: "#F3ECDB" };
+  assert.ok(buildBracketSVG({ type: "doubleElim", data: d, colors: lightC, title: "X" }).svg.includes('stroke="#1D5FA8" stroke-width="1.5" stroke-dasharray="5 4"'));
+});
