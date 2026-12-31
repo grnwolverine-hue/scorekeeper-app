@@ -599,8 +599,9 @@ test("triple elim: FINAL PLACINGS sits at the end of the winners bracket from 7 
         assert.ok(list[1] + list[3] <= loss1Y - 20, `${n}: ends above the 1-loss bracket's heading`);
       } else {
         assert.equal(wbCols, cols, `${n}: no open column beside the winners bracket`);
-        assert.equal(list[0], 28 + cols * 240, `${n}: under the finals`);
-        assert.ok(list[1] > loss1Y, `${n}: below the finals games`);
+        const finalsX = +/<text x="([\d.]+)"[^>]*>FINALS</.exec(svg)[1];
+        assert.equal(list[0], finalsX, `${n}: under the championship games`);
+        assert.ok(list[1] > loss1Y, `${n}: below the championship games`);
       }
     }
   }
@@ -733,4 +734,74 @@ test("if-needed games are blue and dashed until they're decided", () => {
   // on cream the blue is darker
   const lightC = { ...C, bg: "#F3ECDB" };
   assert.ok(buildBracketSVG({ type: "doubleElim", data: d, colors: lightC, title: "X" }).svg.includes('stroke="#1D5FA8" stroke-width="1.5" stroke-dasharray="5 4"'));
+});
+
+// ---------- triple elimination: Final 1 beside the brackets, and a line for every step (Dec 30) ----------
+test("triple elim: Final 1 and its if-needed game sit where the brackets end, with the whole path drawn", () => {
+  const LOGO = "data:image/png;base64,AAAA";
+  // every straight piece of every path, as [x1, y1, x2, y2]
+  const pieces = (svg) => {
+    const out = [];
+    for (const m of svg.matchAll(/<path (?:data-dhq="path" )?d="([^"]+)" fill="none"/g)) {
+      let x = 0, y = 0;
+      for (const t of m[1].matchAll(/([MHVhv])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g)) {
+        const [, c, a, b] = t, nx = c === "M" ? +a : c === "H" ? +a : c === "h" ? x + +a : x, ny = c === "M" ? +b : c === "V" ? +a : c === "v" ? y + +a : y;
+        if (c !== "M") out.push([Math.min(x, nx), Math.min(y, ny), Math.max(x, nx), Math.max(y, ny)]);
+        x = nx; y = ny;
+      }
+    }
+    return out;
+  };
+  const boxAt = (svg, id) => {
+    const m = new RegExp(`>${id}</text>[\\s\\S]*?<rect x="([\\d.]+)" y="([\\d.]+)" width="196" height="48" rx="8"`).exec(svg);
+    return m ? [+m[1], +m[2]] : null;
+  };
+  for (let n = 3; n <= 12; n++) {
+    for (const beats of [1, 2, 3]) {
+      const d = withChampBeats("tripleElim", genTriple(T(n)), beats), tag = `${n} teams, beat ${beats}x`;
+      const { svg, width, height } = buildBracketSVG({ type: "tripleElim", data: d, colors: C, title: "X", logoDataUrl: LOGO });
+      // 1. nothing sits on top of anything else
+      const boxes = boxesOf(svg), c = crestOf(svg);
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!hit(boxes[i], boxes[j]), `${tag}: boxes at ${boxes[i]} and ${boxes[j]} overlap`);
+      for (const b of boxes) assert.ok(b[0] >= 28 && b[0] + b[2] <= width - 28 && b[1] + b[3] <= height - BRAND_BAR_H, `${tag}: box at ${b} inside the picture`);
+      // 2. no line runs through a box or the logo (touching an edge is how a line meets a box)
+      for (const [x1, y1, x2, y2] of pieces(svg)) {
+        for (const b of c ? [...boxes, c] : boxes)
+          assert.ok(!(x1 < b[0] + b[2] - 1 && x2 > b[0] + 1 && y1 < b[1] + b[3] - 1 && y2 > b[1] + 1), `${tag}: the line ${[x1, y1, x2, y2]} crosses the box at ${b}`);
+        assert.ok(x2 <= width - 8 && y2 <= height - BRAND_BAR_H, `${tag}: line inside the picture`);
+      }
+      // 3. Final 1: same column as Final 2, which is right above it; the championship is one column to the right
+      const [f1, f2, gf1] = d.finals;
+      const a = boxAt(svg, f1.id), b = boxAt(svg, f2.id), g = boxAt(svg, gf1.id);
+      assert.ok(a && b && g, `${tag}: Final 1, Final 2 and the championship are drawn`);
+      assert.equal(a[0], b[0], `${tag}: Final 2 is in Final 1's column`);
+      assert.equal(b[1], a[1] - 114, `${tag}: Final 2 right above Final 1`);
+      assert.equal(g[0], a[0] + 240, `${tag}: championship in the next column`);
+      // 4. the feeders reach Final 1: a line ends on its left edge at each slot, or comes straight up into it
+      const P = pieces(svg), near = (v, w) => Math.abs(v - w) < 0.6;
+      const into = (x, y) => P.some(([x1, y1, x2, y2]) => near(y1, y) && near(y2, y) && near(x2, x));
+      const from1 = boxAt(svg, f1.teamA.winnerOf);
+      assert.ok(into(a[0], a[1] + 12) && P.some(([x1, y1]) => near(x1, from1[0] + 196) && near(y1, from1[1] + 24)), `${tag}: 1-loss final joined to Final 1's top slot`);
+      if (f1.teamB.winnerOf) {
+        const from2 = boxAt(svg, f1.teamB.winnerOf);
+        const up = P.some(([x1, y1, x2, y2]) => near(x1, x2) && x1 > a[0] && x1 < a[0] + 196 && near(y1, a[1] + 48) && near(y2, from2[1]));
+        assert.ok(up || into(a[0], a[1] + 36), `${tag}: 2-loss final joined to Final 1's bottom slot`);
+        if (from2[0] === a[0]) assert.ok(up && from2[1] > a[1], `${tag}: Final 1 straight above the 2-loss final`);
+      }
+      // 5. Final 1 and the winners final both reach the championship; each if-needed championship game is joined on
+      assert.ok(into(g[0], g[1] + 36), `${tag}: Final 1 joined to the championship's bottom slot`);
+      assert.ok(into(g[0], g[1] + 12), `${tag}: winners final joined to the championship's top slot`);
+      const wbFinal = boxAt(svg, d.wbChampion.winnerOf);
+      assert.ok(P.some(([x1, y1]) => near(x1, wbFinal[0] + 196) && near(y1, wbFinal[1] + 24)), `${tag}: that line starts at the winners final`);
+      d.finals.slice(3).forEach((f, i) => {
+        const prev = boxAt(svg, d.finals[2 + i].id), cur = boxAt(svg, f.id);
+        assert.equal(cur[1], prev[1] + 114, `${tag}: ${f.id} under the game before it`);
+        assert.ok(P.some(([x1, y1, x2, y2]) => near(x1, x2) && x1 > cur[0] + 196 && near(y1, prev[1] + 24) && near(y2, cur[1] + 24)), `${tag}: ${f.id} joined to the game before it`);
+      });
+    }
+  }
+  // Jamie's 8-team bracket: Final 1 in the Round 5 column, level with the 1-loss final
+  const d8 = genTriple(T(8)), pic = buildBracketSVG({ type: "tripleElim", data: d8, colors: C, title: "X" }).svg;
+  const f1 = boxAt(pic, d8.finals[0].id), l1final = boxAt(pic, d8.finals[0].teamA.winnerOf), l2final = boxAt(pic, d8.finals[0].teamB.winnerOf);
+  assert.equal(f1[0], 28 + 4 * 240); assert.equal(f1[0], l2final[0]); assert.equal(f1[1], l1final[1]);
 });

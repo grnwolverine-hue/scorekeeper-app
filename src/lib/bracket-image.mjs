@@ -1010,81 +1010,139 @@ export function buildBracketSVG({ type, data, results = {}, schedule = {}, gameL
     }
 
   } else if (type === "tripleElim") {
-    // Winners, 1-loss and 2-loss brackets stacked; the finals in a column on the right, placings under them.
+    // Winners, 1-loss and 2-loss brackets stacked. Final 1 and its if-needed rematch sit where the 1-loss and
+    // 2-loss brackets end, and the championship games in their own column on the right, with lines for the whole
+    // path (Jamie, Dec 30: "Finals 1 and if game should be in column 5. Make sure lines are drawn between games so
+    // the path is visible").
     const y0 = PAD + headerH;
     const rn = (i) => `Round ${i + 1}`;
+    const colX = (c) => PAD + c * (BOX_W + COL_GAP);
+    const colOf = (pos) => Math.round((pos.x - PAD) / (BOX_W + COL_GAP));
     const wb = elimSection("WINNERS BRACKET", data.wbRounds, rn, games, results, C, PAD, y0);
     const l1Y = y0 + wb.height + 46;
     const l1 = elimSection("1-LOSS BRACKET", data.lbRounds, rn, games, results, C, PAD, l1Y);
-    let bottom = l1Y + l1.height;
-    let cols = Math.max(wb.cols, l1.cols);
+    const hasL2 = (data.lb2Rounds || []).some((r) => (r.games || []).length);
+    const l2lay = hasL2 ? layoutSection(data.lb2Rounds) : { cols: 0, items: [] };
+    const cols = Math.max(wb.cols, l1.cols, l2lay.cols); // columns the three brackets take
     body = wb.svg + l1.svg;
-    if ((data.lb2Rounds || []).some((r) => (r.games || []).length)) {
-      const l2Y = bottom + 46;
-      const l2 = elimSection("2-LOSS BRACKET", data.lb2Rounds, rn, games, results, C, PAD, l2Y);
-      body += l2.svg;
-      bottom = l2Y + l2.height;
-      cols = Math.max(cols, l2.cols);
-    }
-    const fx = PAD + cols * (BOX_W + COL_GAP);
+    const [fin1, fin2, ...gfs] = data.finals;
     const st = tripleFinals(data, resultWinner(results));
-    const f1id = (data.finals[0] || {}).id;
+    const statusOf = (f) => (st.games.find((x) => x.id === f.id) || {}).status || "if";
     const beats = champBeats(type, data);
     const gfSub = beats === 3 ? "Played until a team has 3 losses" : "Only if needed";
     const heads = {
       F1: ["Final 1", "1-loss champion vs 2-loss champion"],
-      F2: ["Final 2 · if needed", `Only if the 2-loss team wins ${f1id}`],
+      F2: ["Final 2 · if needed", `Only if the 2-loss team wins ${fin1.id}`],
       GF1: ["Championship", "Winners-bracket champion vs the finals winner"],
       GF2: ["Championship · if needed", gfSub],
       GF3: ["Championship · if needed", gfSub],
       GF4: ["Championship · if needed", gfSub],
     };
-    body += `<text x="${fx}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">FINALS</text>`;
-    body += `<text x="${fx}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${beats === 1 ? "One championship game" : beats === 2 ? "Undefeated team must lose twice" : "Out after 3 losses"}</text>`;
-    let fy = y0 + 92;
-    (data.finals || []).forEach((f) => {
-      const s2 = (st.games.find((x) => x.id === f.id) || {}).status || "if";
+    // one finals game: its heading, the "only if" line while it's open, and the box (blue = may still be needed)
+    const finalsGame = (f, x, y) => {
+      const s2 = statusOf(f);
       const [hd, sub] = heads[f.label] || [f.label, ""];
-      const off = s2 === "off", open = s2 === "if"; // open = may still be needed: blue
+      const off = s2 === "off", open = s2 === "if";
       const plain = hd.replace(" · if needed", ""); // a game that is needed now reads like any other
-      body += `<text x="${fx}" y="${fy - 34}" font-family="${FONT}" font-size="12" font-weight="700" fill="${off ? C.chalkDim : open ? ifOf(C) : headCol(C)}">${esc(off ? plain + " · not needed" : open ? hd : plain)}</text>`;
-      if (open) body += `<text x="${fx}" y="${fy - 20}" font-family="${FONT}" font-size="10.5" fill="${C.chalkDim}">${esc(clip(sub, 40))}</text>`;
-      const box = gameBox(fx, fy, f, games, results, C, open);
-      body += off ? `<g opacity="0.35">${box}</g>` : box;
-      fy += BOX_H + 66;
-    });
+      let g = `<text x="${x}" y="${y - 34}" font-family="${FONT}" font-size="12" font-weight="700" fill="${off ? C.chalkDim : open ? ifOf(C) : headCol(C)}">${esc(off ? plain + " · not needed" : open ? hd : plain)}</text>`;
+      if (open) g += `<text x="${x}" y="${y - 20}" font-family="${FONT}" font-size="10.5" fill="${C.chalkDim}">${esc(clip(sub, 40))}</text>`;
+      const box = gameBox(x, y, f, games, results, C, open);
+      return g + (off ? `<g opacity="0.35">${box}</g>` : box);
+    };
+    // a path between games: solid for a game that is played, blue dashes into one that may be, faint into one that isn't
+    const link = (d, f) => {
+      const s2 = f ? statusOf(f) : "on";
+      return `<path data-dhq="path" d="${d}" fill="none" stroke="${s2 === "if" ? ifOf(C) : C.border}" stroke-width="2"${s2 === "on" ? "" : ' stroke-dasharray="6 5"'}${s2 === "off" ? ' opacity="0.35"' : ""}/>`;
+    };
+    const GAME_STEP = BOX_H + 66; // one finals game under another, with room for its heading
+
     // Final placings go in the open columns at the end of the winners bracket when there are any (7 teams and up;
     // Jamie, Dec 30: "the final standings card needs to move up to the empty space at the end of winning bracket").
-    // The list takes the last open column, next to the finals, and the big logo the column before it (Jamie: "try
-    // putting the logo in round 5 column and placings in 6 column"). Smaller brackets have no open column there, so
-    // the list stays under the finals.
+    // The list takes the last open column and the big logo the column before it (Jamie: "try putting the logo in
+    // round 5 column and placings in 6 column"). Smaller brackets have no open column there, so the list goes under
+    // the championship games.
     const pl = placingsTriple(data, games, results);
     const upY = y0 + 18; // level with the round names
     const bandEnd = l1Y - 24; // the 1-loss bracket's heading starts under this
-    const finalsBottom = fy - 66; // bottom of the last finals box
-    if (wb.cols < cols && upY + 8 + pl.length * 22 + 8 <= bandEnd) {
-      const colX = (c) => PAD + c * (BOX_W + COL_GAP);
+    const listUp = wb.cols < cols && upY + 8 + pl.length * 22 + 8 <= bandEnd;
+    let upBottom = 0; // how far down the list and logo reach beside the winners bracket
+    if (listUp) {
       const pb = placingsBox(pl, colX(cols - 1), upY, C);
       body += pb.svg;
-      h = Math.max(bottom, finalsBottom) - y0;
+      upBottom = pb.bottom;
       if (isDataImage(logoDataUrl)) {
         // the big logo: in the open column left of the list; with only one open column (7 teams), under the list if
         // it fits there. If neither has room the logo stays in the bar: the picture doesn't grow for it.
-        if (cols - 2 >= wb.cols && bandEnd - (upY + 8) >= CREST_MIN) {
-          body += crest(colX(cols - 2), upY + 8 - CREST_GAP, bandEnd - 10, logoDataUrl).svg;
-          crestDrawn = true;
-        } else if (bandEnd - (pb.bottom + CREST_GAP) >= CREST_MIN) {
-          body += crest(colX(cols - 1), pb.bottom, bandEnd - 10, logoDataUrl).svg;
-          crestDrawn = true;
-        }
+        let cr = null;
+        if (cols - 2 >= wb.cols && bandEnd - (upY + 8) >= CREST_MIN) cr = crest(colX(cols - 2), upY + 8 - CREST_GAP, bandEnd - 10, logoDataUrl);
+        else if (bandEnd - (pb.bottom + CREST_GAP) >= CREST_MIN) cr = crest(colX(cols - 1), pb.bottom, bandEnd - 10, logoDataUrl);
+        if (cr) { body += cr.svg; crestDrawn = true; upBottom = Math.max(upBottom, cr.bottom); }
       }
-    } else {
-      const pb = placingsBox(pl, fx, fy - 30, C);
+    }
+
+    // Where things go. The winners-bracket champion's line runs along a lane to the championship: level with the
+    // winners final when nothing is in the way, otherwise just under the placings list and logo.
+    const wbF = data.wbChampion && data.wbChampion.winnerOf ? wb.pos[data.wbChampion.winnerOf] : null;
+    const wbMid = wbF ? wbF.y + BOX_H / 2 : y0 + 74;
+    const lane = Math.max(wbMid, upBottom ? upBottom + 10 : 0, y0 + 92); // y0 + 92 keeps the championship's heading clear of "FINALS"
+    const champY = lane - ROW_H / 2; // the lane runs into the championship's top slot
+    // Final 1: the column after the 1-loss final, level with it; if the 2-loss final is further right, in that
+    // final's column, straight above it (the same rule as the double-elimination championship). Final 2 (if
+    // needed) sits right above Final 1, so that column reads upward: 2-loss final, Final 1, Final 2.
+    const p1 = fin1.teamA && fin1.teamA.winnerOf ? l1.pos[fin1.teamA.winnerOf] : null;
+    const it2 = fin1.teamB && fin1.teamB.winnerOf ? l2lay.items.find((it) => it.game.id === fin1.teamB.winnerOf) : null;
+    const f1Col = Math.max(p1 ? colOf(p1) + 1 : l1.cols, it2 ? it2.col : 0);
+    const fCol = Math.max(cols, f1Col + 1); // the championship column
+    const fx = colX(fCol), f1X = colX(f1Col);
+    let top = lane + 10; // Final 2's heading starts under the lane, and under any winners-bracket game in its column
+    Object.values(wb.pos).forEach((q) => { if (colOf(q) === f1Col) top = Math.max(top, q.y + BOX_H + 18); });
+    const f2Y = Math.max((p1 ? p1.y : l1Y + 50) - GAME_STEP, top + 46);
+    const f1Y = f2Y + GAME_STEP;
+    let bottom = Math.max(l1Y + l1.height, f1Y + BOX_H + 18);
+    let p2 = null;
+    if (hasL2) {
+      // the 2-loss bracket starts under Final 1 when Final 1 stands in one of its columns
+      const l2Y = Math.max(l1Y + l1.height + 46, f1Col < l2lay.cols ? f1Y + BOX_H + 22 : 0);
+      const l2 = elimSection("2-LOSS BRACKET", data.lb2Rounds, rn, games, results, C, PAD, l2Y);
+      body += l2.svg;
+      bottom = Math.max(bottom, l2Y + l2.height);
+      p2 = it2 ? l2.pos[it2.game.id] : null;
+    }
+
+    // The path. 1-loss final into Final 1's top slot, 2-loss final into its bottom slot.
+    const inX = f1X - COL_GAP / 2;
+    if (p1) body += link(`M${p1.x + BOX_W} ${p1.y + BOX_H / 2} H${inX} V${f1Y + ROW_H / 2} H${f1X}`);
+    if (p2) body += colOf(p2) === f1Col
+      ? link(`M${f1X + 50} ${p2.y} V${f1Y + BOX_H}`) // straight up, left of the time label
+      : link(`M${p2.x + BOX_W} ${p2.y + BOX_H / 2} H${inX} V${f1Y + ROW_H * 1.5} H${f1X}`);
+    // Final 1 (and Final 2 when it's played) into the championship's bottom slot
+    const outX = fx - COL_GAP / 2;
+    body += link(`M${f1X + BOX_W} ${f1Y + BOX_H / 2} H${outX} V${champY + ROW_H * 1.5} H${fx}`);
+    body += link(`M${f1X + BOX_W} ${f2Y + BOX_H / 2} H${outX}`, fin2);
+    // winners-bracket champion into the championship's top slot, along the lane
+    if (wbF) {
+      const x1 = wbF.x + BOX_W;
+      body += lane === wbMid ? link(`M${x1} ${wbMid} H${fx}`) : link(`M${x1} ${wbMid} H${x1 + COL_GAP / 2} V${lane} H${fx}`);
+    }
+    body += finalsGame(fin1, f1X, f1Y) + finalsGame(fin2, f1X, f2Y);
+
+    // The championship column: the championship, then its if-needed games under it, joined down the right side.
+    body += `<text x="${fx}" y="${y0}" font-family="${FONT}" font-size="15" font-weight="700" letter-spacing="1" fill="${headCol(C)}">FINALS</text>`;
+    body += `<text x="${fx}" y="${y0 + 18}" font-family="${FONT}" font-size="12" font-weight="600" fill="${C.chalkDim}">${beats === 1 ? "One championship game" : beats === 2 ? "Undefeated team must lose twice" : "Out after 3 losses"}</text>`;
+    gfs.forEach((f, i) => {
+      const y = champY + i * GAME_STEP;
+      if (i > 0) body += link(`M${fx + BOX_W} ${y - GAME_STEP + BOX_H / 2} h12 V${y + BOX_H / 2} h-12`, f);
+      body += finalsGame(f, fx, y);
+    });
+    const finalsBottom = champY + (gfs.length - 1) * GAME_STEP + BOX_H; // bottom of the last championship box
+    if (listUp) h = Math.max(bottom, finalsBottom + 18) - y0;
+    else {
+      const pb = placingsBox(pl, fx, finalsBottom + 54, C);
       body += pb.svg;
       crestAt = { x: fx, top: pb.bottom };
       h = Math.max(bottom, pb.bottom) - y0;
     }
-    w = fx + BOX_W - PAD;
+    w = fx + BOX_W + (gfs.length > 1 ? 14 : 0) - PAD;
   } else if (type === "roundRobin") {
     const all = rrGamesWithKeys(type, data);
     const teams = data.seeds || [...new Set(all.flatMap((g) => [g.home, g.away]))];
