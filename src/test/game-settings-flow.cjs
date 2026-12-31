@@ -33,5 +33,21 @@ if (require.main === module) (async () => {
     const p = await settings(db); assert.ok(card(p).textContent.includes("Home or awaySet by the game you pick")); assert.ok(!btn(p, "Home"), "no Home / Away buttons until a game is picked or Unscheduled game is on");
     assert.ok(!p.text().includes("Pick a scheduled game, or use Unscheduled game below")); p.done();
   });
+  await t("Where and who: Unscheduled game is one row with Off / On; On brings up home or away, the field and the time", async () => {
+    const db = seed({ leagueId: "lg" }); db["leagues/lg"] = { name: "Spruce League", divisions: [] };
+    const p = await settings(db), row = () => p.q('[data-testid="settings-unscheduled"]'), b = (l) => [...row().querySelectorAll("button")].find((x) => x.textContent.trim() === l);
+    assert.ok(row().textContent.startsWith("Unscheduled gameNot on the league schedule")); assert.equal(b("Off").getAttribute("aria-pressed"), "true");
+    for (const l of ["Off", "On"]) assert.ok(parseInt(b(l).style.minHeight, 10) >= 44, l + ": touch target");
+    assert.ok(!p.q('[data-testid="settings-location"]') && !p.q('[aria-label="Game time"]'));
+    b("On").click(); await p.pause(); assert.equal(b("On").getAttribute("aria-pressed"), "true"); assert.ok(btn(p, "Home") && btn(p, "Away"), "home or away can be picked now");
+    const loc = p.q('[data-testid="settings-location"]'); assert.deepEqual([...loc.querySelectorAll("select")].map((x) => x.getAttribute("aria-label") || x.options[0].textContent).join(" | "), "Province | City | Ball park | Field #");
+    for (const x of loc.querySelectorAll("select")) assert.ok(parseInt(x.style.minHeight, 10) >= 44);
+    assert.ok(p.q('[aria-label="Game time"]')); b("Off").click(); await p.pause(); assert.ok(!p.q('[data-testid="settings-location"]')); p.done();
+  });
+  await t("Umpire name sits beside its label and still fills in the game", async () => {
+    const p = await settings(seed()), box = p.q('[aria-label="Umpire name"]');
+    assert.ok(box.parentElement.textContent.startsWith("Umpire name") && parseInt(box.style.minHeight, 10) >= 44);
+    p.type(box, "J. Carver"); await p.pause(); assert.equal(p.q('[aria-label="Umpire name"]').value, "J. Carver"); assert.ok(p.text().includes("Goes on the PDF export.")); p.done();
+  });
   console.log(`PASS game settings flow: ${n} steps`); process.exit(0);
 })();

@@ -15211,63 +15211,33 @@ export default function App() {
 
             <Card>
               <Eyebrow>Where and who</Eyebrow>
+              {/* Compact rows (Jamie, Dec 30: "lets fix it then"): each setting is its label with the control beside it,
+                  and the two-line explanations are gone or cut to one short line. */}
               {teamLeagueId && !appliedScheduledGame && (
-                <button
-                  type="button"
-                  onClick={() => setManualGameEntry((v) => !v)}
-                  aria-pressed={manualGameEntry}
-                  style={{
-                    background: manualGameEntry ? C.goldCard : C.card,
-                    border: `1px solid ${manualGameEntry ? C.goldEdge : C.border}`,
-                    borderRadius: 16,
-                    minHeight: 76,
-                    padding: "12px 16px",
-                    textAlign: "left",
-                  }}
-                  className="w-full flex items-center gap-3 mb-5"
-                >
-                  <span
-                    style={{
-                      width: 40, height: 40, borderRadius: 20, flexShrink: 0,
-                      background: manualGameEntry ? BOARD_ACCENT : C.controlAlt,
-                      color: manualGameEntry ? INK_ON_GOLD : C.textSoft,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}
-                  >
-                    <Pencil size={20} strokeWidth={2.2} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span style={{ display: "block", color: manualGameEntry ? BOARD_ACCENT : C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 17 }}>
-                      Unscheduled game
-                    </span>
-                    <span style={{ display: "block", color: C.textMuted, fontFamily: "Inter", fontSize: 14, marginTop: 2 }}>
-                      {manualGameEntry
-                        ? "On — fill in home/away, field and time below. Tap to switch back to the league schedule."
-                        : "Not on the league schedule? Tap to enter home/away, field and time yourself."}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      flexShrink: 0, borderRadius: 999, padding: "6px 12px", fontFamily: "Inter", fontWeight: 700, fontSize: 13, letterSpacing: "0.04em",
-                      background: manualGameEntry ? BOARD_ACCENT : "transparent",
-                      color: manualGameEntry ? INK_ON_GOLD : C.textSoft,
-                      border: `1px solid ${manualGameEntry ? BOARD_ACCENT : C.textFaint}`,
-                    }}
-                  >
-                    {manualGameEntry ? "ON" : "OFF"}
-                  </span>
-                </button>
+                <div className="flex items-center justify-between gap-3" style={{ minHeight: 44 }} data-testid="settings-unscheduled">
+                  <div className="min-w-0">
+                    <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">Unscheduled game</div>
+                    <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs">
+                      {manualGameEntry ? "Fill in home or away, field and time" : "Not on the league schedule"}
+                    </div>
+                  </div>
+                  <SegButtons
+                    compact
+                    value={manualGameEntry}
+                    onChange={setManualGameEntry}
+                    options={[{ v: false, l: "Off" }, { v: true, l: "On" }]}
+                  />
+                </div>
               )}
               {(!teamLeagueId || manualGameEntry) && !appliedScheduledGame && (
                 <>
-                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">Field / location</div>
-                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Included on the PDF export.</div>
-                  <div className="flex flex-col gap-2">
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className={`text-base mb-1.5 ${teamLeagueId ? "mt-3" : ""}`}>Field / location</div>
+                  <div className="grid grid-cols-2 gap-2" data-testid="settings-location">
                     <DA_CityProvinceSelect
                       value={locCity}
                       onChange={(e) => { setLocCity(e.target.value); setLocBallpark(""); setLocField(""); }}
-                      style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                      className="w-full rounded-xl px-4 text-base outline-none"
+                      style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48 }}
+                      className="w-full min-w-0 rounded-xl px-3 text-base outline-none"
                       cities={Object.keys(LOCATIONS)}
                       dimColor="#8A909C"
                     />
@@ -15275,8 +15245,8 @@ export default function App() {
                       value={locBallpark}
                       onChange={(e) => { setLocBallpark(e.target.value); setLocField(""); }}
                       disabled={!locCity}
-                      style={{ ...SCREEN_CARD, color: locCity ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 56, opacity: locCity ? 1 : 0.5 }}
-                      className="w-full rounded-xl px-4 text-base outline-none"
+                      style={{ ...SCREEN_CARD, color: locCity ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 48, opacity: locCity ? 1 : 0.5 }}
+                      className="w-full min-w-0 rounded-xl px-3 text-base outline-none"
                     >
                       <option value="">Ball park</option>
                       {locCity && Object.keys(LOCATIONS[locCity] || {}).map((park) => (<option key={park} value={park}>{park}</option>))}
@@ -15285,32 +15255,36 @@ export default function App() {
                       value={locField}
                       onChange={(e) => setLocField(e.target.value)}
                       disabled={!locBallpark}
-                      style={{ ...SCREEN_CARD, color: locBallpark ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 56, opacity: locBallpark ? 1 : 0.5 }}
-                      className="w-full rounded-xl px-4 text-base outline-none"
+                      style={{ ...SCREEN_CARD, color: locBallpark ? C.text : C.textFaint, fontFamily: "Inter", minHeight: 48, opacity: locBallpark ? 1 : 0.5 }}
+                      className="w-full min-w-0 rounded-xl px-3 text-base outline-none"
                     >
                       <option value="">Field #</option>
                       {locCity && locBallpark && (LOCATIONS[locCity]?.[locBallpark] || []).map((f) => (<option key={f} value={f}>Field {f}</option>))}
                     </select>
-                    <LocScoreExtras onPick={(c, b, f) => { setLocCity(c); setLocBallpark(b); setLocField(f || ""); }} />
+                    <div className="col-span-2"><LocScoreExtras onPick={(c, b, f) => { setLocCity(c); setLocBallpark(b); setLocField(f || ""); }} /></div>
                   </div>
-                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5">Game time</div>
-                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">Optional.</div>
-                  <input
-                    type="time"
-                    value={gameTime}
-                    onChange={(e) => setGameTime(e.target.value)}
-                    style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                    className="w-full rounded-xl px-4 text-base outline-none"
-                  />
+                  <div className="flex items-center justify-between gap-3 mt-2" style={{ minHeight: 48 }}>
+                    <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base shrink-0">
+                      Game time <span style={{ color: C.textMuted, fontWeight: 400 }} className="text-xs">optional</span>
+                    </div>
+                    <input
+                      type="time"
+                      value={gameTime}
+                      onChange={(e) => setGameTime(e.target.value)}
+                      aria-label="Game time"
+                      style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48, width: 150 }}
+                      className="rounded-xl px-3 text-base outline-none"
+                    />
+                  </div>
                 </>
               )}
               {registeredTournaments.length > 0 && (
                 <>
-                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-3">
                     Tournament game?
                   </div>
-                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
-                    Tag this game to a tournament so it counts toward that tournament's player ratings instead of your league's.
+                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs mb-1.5">
+                    Counts toward that tournament's player ratings instead of your league's.
                   </div>
                   <select
                     value={ratingTournament ? ratingTournament.id : ""}
@@ -15340,8 +15314,8 @@ export default function App() {
                       setRatingTournament({ id, name: reg ? reg.name : "Tournament", level });
                     }}
                     aria-label="Tournament this game belongs to"
-                    style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                    className="w-full rounded-xl px-4 text-base outline-none mb-4"
+                    style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48 }}
+                    className="w-full rounded-xl px-3 text-base outline-none mb-2"
                   >
                     <option value="">Not a tournament game</option>
                     {registeredTournaments.map((t) => (
@@ -15349,7 +15323,7 @@ export default function App() {
                     ))}
                   </select>
                   {/* Bracket image for coaches (Dec 15): one button per tournament this team joined. */}
-                  <div className="flex flex-col gap-2 -mt-2 mb-4">
+                  <div className="flex flex-col gap-2 mb-2">
                     {registeredTournaments.map((t) => (
                       <TournamentBracketButton key={t.id} db={db} fs={{ doc, getDoc, collection, onSnapshot }} tournamentId={t.id} name={t.name} />
                     ))}
@@ -15377,15 +15351,15 @@ export default function App() {
                         <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base">
                           Bracket game
                         </div>
-                        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
-                          Pick the game and the final score goes on the tournament bracket when you end the game.
+                        <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs mb-1.5">
+                          The final score goes on the bracket when you end the game.
                         </div>
                         <select
                           value={bg ? bg.key : ""}
                           onChange={(e) => pick(e.target.value)}
                           aria-label="Bracket game"
-                          style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                          className="w-full rounded-xl px-4 text-base outline-none mb-2"
+                          style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48 }}
+                          className="w-full rounded-xl px-3 text-base outline-none mb-2"
                         >
                           <option value="">Don't send the score</option>
                           {list.map((g) => (
@@ -15400,35 +15374,35 @@ export default function App() {
                             value={bg.ourSide}
                             onChange={(e) => pick(bg.key, e.target.value)}
                             aria-label="Which team are you in this bracket game"
-                            style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                            className="w-full rounded-xl px-4 text-base outline-none mb-2"
+                            style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48 }}
+                            className="w-full rounded-xl px-3 text-base outline-none mb-2"
                           >
                             <option value="first">We are {bg.first}</option>
                             <option value="second">We are {bg.second}</option>
                           </select>
                         )}
-                        <div className="mb-4" />
                       </>
                     );
                   })()}
                   {ratingTournament && !ratingTournament.level && (
-                    <div style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className="text-sm -mt-2 mb-4">
+                    <div style={{ color: BOARD_ACCENT, fontFamily: "Inter" }} className="text-sm mb-2">
                       The organizer hasn't set a level for this tournament yet. The game will be rated once they do.
                     </div>
                   )}
                 </>
               )}
-              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className={`text-base ${(!teamLeagueId || manualGameEntry) && !appliedScheduledGame ? "mt-5" : ""}`}>Umpire name</div>
-              <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm mt-0.5 mb-2">
-                Included on the PDF export so league administrators can reach the official.
+              <div className="flex items-center justify-between gap-3 mt-2" style={{ minHeight: 48 }}>
+                <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base shrink-0">Umpire name</div>
+                <input
+                  value={umpireName}
+                  onChange={(e) => setUmpireName(e.target.value)}
+                  placeholder="e.g. J. Carver"
+                  aria-label="Umpire name"
+                  style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 48 }}
+                  className="flex-1 min-w-0 rounded-xl px-3 text-base outline-none placeholder:opacity-50"
+                />
               </div>
-              <input
-                value={umpireName}
-                onChange={(e) => setUmpireName(e.target.value)}
-                placeholder="e.g. J. Carver"
-                style={{ ...SCREEN_CARD, color: C.text, fontFamily: "Inter", minHeight: 56 }}
-                className="w-full rounded-xl px-4 text-base outline-none placeholder:opacity-50"
-              />
+              <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-xs mt-1">Goes on the PDF export.</div>
             </Card>
 
             {/* Look (Dec 20): dark / light mode and background skin, saved on this phone. */}
