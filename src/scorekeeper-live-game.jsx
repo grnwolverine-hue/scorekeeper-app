@@ -40,7 +40,7 @@ import { glyphMap, glyphsFromTrack, packAbTrack } from "./lib/mini-diamond.mjs";
 import { SKINS_ON as SKIN_SHOP_ON, setSkinOwnership } from "./lib/look.mjs";
 import { isOwnerUser } from "./lib/owner-access.mjs";
 import { localToday, gameWhen, leagueGameRows, tournamentGameRows, tournamentOver, firstTab, savePick, takePick, totalRuns } from "./lib/coach-home.mjs";
-import { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
+import { FoldCard, TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, useLookArea, useLook, sideThemeStyle, PAGE_BG, C, useBrand, SCREEN_CARD, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList } from "./scrimmage-shared.jsx";
 import { packSpray } from "./spray-logic.mjs";
 import { leagueBattingRows, leagueObp, leagueSlg, topBy, rateText } from "./lib/batting-stats.mjs";
 import { buildPaEntry, addExtraBase, ledgerEntriesByLevel, ratingFor, statusFor, outleveledLine, newPlayerValue, LEVELS, DIVISION_AVG } from "./rating-engine.mjs";
@@ -5500,8 +5500,7 @@ export function HostTournamentCard({ leagueId, teams, games, schedule, seasons, 
   const pill = (on) => ({ background: on ? C.gold : C.surfaceAlt, color: on ? INK_ON_GOLD : C.chalk, fontFamily: "Inter", border: `1px solid ${on ? C.gold : C.line}`, minHeight: 44 });
   const rec = (r) => (r ? `${r.w}-${r.l}${r.t ? `-${r.t}` : ""}` : "new");
   return (
-    <Card>
-      <Eyebrow>Host a tournament</Eyebrow>
+    <FoldCard id="league-host" title="Host a tournament" summary="Icebreaker or year-end for one division">
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mb-3">
         Icebreaker or year-end for one division. Its teams are added automatically and seeded from the standings.
       </div>
@@ -5618,7 +5617,7 @@ export function HostTournamentCard({ leagueId, teams, games, schedule, seasons, 
       <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-2">
         After payment the tournament appears under Tournament → My Tournaments, with these teams already seeded.
       </div>
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -5701,8 +5700,7 @@ export function LeaguePlanCard({ leagueId, league, teams, onChanged }) {
   }
 
   return (
-    <Card>
-      <Eyebrow>Paid teams & rosters</Eyebrow>
+    <FoldCard id="league-paid" title="Paid teams & rosters" summary={allowed ? `${allowed} paid · ${teams.length} in the league` : "No team limit on record"} forceOpen={addOpen || !!busy}>
       {allowed ? (
         <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2" data-testid="paid-teams">
           {allowed} paid · {teams.length} in the league
@@ -5816,7 +5814,7 @@ export function LeaguePlanCard({ leagueId, league, teams, onChanged }) {
           {err}
         </div>
       )}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -7437,8 +7435,139 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             </div>
           </Card>
         )}
-        <Card>
-          <Eyebrow>Seasons</Eyebrow>
+        {/* League Setup, reorganized (Jamie, Dec 30: "league setup needs attention"). Every section folds to one row
+            (FoldCard). Order: teams first (requests, invites, paid teams, the list), then the season (seasons,
+            divisions, schedule), then the league itself (colours, home field, managers), then announcements and
+            hosting a tournament. A section opens by itself when it needs the manager: a team waiting, no divisions. */}
+        <FoldCard id="league-requests" title="Team requests" summary={"None waiting"} forceOpen={teamRequests.length > 0 || joiningTeams.some((x) => !teams.some((t) => t.id === x.teamId)) || !!approveError}>
+          {approveError && (
+            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm mt-1 mb-1">
+              {approveError}
+            </div>
+          )}
+          {joiningTeams.filter((x) => !teams.some((t) => t.id === x.teamId)).map((x) => (
+            <div key={x.teamId} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2">
+              {x.teamName} is approved and being added. If it isn't in the list in a minute, ask its coach to open Scorekeeper, then Lineup → Us.
+            </div>
+          ))}
+          {teamRequests.length === 0 ? (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
+              No pending requests. Coaches show up here after they open your invite link and ask to join.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 mt-2">
+              {teamRequests.map((req) => (
+                <div key={req.teamId} style={{ border: `1px solid ${C.line}`, borderRadius: 10 }} className="p-2">
+                  <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+                    {req.teamName}
+                  </div>
+                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+                    {req.requestedByEmail} · {divisions.find((d) => d.id === req.divisionId)?.name || "No division"}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => approveTeamRequest(req)}
+                      disabled={requestBusy === req.teamId}
+                      style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
+                      className="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      onClick={() => denyTeamRequest(req)}
+                      disabled={requestBusy === req.teamId}
+                      style={{ color: C.foul, fontFamily: "Inter" }}
+                      className="text-sm disabled:opacity-50"
+                    >
+                      Deny
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </FoldCard>
+        <FoldCard id="league-invite" title="Invite teams" summary={"Send coaches a join link"}>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-1 mb-2">
+            Send coaches this link. They sign in and ask to join, then you approve them here.
+          </div>
+          {divisions.length === 0 ? (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">Add a division first.</div>
+          ) : (
+            <>
+              <select
+                aria-label="Division for this invite"
+                value={inviteDivisionId}
+                onChange={(e) => { setCodeDivisionId(e.target.value); setJoinCode(null); }}
+                style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+                className="w-full rounded-xl px-3.5 py-3 text-base outline-none mb-2"
+              >
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+              <InviteShareButtons
+                key={inviteDivisionId}
+                link={coachInviteLink(sharePage(), leagueId, inviteDivisionId)}
+                text={coachInviteText(league.name, divisions.find((d) => d.id === inviteDivisionId)?.name)}
+                subject={`Join ${league.name || "our league"}`}
+              />
+              {joinCode ? (
+                <textarea
+                  readOnly
+                  value={joinCode}
+                  style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
+                  className="w-full rounded-xl px-3.5 py-3 text-xs outline-none mt-2"
+                  rows={3}
+                  onClick={(e) => e.target.select()}
+                />
+              ) : (
+                <button onClick={() => generateJoinCode(inviteDivisionId)} style={{ color: C.chalkDim, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline px-1 mt-1">
+                  Show the code instead
+                </button>
+              )}
+            </>
+          )}
+        </FoldCard>
+        <LeaguePlanCard leagueId={leagueId} league={league} teams={teams} onChanged={() => setLoadAttempt((x) => x + 1)} />
+        <FoldCard id="league-teams" title="Teams registered" summary={teams.length ? `${teams.length} team${teams.length === 1 ? "" : "s"}` : "None yet"}>
+          <div className="flex items-center justify-end">
+            {teams.length > 0 && (
+              <button onClick={() => setShowTeamsScreen(true)} style={{ color: C.gold, fontFamily: "Inter" }} className="text-base underline py-3 px-3">
+                Edit teams &amp; numbers
+              </button>
+            )}
+          </div>
+          {teams.length === 0 ? (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
+              No teams have joined yet — send coaches the link under Invite teams.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1 mt-2">
+              {orderedTeams.map((t) => (
+                <div key={t.id} className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs w-4 shrink-0 text-right">
+                      {displayNumber(t.id)}
+                    </span>
+                    {t.logoDataUrl ? (
+                      <img src={t.logoDataUrl} alt="" className="w-6 h-6 rounded object-cover shrink-0" />
+                    ) : (
+                      <div style={{ background: C.surfaceAlt }} className="w-6 h-6 rounded shrink-0" />
+                    )}
+                    <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm truncate">
+                      {t.teamName || "(unnamed team)"}
+                    </span>
+                  </div>
+                  <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs uppercase shrink-0">
+                    {divisions.find((d) => d.id === t.divisionId)?.name || "No division"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </FoldCard>
+        <FoldCard id="league-seasons" title="Seasons" summary={(seasons.find((x) => x.id === activeSeasonId) || seasons[0] || {}).name ? `${(seasons.find((x) => x.id === activeSeasonId) || seasons[0]).name} · active` : "None yet"}>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             New games and schedule entries get tagged with whichever season is active. Standings and stat leaders
             reset per season — switch which one you're viewing from the Stats tab.
@@ -7475,9 +7604,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               Add
             </button>
           </div>
-        </Card>
-        <Card>
-          <Eyebrow>Divisions</Eyebrow>
+        </FoldCard>
+        <FoldCard id="league-divisions" title="Divisions" summary={divisions.length ? divisions.map((d) => d.name).join(", ") : "None yet"} forceOpen={divisions.length === 0}>
           <div className="flex flex-col gap-1.5 mt-2 mb-2">
             {divisions.map((div) => (
               <div key={div.id} className="flex items-center justify-between">
@@ -7529,9 +7657,8 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               Add
             </button>
           </div>
-        </Card>
-        <Card>
-          <Eyebrow>Schedule</Eyebrow>
+        </FoldCard>
+        <FoldCard id="league-schedule" title="Schedule" summary={"Built on the Calendar tab"}>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             With your season and divisions set, build the schedule from the Calendar tab — new games there tag
             themselves with whichever season is active above.
@@ -7543,96 +7670,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
           >
             Go to Calendar
           </button>
-        </Card>
-
-        <Card>
-          <Eyebrow>Team requests</Eyebrow>
-          {approveError && (
-            <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-sm mt-1 mb-1">
-              {approveError}
-            </div>
-          )}
-          {joiningTeams.filter((x) => !teams.some((t) => t.id === x.teamId)).map((x) => (
-            <div key={x.teamId} style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-2">
-              {x.teamName} is approved and being added. If it isn't in the list in a minute, ask its coach to open Scorekeeper, then Lineup → Us.
-            </div>
-          ))}
-          {teamRequests.length === 0 ? (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
-              No pending requests. Coaches show up here after they open your invite link and ask to join.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2 mt-2">
-              {teamRequests.map((req) => (
-                <div key={req.teamId} style={{ border: `1px solid ${C.line}`, borderRadius: 10 }} className="p-2">
-                  <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
-                    {req.teamName}
-                  </div>
-                  <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-                    {req.requestedByEmail} · {divisions.find((d) => d.id === req.divisionId)?.name || "No division"}
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => approveTeamRequest(req)}
-                      disabled={requestBusy === req.teamId}
-                      style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
-                      className="flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => denyTeamRequest(req)}
-                      disabled={requestBusy === req.teamId}
-                      style={{ color: C.foul, fontFamily: "Inter" }}
-                      className="text-sm disabled:opacity-50"
-                    >
-                      Deny
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-        <LeaguePlanCard leagueId={leagueId} league={league} teams={teams} onChanged={() => setLoadAttempt((x) => x + 1)} />
-        <Card>
-          <div className="flex items-center justify-between">
-            <Eyebrow>Teams registered</Eyebrow>
-            {teams.length > 0 && (
-              <button onClick={() => setShowTeamsScreen(true)} style={{ color: C.gold, fontFamily: "Inter" }} className="text-base underline py-3 px-3">
-                Edit teams &amp; numbers
-              </button>
-            )}
-          </div>
-          {teams.length === 0 ? (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-2">
-              No teams have joined yet — send coaches the link under Invite teams.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1 mt-2">
-              {orderedTeams.map((t) => (
-                <div key={t.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span style={{ color: C.chalkDim, fontFamily: "IBM Plex Mono" }} className="text-xs w-4 shrink-0 text-right">
-                      {displayNumber(t.id)}
-                    </span>
-                    {t.logoDataUrl ? (
-                      <img src={t.logoDataUrl} alt="" className="w-6 h-6 rounded object-cover shrink-0" />
-                    ) : (
-                      <div style={{ background: C.surfaceAlt }} className="w-6 h-6 rounded shrink-0" />
-                    )}
-                    <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm truncate">
-                      {t.teamName || "(unnamed team)"}
-                    </span>
-                  </div>
-                  <span style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs uppercase shrink-0">
-                    {divisions.find((d) => d.id === t.divisionId)?.name || "No division"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+        </FoldCard>
         <Card>
           <Eyebrow>League colours</Eyebrow>
           <TeamColoursPicker
@@ -7647,18 +7685,7 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             error={leagueBrandSave.error}
           />
         </Card>
-        <HostTournamentCard
-          leagueId={leagueId}
-          teams={teams}
-          games={games}
-          schedule={schedule}
-          seasons={seasons}
-          activeSeasonId={activeSeasonId}
-          divisions={divisions}
-          effectiveSeasonId={effectiveSeasonId}
-        />
-        <Card>
-          <Eyebrow>Home field</Eyebrow>
+        <FoldCard id="league-home-field" title="Home field" summary={league?.homeCity ? [league.homeCity, league.homeBallpark].filter(Boolean).join(" · ") : "Not set"}>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             Set once here — scheduling a game only asks for a field number after this is set.
           </div>
@@ -7694,9 +7721,66 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
             </select>
             <LocLeagueExtras leagueId={leagueId} league={league} onPlace={updateHomeField} onFields={(f) => setLeague((l) => ({ ...l, homeFields: f }))} />
           </div>
-        </Card>
-        <Card>
-          <Eyebrow>Announcements</Eyebrow>
+        </FoldCard>
+        <FoldCard id="league-managers" title="Managers" summary={`${managers.length} manager${managers.length === 1 ? "" : "s"}`}>
+          <div className="flex flex-col gap-1.5 mt-2 mb-3">
+            {managers.map((m) => (
+              <div key={m.uid} className="flex items-center justify-between">
+                <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm truncate">
+                  {m.email}
+                  {m.uid === myUid ? " · you" : ""}
+                </span>
+                {m.uid !== myUid && managers.length > 1 && (
+                  <button onClick={() => removeManager(m.uid)}>
+                    <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-2 mb-2">
+            <input
+              value={inviteEmail}
+              onChange={(e) => { setInviteEmail(e.target.value); setInviteMsg(null); }}
+              type="email"
+              placeholder="Invite manager by email"
+              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+              className="flex-1 min-w-0 rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
+            />
+            <button
+              disabled={inviteBusy || !inviteEmail.trim()}
+              onClick={inviteManager}
+              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
+              className="rounded-xl px-3 py-3.5 text-sm font-semibold disabled:opacity-50"
+            >
+              Invite
+            </button>
+          </div>
+          {inviteMsg && (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
+              {inviteMsg}
+            </div>
+          )}
+          {invitedEmail ? (
+            <div style={{ background: C.surfaceAlt }} className="rounded-xl p-3">
+              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mb-2">
+                <span className="font-semibold" style={{ wordBreak: "break-all" }}>{invitedEmail}</span> can now be a manager. Send them this link:
+              </div>
+              <InviteShareButtons
+                key={invitedEmail}
+                link={managerInviteLink(sharePage(), leagueId)}
+                text={managerInviteText(league.name, invitedEmail)}
+                subject={`Help manage ${league.name || "our league"}`}
+                to={invitedEmail}
+              />
+            </div>
+          ) : (
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
+              Add their email, then send them the link. The app doesn't email them for you.
+            </div>
+          )}
+        </FoldCard>
+        <FoldCard id="league-announcements" title="Announcements" summary={announcements.length ? `${announcements.length} posted` : "None posted"}>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             Posted here reaches every coach in the league — field closures, schedule notices, anything they should
             all see. Notifies anyone with notifications turned on.
@@ -7842,109 +7926,17 @@ function LeagueDashboard({ leagueId, myUid, onExit }) {
               })}
             </div>
           )}
-        </Card>
-        <Card>
-          <Eyebrow>Invite teams</Eyebrow>
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-1 mb-2">
-            Send coaches this link. They sign in and ask to join, then you approve them here.
-          </div>
-          {divisions.length === 0 ? (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm">Add a division first.</div>
-          ) : (
-            <>
-              <select
-                aria-label="Division for this invite"
-                value={inviteDivisionId}
-                onChange={(e) => { setCodeDivisionId(e.target.value); setJoinCode(null); }}
-                style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-                className="w-full rounded-xl px-3.5 py-3 text-base outline-none mb-2"
-              >
-                {divisions.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-              <InviteShareButtons
-                key={inviteDivisionId}
-                link={coachInviteLink(sharePage(), leagueId, inviteDivisionId)}
-                text={coachInviteText(league.name, divisions.find((d) => d.id === inviteDivisionId)?.name)}
-                subject={`Join ${league.name || "our league"}`}
-              />
-              {joinCode ? (
-                <textarea
-                  readOnly
-                  value={joinCode}
-                  style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "IBM Plex Mono", border: `1px solid ${C.line}` }}
-                  className="w-full rounded-xl px-3.5 py-3 text-xs outline-none mt-2"
-                  rows={3}
-                  onClick={(e) => e.target.select()}
-                />
-              ) : (
-                <button onClick={() => generateJoinCode(inviteDivisionId)} style={{ color: C.chalkDim, fontFamily: "Inter", minHeight: 44 }} className="text-sm underline px-1 mt-1">
-                  Show the code instead
-                </button>
-              )}
-            </>
-          )}
-        </Card>
-        <Card>
-          <Eyebrow>Managers</Eyebrow>
-          <div className="flex flex-col gap-1.5 mt-2 mb-3">
-            {managers.map((m) => (
-              <div key={m.uid} className="flex items-center justify-between">
-                <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm truncate">
-                  {m.email}
-                  {m.uid === myUid ? " · you" : ""}
-                </span>
-                {m.uid !== myUid && managers.length > 1 && (
-                  <button onClick={() => removeManager(m.uid)}>
-                    <IconHit><X size={22} style={{ color: C.chalkDim }} /></IconHit>
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2 mb-2">
-            <input
-              value={inviteEmail}
-              onChange={(e) => { setInviteEmail(e.target.value); setInviteMsg(null); }}
-              type="email"
-              placeholder="Invite manager by email"
-              style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-              className="flex-1 min-w-0 rounded-xl px-3.5 py-3 text-base outline-none placeholder:opacity-50"
-            />
-            <button
-              disabled={inviteBusy || !inviteEmail.trim()}
-              onClick={inviteManager}
-              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter" }}
-              className="rounded-xl px-3 py-3.5 text-sm font-semibold disabled:opacity-50"
-            >
-              Invite
-            </button>
-          </div>
-          {inviteMsg && (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-2">
-              {inviteMsg}
-            </div>
-          )}
-          {invitedEmail ? (
-            <div style={{ background: C.surfaceAlt }} className="rounded-xl p-3">
-              <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mb-2">
-                <span className="font-semibold" style={{ wordBreak: "break-all" }}>{invitedEmail}</span> can now be a manager. Send them this link:
-              </div>
-              <InviteShareButtons
-                key={invitedEmail}
-                link={managerInviteLink(sharePage(), leagueId)}
-                text={managerInviteText(league.name, invitedEmail)}
-                subject={`Help manage ${league.name || "our league"}`}
-                to={invitedEmail}
-              />
-            </div>
-          ) : (
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs">
-              Add their email, then send them the link. The app doesn't email them for you.
-            </div>
-          )}
-        </Card>
+        </FoldCard>
+        <HostTournamentCard
+          leagueId={leagueId}
+          teams={teams}
+          games={games}
+          schedule={schedule}
+          seasons={seasons}
+          activeSeasonId={activeSeasonId}
+          divisions={divisions}
+          effectiveSeasonId={effectiveSeasonId}
+        />
         </>
         )}
       </div>

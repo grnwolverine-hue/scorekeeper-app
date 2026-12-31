@@ -1619,6 +1619,35 @@ function FoldRow({ title, summary, open, onToggle, testId }) {
     </button>
   );
 }
+// A whole card that folds to one row: its title and a line saying what's set (Jamie, Dec 30: "league setup needs
+// attention"; the tab was about 12 cards and 3,500 px on a phone). Tap the row to open or close it; the phone
+// remembers each one (dhq.fold.<id>). forceOpen: something inside needs the user now (a team waiting to be
+// approved, nothing set up yet), so it shows open whatever was saved.
+function FoldCard({ id, title, summary, forceOpen = false, children }) {
+  const [saved, setOpen] = useFold(id);
+  const open = forceOpen || saved;
+  return (
+    <Card style={open ? undefined : { paddingTop: 10, paddingBottom: 10 }}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        data-testid={"fold-" + id}
+        style={{ width: "100%", minHeight: 44, background: "transparent", fontFamily: "Inter", textAlign: "left" }}
+        className="flex items-center justify-between gap-3"
+      >
+        <span className="min-w-0 flex-1">
+          <span style={{ color: C.trim, letterSpacing: "0.16em" }} className="block text-xs font-semibold uppercase">{title}</span>
+          {!open && summary ? <span style={{ color: C.chalk, fontSize: 14 }} className="block truncate mt-0.5">{summary}</span> : null}
+        </span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: C.textFaint, flexShrink: 0, transform: open ? "rotate(90deg)" : "none", transition: "transform 150ms" }}>
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+      {open && <div className="mt-1">{children}</div>}
+    </Card>
+  );
+}
 function FoldDone({ onClose }) {
   return (
     <button type="button" onClick={() => onClose(false)} style={{ ...SCREEN_CARD, width: "100%", minHeight: 48, borderRadius: 14, color: C.text, fontFamily: "Inter", fontWeight: 600, fontSize: 15 }} className="mt-3">
@@ -2016,4 +2045,4 @@ function TeamColoursPicker({ brand, onPick, onReset, onClearSecondary, saveState
 }
 
 
-export { TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, SkinCheckoutNotice, MiniDiamond, MiniDiamonds, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };
+export { FoldCard, TeamColoursPicker, LookPicker, ModeToggle, setSkinShop, SkinCheckoutNotice, MiniDiamond, MiniDiamonds, sideThemeStyle, useLook, useLookArea, applyLookAndTheme, PAGE_BG, C, getThemeHex, installTheme, setThemeColours, useBrand, SCREEN_CARD, CARD_BG, DISPLAY_FONT, INK_ON_GOLD, FONT_IMPORT, OUTCOME_DEFS, OUTCOME_MAP, NO_LOCATION_CODES, EMPTY_STAT, fcOptions, applyOutcome, applyToStatLine, bumpRun, Eyebrow, Card, ScreenHeader, SegButtons, DoneButton, ScrimmageRoot, RUNNER_REQUIRED_CODES, OUTCOME_STYLE, OutcomeButtons, DIAMOND_HQ_PLATE_LOGO, FieldBackground, BOARD_VB, BOARD_ACCENT, boardPct, BaseDiamond, Linescore, BattingOrderList };

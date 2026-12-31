@@ -43,7 +43,29 @@ module.exports.open = open;
 let n = 0; const t = async (name, fn) => { try { await fn(); n++; } catch (e) { console.log("FAIL league invite flow: " + name + "\n" + e.stack); process.exit(1); } };
 if (require.main === module) (async () => {
   const db = seed(); let coachLink, mgrLink;
-  const manage = async () => { const p = open(db, U.mgr, "?menu=leaguedash"); await p.wait("already signed in as"); p.click("Continue"); await p.wait("View calendar"); p.click("View calendar"); await p.pause(); p.click("Setup"); await p.wait("Invite teams"); return p; };
+  const manage = async (folded = false) => { const p = open(db, U.mgr, "?menu=leaguedash"); await p.wait("already signed in as"); p.click("Continue"); await p.wait("View calendar"); p.click("View calendar"); await p.pause(); p.click("Setup"); await p.wait("Invite teams"); if (folded) return p;
+    // League Setup folds every section to one row (Dec 30): open them all, as a manager working through the tab would
+    for (const b of p.w.document.querySelectorAll('[data-testid^="fold-league-"][aria-expanded="false"]')) b.click(); await p.pause(); return p; };
+  await t("League Setup opens folded: one row per section, saying what's set; a section opens on a tap and stays open", async () => {
+    const p = await manage(true), fold = (id) => p.q(`[data-testid="fold-league-${id}"]`);
+    const ids = [...p.w.document.querySelectorAll('[data-testid^="fold-league-"]')].map((b) => b.dataset.testid.slice(12));
+    assert.deepEqual(JSON.stringify(ids), JSON.stringify(["requests", "invite", "paid", "teams", "seasons", "divisions", "schedule", "home-field", "managers", "announcements", "host"]));
+    for (const id of ids) { assert.equal(fold(id).getAttribute("aria-expanded"), "false", id); assert.ok(parseInt(fold(id).style.minHeight, 10) >= 44, id + ": touch target"); }
+    for (const [id, says] of [["requests", "None waiting"], ["divisions", "A Division, B Division"], ["seasons", "S · active"], ["teams", "None yet"], ["managers", "1 manager"], ["home-field", "Not set"], ["announcements", "None posted"]]) assert.ok(fold(id).textContent.includes(says), `${id}: ${fold(id).textContent}`);
+    assert.ok(!p.q('[aria-label="Division for this invite"]') && !p.text().includes("No pending requests"), "closed sections don't show their insides");
+    fold("invite").click(); await p.pause(); assert.equal(fold("invite").getAttribute("aria-expanded"), "true"); assert.ok(p.q('[aria-label="Division for this invite"]'));
+    assert.equal(p.w.localStorage.getItem("dhq.fold.league-invite"), "1", "the phone remembers it");
+    fold("invite").click(); await p.pause(); assert.ok(!p.q('[aria-label="Division for this invite"]')); assert.equal(p.w.localStorage.getItem("dhq.fold.league-invite"), "0"); p.done();
+  });
+  await t("a team waiting to be approved opens Team requests by itself; a league with no divisions opens Divisions", async () => {
+    const d = seed(); d["leagues/lg/teamRequests/t1"] = { teamId: "t1", teamName: "Free Team", divisionId: "b", status: "pending", requestedByEmail: "co@x.com" };
+    const dbWas = db; let p;
+    { const q = open(d, U.mgr, "?menu=leaguedash"); await q.wait("already signed in as"); q.click("Continue"); await q.wait("View calendar"); q.click("View calendar"); await q.pause(); q.click("Setup"); await q.wait("Approve"); p = q; }
+    assert.equal(p.q('[data-testid="fold-league-requests"]').getAttribute("aria-expanded"), "true"); assert.ok(p.text().includes("Free Team")); assert.equal(p.q('[data-testid="fold-league-divisions"]').getAttribute("aria-expanded"), "false"); p.done();
+    const e = seed(); e["leagues/lg"].divisions = [];
+    const r = open(e, U.mgr, "?menu=leaguedash"); await r.wait("already signed in as"); r.click("Continue"); await r.wait("View calendar"); r.click("View calendar"); await r.pause(); r.click("Setup"); await r.wait("Invite teams");
+    assert.equal(r.q('[data-testid="fold-league-divisions"]').getAttribute("aria-expanded"), "true"); r.done(); assert.equal(dbWas, db);
+  });
   await t("manager shares a coach link for the picked division", async () => {
     const p = await manage();
     p.type(p.q('[aria-label="Division for this invite"]'), "b"); await p.pause();
