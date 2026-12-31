@@ -15166,40 +15166,50 @@ export default function App() {
               />
             )}
 
+            {/* This game (Jamie, Dec 30: "I don't like how much space 'this game' card takes up"): each setting is one
+                row, its label on the left and its control on the right; the run count sits under it only when on. */}
             <Card>
+              <div data-testid="settings-this-game">
               <Eyebrow>This game</Eyebrow>
-              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mb-2">Home or away</div>
-              {!teamLeagueId || manualGameEntry ? (
-                <SegButtons
-                  value={weAreHome}
-                  onChange={setWeAreHome}
-                  options={[{ v: true, l: "Home" }, { v: false, l: "Away" }]}
-                />
-              ) : (
-                <div style={{ ...SCREEN_CARD, color: C.textSoft, fontFamily: "Inter", minHeight: 56 }} className="rounded-2xl px-4 py-3 flex items-center text-base font-medium">
-                  {appliedScheduledGame ? (weAreHome ? "Home" : "Away") : "Pick a scheduled game, or use Unscheduled game below"}
-                </div>
-              )}
+              <div className="flex items-center justify-between gap-3" style={{ minHeight: 44 }}>
+                <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base shrink-0">Home or away</div>
+                {!teamLeagueId || manualGameEntry ? (
+                  <SegButtons
+                    compact
+                    value={weAreHome}
+                    onChange={setWeAreHome}
+                    options={[{ v: true, l: "Home" }, { v: false, l: "Away" }]}
+                  />
+                ) : appliedScheduledGame ? (
+                  <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base text-right">{weAreHome ? "Home" : "Away"}</div>
+                ) : (
+                  <div style={{ color: C.textMuted, fontFamily: "Inter" }} className="text-sm text-right">Set by the game you pick</div>
+                )}
+              </div>
 
-              <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base mt-5 mb-2">Run-limit rule</div>
-              <SegButtons
-                value={runCapOn}
-                onChange={setRunCapOn}
-                options={[{ v: false, l: "Off" }, { v: true, l: "On" }]}
-              />
+              <div className="flex items-center justify-between gap-3 mt-2" style={{ minHeight: 44 }}>
+                <div style={{ color: C.text, fontFamily: "Inter", fontWeight: 600 }} className="text-base shrink-0">Run-limit rule</div>
+                <SegButtons
+                  compact
+                  value={runCapOn}
+                  onChange={setRunCapOn}
+                  options={[{ v: false, l: "Off" }, { v: true, l: "On" }]}
+                />
+              </div>
               {runCapOn && (
-                <div className="flex items-center justify-between mt-3" style={{ ...SCREEN_CARD, borderRadius: 16, padding: "6px 8px" }}>
-                  <button onClick={() => setRunCap((c) => Math.max(1, c - 1))} style={{ width: 64, height: 56, color: C.text, fontSize: 30, fontFamily: "Inter" }} aria-label="Fewer runs">
+                <div className="flex items-center justify-between mt-2" style={{ ...SCREEN_CARD, borderRadius: 12, padding: "2px 6px" }}>
+                  <button onClick={() => setRunCap((c) => Math.max(1, c - 1))} style={{ width: 56, height: 44, color: C.text, fontSize: 26, fontFamily: "Inter" }} aria-label="Fewer runs">
                     −
                   </button>
-                  <span style={{ color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 26, letterSpacing: "0.03em" }}>
+                  <span style={{ color: BOARD_ACCENT, fontFamily: DISPLAY_FONT, fontWeight: 700, fontSize: 22, letterSpacing: "0.03em" }}>
                     {runCap} RUNS / INNING
                   </span>
-                  <button onClick={() => setRunCap((c) => c + 1)} style={{ width: 64, height: 56, color: C.text, fontSize: 30, fontFamily: "Inter" }} aria-label="More runs">
+                  <button onClick={() => setRunCap((c) => c + 1)} style={{ width: 56, height: 44, color: C.text, fontSize: 26, fontFamily: "Inter" }} aria-label="More runs">
                     +
                   </button>
                 </div>
               )}
+              </div>
             </Card>
 
             <Card>

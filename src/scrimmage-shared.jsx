@@ -447,25 +447,25 @@ function ScreenHeader({ title, onBack, backLabel = "Done", modeToggle = true }) 
   );
 }
 
-function SegButtons({ options, value, onChange }) {
+// compact (Dec 30): small buttons that sit at the right of a setting's label, on the same row, instead of a
+// full-width row under it. Still 44 px tall.
+function SegButtons({ options, value, onChange, compact = false }) {
   return (
-    <div className="flex gap-2">
+    <div className={compact ? "flex gap-2 shrink-0" : "flex gap-2"}>
       {options.map((o) => {
         const on = value === o.v;
         return (
           <button
             key={String(o.l)}
             onClick={() => onChange(o.v)}
+            aria-pressed={on}
             style={{
-              flex: 1,
-              minHeight: 56,
-              borderRadius: 16,
+              ...(compact ? { flex: "none", minHeight: 44, minWidth: 72, padding: "0 14px", borderRadius: 12, fontSize: 15 } : { flex: 1, minHeight: 56, borderRadius: 16, fontSize: 17 }),
               background: on ? BOARD_ACCENT : C.card,
               border: `1px solid ${on ? BOARD_ACCENT : C.border}`,
               color: on ? INK_ON_GOLD : C.textSoft,
               fontFamily: "Inter",
               fontWeight: 600,
-              fontSize: 17,
             }}
           >
             {o.l}
