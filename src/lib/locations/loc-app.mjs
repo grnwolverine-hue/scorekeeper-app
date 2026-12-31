@@ -400,7 +400,7 @@ export function makeHomeCard(getDeps) {
   const deps = lazy(getDeps);
   const FieldChips = makeFieldChips(getDeps);
   const AddPlace = makeAddPlace(getDeps);
-  return function HomeCard({ kind, path }) {
+  return function HomeCard({ kind, path, foldId }) {
     const R = deps();
     const { jsx, jsxs, C, Card, Eyebrow, CityProv } = R;
     useVersion(R);
@@ -462,9 +462,12 @@ export function makeHomeCard(getDeps) {
       }
     }
     const parkList = parks(city);
-    return jsxs(Card, {
+    // foldId (Dec 30): the card folds to one row saying what's set (tournament Setup tab). Needs FoldCard in the deps.
+    const Fold = foldId && R.FoldCard ? R.FoldCard : null;
+    return jsxs(Fold || Card, {
+      ...(Fold ? { id: foldId, title, summary: city ? [city, park].filter(Boolean).join(" \u00B7 ") : "Not set" } : {}),
       children: [
-        jsx(Eyebrow, { children: title }),
+        Fold ? null : jsx(Eyebrow, { children: title }),
         jsx("div", { style: { color: C.chalkDim, fontFamily: "Inter" }, className: "text-xs mt-1 mb-2", children: help }),
         jsxs("div", {
           "data-testid": `loc-home-card-${kind}`,

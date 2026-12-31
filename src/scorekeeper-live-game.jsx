@@ -156,7 +156,7 @@ const DA_SubButton = DAG.makeSubPanel(() => ({ useState, C: { ...C, ink: INK_ON_
 const DA_PasswordInput = DAG.makePasswordInput(() => ({ useState, jsx: __jsx, jsxs: __jsxs }));
 const DA_CityProvinceSelect = DAG.makeCityProvinceSelect(() => ({ useState, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment }));
 // Editable locations list (lib/locations): home field cards, field chips, "not listed" requests.
-const LOC_DEPS = () => ({ useState, useEffect, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment, C, ink: INK_ON_GOLD, Card, Eyebrow, CityProv: DA_CityProvinceSelect });
+const LOC_DEPS = () => ({ useState, useEffect, jsx: __jsx, jsxs: __jsxs, Fragment: __Fragment, C, ink: INK_ON_GOLD, Card, Eyebrow, FoldCard, CityProv: DA_CityProvinceSelect });
 const LocHomeCard = LOC.makeHomeCard(LOC_DEPS);
 const LocCreateExtras = LOC.makeCreateExtras(LOC_DEPS);
 const LocLeagueExtras = LOC.makeLeagueExtras(LOC_DEPS);
@@ -8752,8 +8752,12 @@ function TournamentDatesCard({ tournament, tournamentId, onSaved }) {
   }
   const input = { background: C.surfaceAlt, color: C.chalk, border: `1px solid ${C.line}`, colorScheme: "dark", fontFamily: "Inter" };
   return (
-    <Card>
-      <Eyebrow>Dates</Eyebrow>
+    <FoldCard
+      id="tour-dates"
+      title="Dates"
+      summary={tournament.startDate ? fmt(tournament.startDate) + (tournament.endDate && tournament.endDate !== tournament.startDate ? ` – ${fmt(tournament.endDate)}` : "") : "No dates yet"}
+      forceOpen={editing || !tournament.startDate}
+    >
       {!editing ? (
         <div className="mt-1" style={{ fontFamily: "Inter" }}>
           {tournament.startDate ? (
@@ -8802,7 +8806,7 @@ function TournamentDatesCard({ tournament, tournamentId, onSaved }) {
           </div>
         </div>
       )}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -9165,11 +9169,53 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
         </div>
 
         {pageTab === "setup" && (<>
-        <Card>
-          <Eyebrow>
+        {/* Tournament Setup, reorganized like League Setup (Jamie, Dec 30: "ok"). Every section folds to one row
+            (FoldCard). Order: teams waiting to be paid for (only when there are any, always open), team slots and
+            invites, add teams, seeds, then the details set once: dates, venue, level, colours. */}
+        {/* League-hosted (Dec 16): teams that joined the division after the tournament was made wait here
+            until the organizer pays for their spots ($20 Self-serve / $30 Managed each). */}
+        {tournament.ownerUid === authUser.uid && tournament.hostedType && (tournament.waitingTeams || []).length > 0 && (
+          <Card>
+            <Eyebrow>Teams waiting to join</Eyebrow>
+            <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-1 mb-1">
+              {(tournament.waitingTeams || []).map((w) => w.teamName).join(", ")}
+            </div>
+            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
+              {`They joined the league division after this tournament was set up. Each spot is $${LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]} + GST; they're added at the bottom of the seeds, and you can swap seeds after.`}
+            </div>
+            {waitErr && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">{waitErr}</div>}
+            <button
+              type="button"
+              disabled={waitBusy}
+              onClick={async () => {
+                setWaitBusy(true);
+                setWaitErr(null);
+                try {
+                  const { data } = await httpsCallable(functions, "createLeagueHostedAddCheckout")({
+                    tournamentId,
+                    returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, ""),
+                  });
+                  if (data && data.url) window.location.href = data.url;
+                  else throw new Error("No checkout link came back.");
+                } catch (e) {
+                  console.error("Waiting teams checkout failed:", e);
+                  setWaitErr(e && e.message ? e.message : "Couldn't start checkout. Try again.");
+                  setWaitBusy(false);
+                }
+              }}
+              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 48 }}
+              className="w-full rounded-xl text-sm font-semibold"
+            >
+              {waitBusy ? "Opening checkout…" : `Add ${(tournament.waitingTeams || []).length} · $${(tournament.waitingTeams || []).length * LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]}`}
+            </button>
+          </Card>
+        )}
+
+        <FoldCard id="tour-slots" title="Team slots & invites" summary={`${codes.length} of ${activeSlotIndices.length} registered${cancelledIndices.size > 0 ? ` · ${cancelledIndices.size} cancelled` : ""}`}>
+          <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
             {codes.length} of {activeSlotIndices.length} active team slots registered
             {cancelledIndices.size > 0 ? ` · ${cancelledIndices.size} cancelled` : ""}
-          </Eyebrow>
+          </div>
           {(Number(tournament.coachPassesPurchased) > 0 || (tournament.coachPassTeamIds || []).length > 0) && (
             <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1">
               Coach passes: {(tournament.coachPassTeamIds || []).length} of {Number(tournament.coachPassesPurchased) || 0} given. Tick Coach pass next to a team to give it one; that team's manager can use Scorekeeper during the pass window.
@@ -9317,120 +9363,12 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
               );
             })}
           </div>
-        </Card>
-
-        <LocHomeCard kind="tournament" path={"tournaments/" + tournamentId} />
-        <Card>
-          <Eyebrow>Player level &amp; ratings</Eyebrow>
-          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
-            Level (E lowest to A highest) is the rating scale for this tournament. Games coaches tag to it in Game
-            settings are rated here, separate from any league. Preview only — nothing limits a roster.
-          </div>
-          <select
-            value={tournament.level || ""}
-            onChange={(e) => setTournamentLevel(e.target.value)}
-            aria-label="Tournament level"
-            style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
-            className="w-full rounded-xl px-3.5 py-3.5 text-base outline-none"
-          >
-            <option value="">Choose a level…</option>
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>Level {l}</option>
-            ))}
-          </select>
-          {(() => {
-            const rated = computeLeagueRatings(ratingGames.map((g) => ({ ...g, ratingLevel: g.ratingLevel || tournament.level })), [], {});
-            const levels = LEVELS.filter((l) => rated[l]);
-            if (levels.length === 0) {
-              return (
-                <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-3">
-                  No rated games yet.
-                </div>
-              );
-            }
-            return levels.map((lvl) => (
-              <div key={lvl} className="mt-3">
-                <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs font-semibold uppercase mb-1">
-                  Level {lvl} · average {DIVISION_AVG[lvl].toFixed(2)}
-                </div>
-                {rated[lvl].slice(0, 15).map((p) => (
-                  <div key={p.key} className="flex items-center justify-between py-0.5">
-                    <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
-                      {p.name} <span style={{ color: C.chalkDim }}>({p.teamName}) · {p.pa} PA</span>
-                    </span>
-                    <span style={{ color: p.status === "outleveled" ? C.foul : C.chalk, fontFamily: "IBM Plex Mono" }} className="text-sm">
-                      {p.rating.toFixed(2)}{p.status === "outleveled" ? " ▲" : p.status === "overmatched" ? " ▼" : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ));
-          })()}
-        </Card>
-
-        <TournamentDatesCard tournament={tournament} tournamentId={tournamentId} onSaved={(p) => setTournament((t) => ({ ...t, ...p }))} />
-
-        {tournament.ownerUid === authUser.uid && (
-          <Card>
-            <Eyebrow>Tournament colours</Eyebrow>
-            <TeamColoursPicker
-              title=""
-              owner="tournament"
-              teamName={tournament.name || ""}
-              brand={normalizeBrand(tournament.brand)}
-              onPick={(which, hex) => persistTournamentBrand(brandWithColour(tournament.brand, which, hex))}
-              onReset={() => persistTournamentBrand(brandResetPrimary(tournament.brand))}
-              onClearSecondary={() => persistTournamentBrand(brandClearSecondary(tournament.brand))}
-              saveState={tourBrandSave.state}
-              error={tourBrandSave.error}
-            />
-          </Card>
-        )}
-
-        {/* League-hosted (Dec 16): teams that joined the division after the tournament was made wait here
-            until the organizer pays for their spots ($20 Self-serve / $30 Managed each). */}
-        {tournament.ownerUid === authUser.uid && tournament.hostedType && (tournament.waitingTeams || []).length > 0 && (
-          <Card>
-            <Eyebrow>Teams waiting to join</Eyebrow>
-            <div style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm mt-1 mb-1">
-              {(tournament.waitingTeams || []).map((w) => w.teamName).join(", ")}
-            </div>
-            <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mb-3">
-              {`They joined the league division after this tournament was set up. Each spot is $${LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]} + GST; they're added at the bottom of the seeds, and you can swap seeds after.`}
-            </div>
-            {waitErr && <div style={{ color: C.foul, fontFamily: "Inter" }} className="text-xs mb-2">{waitErr}</div>}
-            <button
-              type="button"
-              disabled={waitBusy}
-              onClick={async () => {
-                setWaitBusy(true);
-                setWaitErr(null);
-                try {
-                  const { data } = await httpsCallable(functions, "createLeagueHostedAddCheckout")({
-                    tournamentId,
-                    returnDir: window.location.origin + window.location.pathname.replace(/[^/]*$/, ""),
-                  });
-                  if (data && data.url) window.location.href = data.url;
-                  else throw new Error("No checkout link came back.");
-                } catch (e) {
-                  console.error("Waiting teams checkout failed:", e);
-                  setWaitErr(e && e.message ? e.message : "Couldn't start checkout. Try again.");
-                  setWaitBusy(false);
-                }
-              }}
-              style={{ background: C.gold, color: INK_ON_GOLD, fontFamily: "Inter", minHeight: 48 }}
-              className="w-full rounded-xl text-sm font-semibold"
-            >
-              {waitBusy ? "Opening checkout…" : `Add ${(tournament.waitingTeams || []).length} · $${(tournament.waitingTeams || []).length * LEAGUE_HOSTED_PRICE[tournament.tier === "pro" ? "pro" : "core"]}`}
-            </button>
-          </Card>
-        )}
+        </FoldCard>
 
         {/* Add teams (Dec 15): buy more slots for this tournament as it grows. Same prices as the first purchase;
             the webhook adds the slots (and coach passes) to this tournament. */}
         {tournament.ownerUid === authUser.uid && (
-          <Card>
-            <Eyebrow>Add teams</Eyebrow>
+          <FoldCard id="tour-add-teams" title="Add teams" summary="Buy more team slots" forceOpen={addTeamsOpen || addTeamsBusy || !!addTeamsError}>
             {!addTeamsOpen ? (
               <div className="mt-1" style={{ fontFamily: "Inter" }}>
                 <div style={{ color: C.chalkDim }} className="text-xs">
@@ -9470,11 +9408,10 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
                 </button>
               </div>
             )}
-          </Card>
+          </FoldCard>
         )}
 
-        <Card>
-          <Eyebrow>Seeds</Eyebrow>
+        <FoldCard id="tour-seeds" title="Seeds" summary={allSlotNames.length ? allSlotNames.slice(0, 3).map((n, i) => `${i + 1}. ${n}`).join(" · ") + (allSlotNames.length > 3 ? " …" : "") : "No teams yet"}>
           <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
             Seeds are listed best first. Seed 1 gets the easiest first game in a bracket, and pools are filled
             so each pool gets a fair mix of seeds. Needs at least 2 team slots.
@@ -9527,7 +9464,75 @@ export function TournamentDashboard({ tournamentId, authUser, onBack }) {
               redeemed yet — the bracket will show "Team #" placeholders for those until a real team joins.
             </div>
           )}
-        </Card>
+        </FoldCard>
+
+        <TournamentDatesCard tournament={tournament} tournamentId={tournamentId} onSaved={(p) => setTournament((t) => ({ ...t, ...p }))} />
+
+        <LocHomeCard kind="tournament" path={"tournaments/" + tournamentId} foldId="tour-venue" />
+
+        <FoldCard id="tour-level" title="Player level & ratings" summary={tournament.level ? `Level ${tournament.level}` : "Level not set"}>
+          <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-xs mt-1 mb-2">
+            Level (E lowest to A highest) is the rating scale for this tournament. Games coaches tag to it in Game
+            settings are rated here, separate from any league. Preview only — nothing limits a roster.
+          </div>
+          <select
+            value={tournament.level || ""}
+            onChange={(e) => setTournamentLevel(e.target.value)}
+            aria-label="Tournament level"
+            style={{ background: C.surfaceAlt, color: C.chalk, fontFamily: "Inter", border: `1px solid ${C.line}` }}
+            className="w-full rounded-xl px-3.5 py-3.5 text-base outline-none"
+          >
+            <option value="">Choose a level…</option>
+            {LEVELS.map((l) => (
+              <option key={l} value={l}>Level {l}</option>
+            ))}
+          </select>
+          {(() => {
+            const rated = computeLeagueRatings(ratingGames.map((g) => ({ ...g, ratingLevel: g.ratingLevel || tournament.level })), [], {});
+            const levels = LEVELS.filter((l) => rated[l]);
+            if (levels.length === 0) {
+              return (
+                <div style={{ color: C.chalkDim, fontFamily: "Inter" }} className="text-sm mt-3">
+                  No rated games yet.
+                </div>
+              );
+            }
+            return levels.map((lvl) => (
+              <div key={lvl} className="mt-3">
+                <div style={{ color: C.gold, fontFamily: "Inter" }} className="text-xs font-semibold uppercase mb-1">
+                  Level {lvl} · average {DIVISION_AVG[lvl].toFixed(2)}
+                </div>
+                {rated[lvl].slice(0, 15).map((p) => (
+                  <div key={p.key} className="flex items-center justify-between py-0.5">
+                    <span style={{ color: C.chalk, fontFamily: "Inter" }} className="text-sm">
+                      {p.name} <span style={{ color: C.chalkDim }}>({p.teamName}) · {p.pa} PA</span>
+                    </span>
+                    <span style={{ color: p.status === "outleveled" ? C.foul : C.chalk, fontFamily: "IBM Plex Mono" }} className="text-sm">
+                      {p.rating.toFixed(2)}{p.status === "outleveled" ? " ▲" : p.status === "overmatched" ? " ▼" : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ));
+          })()}
+        </FoldCard>
+
+        {tournament.ownerUid === authUser.uid && (
+          <Card>
+            <Eyebrow>Tournament colours</Eyebrow>
+            <TeamColoursPicker
+              title=""
+              owner="tournament"
+              teamName={tournament.name || ""}
+              brand={normalizeBrand(tournament.brand)}
+              onPick={(which, hex) => persistTournamentBrand(brandWithColour(tournament.brand, which, hex))}
+              onReset={() => persistTournamentBrand(brandResetPrimary(tournament.brand))}
+              onClearSecondary={() => persistTournamentBrand(brandClearSecondary(tournament.brand))}
+              saveState={tourBrandSave.state}
+              error={tourBrandSave.error}
+            />
+          </Card>
+        )}
 
         </>)}
 
